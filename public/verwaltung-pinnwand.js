@@ -1,7 +1,8 @@
 // Verwaltungsseite, Teil Pinnwand (Phase 9e): die bisherigen Einstellungsfenster der Pinnwand
-// – Con & Zeitraum, Aussehen, Räume, Personen & PINs, Mitteilungen & Essenszeiten, Essensabfragen,
+// – Zeitraum, Name & Aussehen, Essensplan, Spielräume & Tische, Personen & PINs, Mitteilungen, Essensabfragen, Aushang,
 // für den Admin Orga-Links und Admin-Passwort. Helfer kommen von verwaltung.js (k).
 import { aushang, orgaHinweise, themeColors } from './verwaltung-druck.js';
+import { printRecovery, tfaSetup } from './zwei-faktor.js';
 
 export function pinSections(k) {
   const { $, el, api, rootApi, toast, help, field, sw, SLUG } = k;
@@ -95,7 +96,7 @@ export function pinSections(k) {
 
   function secCon() {
     const wait = need(); if (wait) return wait;
-    const d = cd(), f = d.tableFields;
+    const d = cd();
     const from = input({ type: 'datetime-local', value: d.tablesFrom.replace(' ', 'T'), label: 'Tische eröffnen ab' });
     from.addEventListener('input', () => { d.tablesFrom = from.value ? from.value.replace('T', ' ').slice(0, 16) : ''; conChanged(false); summary(); });
     const sumP = el('p', { class: 'help', id: 'con-sum' });
@@ -114,17 +115,7 @@ export function pinSections(k) {
         help('Neue Partien müssen zwischen Beginn und Ende starten. Eine Stunde nach dem Ende zeigt die Pinnwand „Die Con ist vorbei“ und die Statistik.')),
       el('div', { class: 'card vw-sec' },
         sw('Mitspielen nur während der Con', 'Mitspielen und Warteliste erst ab Beginn bis Ende. Wer einen Tisch eröffnet, kann den eigenen Platz schon vorher belegen; die Orga kann jederzeit Leute eintragen.',
-          () => d.signupOnlyDuring, v => { d.signupOnlyDuring = v; })),
-      el('div', { class: 'card vw-sec' },
-        el('h3', { text: 'Felder beim Tisch eröffnen' }),
-        help('Was beim Eröffnen eines Tisches abgefragt und auf den Karten gezeigt wird. Ausgeschaltete Felder verschwinden; bestehende Tische behalten ihre Angaben.'),
-        sw('Raum', 'Auswahl aus der Raumliste (Bereich „Räume“)', () => f.room, v => { f.room = v; }),
-        sw('Spieldauer', 'Aus: alle Partien gelten als ca. 2 Stunden', () => f.duration, v => { f.duration = v; }),
-        sw('Hinweise zur Partie', 'Freitext, z. B. „mit Erweiterung“', () => f.description, v => { f.description = v; }),
-        sw('Eigenes Feld', 'Z. B. „Tisch-Nr.“, wenn es keine Räume, aber nummerierte Tische gibt', () => f.extra.on, v => { f.extra.on = v; }),
-        f.extra.on ? el('div', { class: 'sub' },
-          field('Beschriftung', k.text(() => f.extra.label, v => { f.extra.label = v; }, { max: 20, ph: 'z. B. Tisch-Nr.' })),
-          sw('Pflichtfeld', 'Ohne Angabe lässt sich kein Tisch eröffnen', () => f.extra.required, v => { f.extra.required = v; })) : null));
+          () => d.signupOnlyDuring, v => { d.signupOnlyDuring = v; })));
   }
 
   function secLook() {
@@ -175,6 +166,20 @@ export function pinSections(k) {
     await api('orga/rooms', { rooms: list, ...(extra || {}) });
     board = await api('board'); rerender();
   }
+  /** Felder beim Tisch eröffnen (gehört zu Spielräume & Tische; gespeichert mit den Con-Einstellungen). */
+  function tableFieldsCard() {
+    const f = cd().tableFields;
+    return el('div', { class: 'card vw-sec' },
+        el('h3', { text: 'Felder beim Tisch eröffnen' }),
+        help('Was beim Eröffnen eines Tisches abgefragt und auf den Karten gezeigt wird. Ausgeschaltete Felder verschwinden; bestehende Tische behalten ihre Angaben.'),
+        sw('Raum', 'Auswahl aus der Raumliste unten', () => f.room, v => { f.room = v; }),
+        sw('Spieldauer', 'Aus: alle Partien gelten als ca. 2 Stunden', () => f.duration, v => { f.duration = v; }),
+        sw('Hinweise zur Partie', 'Freitext, z. B. „mit Erweiterung“', () => f.description, v => { f.description = v; }),
+        sw('Eigenes Feld', 'Z. B. „Tisch-Nr.“, wenn es keine Räume, aber nummerierte Tische gibt', () => f.extra.on, v => { f.extra.on = v; }),
+        f.extra.on ? el('div', { class: 'sub' },
+          field('Beschriftung', k.text(() => f.extra.label, v => { f.extra.label = v; }, { max: 20, ph: 'z. B. Tisch-Nr.' })),
+          sw('Pflichtfeld', 'Ohne Angabe lässt sich kein Tisch eröffnen', () => f.extra.required, v => { f.extra.required = v; })) : null);
+  }
   function secRooms() {
     const wait = need(); if (wait) return wait;
     const counts = {}; board.tables.forEach(t => { if (t.room) counts[t.room] = (counts[t.room] || 0) + 1; });
@@ -214,7 +219,9 @@ export function pinSections(k) {
         el('div', { class: 'actions' }, save, del)));
     });
     return el('div', { class: 'vw-sec' },
-      board.con.tableFields.room ? null : el('div', { class: 'warn', role: 'note', text: 'Das Feld „Raum“ ist beim Tisch-Eröffnen gerade ausgeschaltet (Bereich „Con & Zeitraum“). Die Räume bleiben gespeichert.' }),
+      tableFieldsCard(),
+      el('h3', { text: 'Spielräume', style: 'margin:6px 0 0' }),
+      cd().tableFields.room ? help('In dieser Reihenfolge stehen sie beim Tisch-Eröffnen zur Auswahl.') : el('div', { class: 'warn', role: 'note', text: 'Das Feld „Raum“ ist oben ausgeschaltet – die Räume bleiben gespeichert, werden aber nicht abgefragt.' }),
       el('div', { class: 'types' }, rows.length ? rows : help('Noch keine Räume.')),
       el('div', { class: 'card vw-sec' }, el('h3', { text: 'Neuer Raum' }), el('div', { class: 'cols' }, nm, hi), el('div', { class: 'actions' }, add)));
   }
@@ -286,7 +293,7 @@ export function pinSections(k) {
   const essenForm = {
     draft: null, saved: '', label: 'Essen',
     // essen: Zeiten je Tag und Mahlzeit; plan: angebotene Mahlzeiten je Tag (null = alle an allen Tagen)
-    reset() { if (!board) return; this.draft = JSON.parse(JSON.stringify({ essen: board.infos.essen || {}, plan: board.infos.plan || null })); this.saved = JSON.stringify(this.draft); },
+    reset() { if (!board) return; this.draft = JSON.parse(JSON.stringify({ essen: board.infos.essen || {}, plan: board.infos.plan || null, menu: board.infos.menu || {} })); this.saved = JSON.stringify(this.draft); },
     dirty() { return !!this.draft && JSON.stringify(this.draft) !== this.saved; },
     async save() { const r = await api('orga/meals', this.draft); board.infos = r; this.reset(); kitchenData = null; },
     discard() { this.reset(); },
@@ -307,7 +314,24 @@ export function pinSections(k) {
           await busy(e.currentTarget, async () => { board.infos = await api('orga/messages/delete', { id: m.id }); rerender(); toast('Mitteilung gelöscht.'); });
         } }, '✕')),
       el('small', { class: 'help', text: whenTxt(m.atMs) + ' Uhr' })));
+    return el('div', { class: 'vw-sec' },
+      el('div', { class: 'card vw-sec' },
+        el('h3', { text: 'Mitteilungen der Orga' }),
+        help('Alle sehen auf der Pinnwand einen Hinweis, bis sie die Mitteilung geöffnet haben; wer Benachrichtigungen eingeschaltet hat, bekommt sie aufs Handy. Sie bleibt sichtbar, bis du sie löschst. Essenszeiten stehen im Essensplan.'),
+        msgs.length ? el('div', { class: 'persons' }, list) : help('Zurzeit keine Mitteilungen.'),
+        ta, el('div', { class: 'actions' }, post)));
+  }
+
+  /** Essensplan: welche Mahlzeiten es an welchem Tag gibt, mit Zeiten (Infos der Pinnwand, Küche). */
+  function secPlan() {
+    const wait = need(); if (wait) return wait;
     const dr = essenForm.draft, ed = dr.essen, days = board.con.days.map(x => x.date);
+    // Was es gibt: je Ernährungsform, die die Anmeldung anbietet (ohne Angebot nur ein Feld)
+    const rs = k.regSettings(), diets = [['normal', rs && rs.meals && (rs.meals.veg || rs.meals.vegan) ? 'Normal' : 'Gericht']]
+      .concat(rs && rs.meals && rs.meals.veg ? [['veg', 'Vegetarisch']] : [], rs && rs.meals && rs.meals.vegan ? [['vegan', 'Vegan']] : []);
+    const mn = (d, m) => ((dr.menu[d] ||= {})[m] ||= {});
+    const menuRows = (d, m) => el('div', { class: 'menu-rows' }, diets.map(([k2, label]) =>
+      el('label', null, el('span', { text: label }), k.text(() => (((dr.menu[d] || {})[m] || {})[k2]) || '', v => { mn(d, m)[k2] = v; }, { max: 120, ph: 'Was gibt es? (freiwillig)' }))));
     const on = (d, m) => !dr.plan || (dr.plan[d] || []).includes(m);
     const toggle = (d, m, v) => {
       if (!dr.plan) dr.plan = Object.fromEntries(days.map(x => [x, MEALTIMES.map(([mm]) => mm)])); // erster Haken: Plan anlegen (bisher alles an)
@@ -319,16 +343,12 @@ export function pinSections(k) {
       el('div', { class: 'room-box-h' }, el('b', { text: dayLong(d) })),
       ...MEALTIMES.map(([m, label]) => el('div', { class: 'meal-plan-row' },
         el('label', { class: 'checks' }, el('input', { type: 'checkbox', checked: on(d, m), onchange: e => toggle(d, m, e.target.checked) }), label),
-        on(d, m) ? k.text(() => (ed[d] || {})[m] || '', v => { (ed[d] = ed[d] || {})[m] = v; }, { max: 60, ph: 'Uhrzeit, z. B. 08:00–10:00' }) : null))));
+        on(d, m) ? k.text(() => (ed[d] || {})[m] || '', v => { (ed[d] = ed[d] || {})[m] = v; }, { max: 60, ph: 'Uhrzeit' }) : null,
+        on(d, m) ? menuRows(d, m) : null))));
     return el('div', { class: 'vw-sec' },
       el('div', { class: 'card vw-sec' },
-        el('h3', { text: 'Mitteilungen der Orga' }),
-        help('Alle sehen auf der Pinnwand einen Hinweis, bis sie die Mitteilung geöffnet haben. Sie bleibt sichtbar, bis du sie löschst.'),
-        msgs.length ? el('div', { class: 'persons' }, list) : help('Zurzeit keine Mitteilungen.'),
-        ta, el('div', { class: 'actions' }, post)),
-      el('div', { class: 'card vw-sec' },
         el('h3', { text: 'Essen: Mahlzeiten und Zeiten' }),
-        help('Anhaken, welche Mahlzeiten es an welchem Tag gibt – nur diese stehen auf der Pinnwand unter „Infos“ und zählen in der Küchenübersicht. Daneben die Zeit (leer = „noch offen“).'),
+        help('Anhaken, welche Mahlzeiten es an welchem Tag gibt – nur diese stehen auf der Pinnwand unter „Infos“ und zählen in der Küchenübersicht. Daneben die Zeit (leer = „noch offen“). Darunter, was es gibt – nur Ausgefülltes erscheint auf der Pinnwand' + (diets.length > 1 ? ', getrennt nach Ernährungsform.' : '.')),
         el('div', { class: 'room-grid' }, grid),
         dr.plan ? null : help('Noch kein Plan gespeichert: Zurzeit gelten alle drei Mahlzeiten an allen Tagen.')));
   }
@@ -346,9 +366,9 @@ export function pinSections(k) {
     const w = window.open('', '_blank'); if (!w) { toast('Bitte Pop-ups für diese Seite erlauben.', 6000); return; }
     const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
     const stamp = new Date().toLocaleString('de-DE', { timeZone: tz(), day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-    w.document.write('<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Küche</title><style>@page{size:A4;margin:14mm}body{font:11pt/1.35 system-ui,sans-serif;color:#111;margin:16px}h1{font-size:17pt;margin:0 0 2px}p{margin:0 0 12px;color:#555;font-size:9.5pt}' +
+    w.document.write('<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Küche</title><style>@page{size:A4 landscape;margin:12mm 12mm 14mm;@bottom-left{content:' + JSON.stringify(board.con.name + ' · Küche · Stand ' + stamp).replace(/</g, '\\3c ') + ';font:8pt system-ui,sans-serif;color:#555}@bottom-right{content:"Seite " counter(page) " von " counter(pages);font:8pt system-ui,sans-serif;color:#555}}tr{break-inside:avoid}body{font:11pt/1.35 system-ui,sans-serif;color:#111;margin:16px}h1{font-size:17pt;margin:0 0 2px}p{margin:0 0 12px;color:#555;font-size:9.5pt}' +
       'table{width:100%;border-collapse:collapse}th,td{border:1px solid #999;padding:7px;text-align:left}th{background:#eee}td.na{color:#999;text-align:center}.noprint{margin:0 0 12px}@media print{.noprint{display:none}body{margin:0}}</style></head><body>' +
-      '<div class="noprint"><button onclick="print()">Drucken / als PDF sichern</button></div><h1>Küche: Essen je Mahlzeit</h1><p>' + esc(board.con.name) + ' · Stand ' + esc(stamp) + ' · normal + vegetarisch + vegan = gesamt</p>' +
+      '<div class="noprint"><button onclick="print()">Drucken / als PDF sichern</button> <span style="font-size:12px;color:#555">A4 quer. Zeigt der Druckdialog hochkant (z. B. Safari am iPad), dort „Querformat“ wählen.</span></div><h1>Küche: Essen je Mahlzeit</h1><p>' + esc(board.con.name) + ' · Stand ' + esc(stamp) + ' · normal + vegetarisch + vegan = gesamt</p>' +
       '<table><thead><tr><th>Tag</th>' + Object.values(KNAMES).map(n => '<th>' + n + '</th>').join('') + '</tr></thead><tbody>' +
       kitchenData.days.map(d => '<tr><th>' + esc(dayLong(d.date)) + '</th>' + d.meals.map(c => cellTxt(c) === '–' ? '<td class="na">–</td>' : '<td><b>' + c.total + '</b>' + (c.total ? '<br><small>' + c.normal + ' normal · ' + c.veg + ' veg. · ' + c.vegan + ' vegan</small>' : '') + '</td>').join('') + '</tr>').join('') +
       '</tbody></table></body></html>');
@@ -369,13 +389,13 @@ export function pinSections(k) {
       el('div', { class: 'card vw-sec' },
         el('div', { class: 'kitchen-wrap' }, table),
         el('div', { class: 'actions' }, btn('Drucken', 'btn-primary', printKitchen), btn('Neu laden', 'btn-ghost', () => { kitchenData = null; rerender(); }),
-          el('a', { class: 'btn btn-ghost', href: '#infos' }, 'Essensplan ändern'))),
+          el('a', { class: 'btn btn-ghost', href: '#essensplan' }, 'Essensplan ändern'))),
       el('div', { class: 'card vw-sec' },
         el('h3', { text: 'So wird gezählt' }),
         el('ul', { class: 'tfa-steps' },
           el('li', null, 'Bestätigte Anmeldungen mit Essen: Tagesgäste alle angebotenen Mahlzeiten ihrer Tage; Übernachtung vom Abendessen am Anreisetag bis zum Frühstück am Abreisetag.'),
           el('li', null, 'Dazu aktive Essensabfragen der Pinnwand (z. B. Mittag am letzten Tag) – wer schon über die Anmeldung zählt, wird nicht doppelt gezählt.'),
-          el('li', null, kd.planSet ? 'Gezählt werden nur Mahlzeiten aus dem Essensplan.' : 'Noch kein Essensplan: Es zählen alle drei Mahlzeiten an allen Tagen. Unter „Mitteilungen & Essen“ anhaken, was es wirklich gibt.')),
+          el('li', null, kd.planSet ? 'Gezählt werden nur Mahlzeiten aus dem Essensplan.' : 'Noch kein Essensplan: Es zählen alle drei Mahlzeiten an allen Tagen. Unter „Essensplan“ anhaken, was es wirklich gibt.')),
         kd.regMeals ? null : help('Die Anmeldung fragt kein Essen ab – hier zählen nur die Essensabfragen.')));
   }
 
@@ -424,7 +444,7 @@ export function pinSections(k) {
         more));
     });
     return el('div', { class: 'vw-sec' },
-      rm.mailReady ? null : el('div', { class: 'warn', role: 'note', text: 'Der E-Mail-Versand ist noch nicht eingerichtet (Startseite › E-Mail-Versand). Bis dahin geht keine Rundmail.' }),
+      rm.mailReady ? null : el('div', { class: 'warn', role: 'note' }, 'Der E-Mail-Versand ist noch nicht eingerichtet – bis dahin geht keine Rundmail. ', el('a', { href: '/#/e-mail-versand', text: 'E-Mail-Versand einrichten' }), ' (als Admin).'),
       el('div', { class: 'card vw-sec' },
         el('h3', { text: 'Neue Rundmail' }),
         field('Empfänger', sel, 'Je Anmeldung eine Mail an die Anmelde-Adresse (Begleitpersonen bekommen keine eigene). Stornierte nie.'),
@@ -655,8 +675,58 @@ export function pinSections(k) {
         })))) : help('Noch kein Orga-Link.')));
   }
 
+  /* ---------- Admin: weitere Admins (verwaltet der Haupt-Admin) ---------- */
+  let admins = null, adminsReq = null, adminsErr = '', adminLink = null;
+  function loadAdmins() {
+    if (adminsReq) return;
+    adminsErr = '';
+    adminsReq = rootApi('/api/admin/admins').then(r => { admins = r; }).catch(e => { adminsErr = e.message; }).finally(() => { adminsReq = null; rerender(); });
+  }
+  const when = ms => new Date(ms).toLocaleString('de-DE', { day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  function linkBox(l) {
+    const url = location.origin + '/#/admin-einladung/' + l.token;
+    const f = el('input', { type: 'text', readonly: true, value: url, 'aria-label': 'Einladungslink für ' + l.username });
+    return el('div', { class: 'banner-ok vw-sec' },
+      el('span', { text: 'Einladungslink für „' + l.username + '“ – nur jetzt sichtbar. Gilt einmal, bis ' + when(l.expiresMs) + ' Uhr. Nur an diese Person geben (z. B. per Messenger).' }),
+      el('div', { class: 'linkrow' }, f, btn('Kopieren', 'btn-soft btn-sm', async () => { try { await navigator.clipboard.writeText(url); toast('Kopiert.'); } catch { f.select(); } })));
+  }
+  function secAdmins() {
+    if (!admins) { if (adminsErr) return failed(adminsErr, loadAdmins); loadAdmins(); return el('p', { class: 'help', text: 'Lädt …' }); }
+    const owner = admins.me.owner;
+    const name = el('input', { type: 'text', maxlength: 32, autocapitalize: 'none', spellcheck: 'false', placeholder: 'z. B. kim', 'aria-label': 'Benutzername des neuen Admins' });
+    const add = btn('Einladen', 'btn-primary', () => busy(add, async () => {
+      const r = await rootApi('/api/admin/admins/add', { username: name.value.trim() });
+      adminLink = r; admins = null; name.value = ''; rerender();
+    }));
+    name.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); add.click(); } });
+    const row = a => {
+      const state = a.pending ? (a.inviteValid ? 'Einladung offen bis ' + when(a.inviteExpires) : 'Einladung abgelaufen') : (a.lastLoginMs ? 'zuletzt angemeldet ' + when(a.lastLoginMs) : 'noch nie angemeldet');
+      const tools = owner && !a.owner ? [
+        btn(a.pending ? 'Neuer Link' : 'Zugang zurücksetzen', 'btn-ghost btn-sm', async e => {
+          if (!a.pending && !confirm('Zugang von „' + a.username + '“ zurücksetzen?\n\nPasswort und Zwei-Faktor-Anmeldung werden gelöscht, „' + a.username + '“ ist überall abgemeldet und bekommt einen neuen Einladungslink.')) return;
+          await busy(e.currentTarget, async () => { adminLink = await rootApi('/api/admin/admins/relink', { id: a.id }); admins = null; rerender(); });
+        }),
+        btn('Entfernen', 'btn-ghost btn-sm danger-link', async e => {
+          if (!confirm('„' + a.username + '“ als Admin entfernen?\n\nDer Zugang endet sofort auf allen Geräten.')) return;
+          await busy(e.currentTarget, async () => { await rootApi('/api/admin/admins/delete', { id: a.id }); adminLink = null; admins = null; rerender(); toast('Entfernt.'); });
+        })] : [];
+      return el('div', { class: 'type' }, el('div', { class: 'type-h' },
+        el('span', { class: 'grow' }, el('b', { text: a.username + (a.id === admins.me.id ? ' (du)' : '') }),
+          el('small', { text: [a.owner ? 'Haupt-Admin' : 'Admin', a.tfa ? 'Zwei-Faktor an' : (a.pending ? '' : 'ohne Zwei-Faktor'), state].filter(Boolean).join(' · ') })),
+        ...tools));
+    };
+    return el('div', { class: 'vw-sec' },
+      help('Admins verwalten alle Cons dieser Con-Verwaltung: Cons anlegen und löschen, alle Einstellungen, E-Mail-Versand. Jeder Admin meldet sich mit eigenem Benutzernamen und Passwort an und richtet seine Zwei-Faktor-Anmeldung selbst ein. Für Helfer einer einzelnen Con reichen Orga-Links.'),
+      owner ? el('div', { class: 'card vw-sec' }, el('h3', { text: 'Admin einladen' }),
+        help('Du bekommst einen Einladungslink. Damit legt die Person ihr eigenes Passwort fest – du erfährst es nie.'),
+        field('Benutzername', name, '3–32 Zeichen, ohne Leerzeichen. Die Person meldet sich damit an.'), el('div', { class: 'actions' }, add),
+        adminLink ? linkBox(adminLink) : null)
+        : help('Weitere Admins lädt nur der Haupt-Admin ein.'),
+      el('div', { class: 'types' }, admins.admins.map(row)));
+  }
+
   /* ---------- Admin: Zugang (Passwort, Zwei-Faktor-Anmeldung) ---------- */
-  let tfa = null, tfaReq = null, tfaErr = '', tfaSetup = null; // tfaSetup: {secret, uri, svg} während der Einrichtung
+  let tfa = null, tfaReq = null, tfaErr = '';
   function loadTfa() {
     if (tfaReq) return;
     tfaErr = '';
@@ -667,8 +737,10 @@ export function pinSections(k) {
   function tfaCard() {
     if (!tfa) { if (tfaErr) return failed(tfaErr, loadTfa); loadTfa(); return el('p', { class: 'help', text: 'Lädt …' }); }
     const head = el('h3', { text: 'Zwei-Faktor-Anmeldung' });
-    const rescue = help(tfa.resetPossible
-      ? 'Handy verloren oder App gelöscht? Auf der Startseite unter „Passwort vergessen?“ setzt du mit dem Einrichtungscode ein neues Passwort; die Zwei-Faktor-Anmeldung ist danach aus. Den Einrichtungscode deshalb sicher aufbewahren.'
+    const rescue = help(!tfa.owner
+      ? 'Handy verloren oder App gelöscht? Bei der Anmeldung statt des Codes den Wiederherstellungscode eingeben. Sonst gibt dir der Haupt-Admin einen neuen Einladungslink.'
+      : tfa.resetPossible
+      ? 'Handy verloren oder App gelöscht? Bei der Anmeldung statt des Codes den Wiederherstellungscode eingeben (wird beim Einschalten einmal zum Drucken angezeigt). Notfalls auf der Startseite „Passwort vergessen?“ mit dem Einrichtungscode – danach ist die Zwei-Faktor-Anmeldung aus.'
       : 'Achtung: Auf dieser Instanz ist kein Einrichtungscode (SETUP_CODE) hinterlegt. Ohne ihn gibt es keinen Notfall-Zugang, falls Handy oder Passwort verloren gehen.');
     if (tfa.enabled) {
       const pw = pwInput('Admin-Passwort', 'current-password'), code = codeInput();
@@ -677,34 +749,31 @@ export function pinSections(k) {
         await rootApi('/api/admin/2fa/disable', { password: pw.value, code: code.value.trim() });
         tfa = null; toast('Zwei-Faktor-Anmeldung ist aus.', 5000); rerender();
       }));
+      const rcCode = codeInput(), rcOut = el('div');
+      const rcGo = btn('Neuen Wiederherstellungscode erzeugen', 'btn-soft btn-sm', () => busy(rcGo, async () => {
+        const r = await rootApi('/api/admin/2fa/recovery', { code: rcCode.value.trim() });
+        rcCode.value = '';
+        rcOut.replaceChildren(el('div', { class: 'vw-sec' },
+          el('div', { text: r.recoveryCode, style: 'font:700 20px/1.3 ui-monospace,Menlo,monospace;letter-spacing:.06em;border:2px solid var(--border-strong);border-radius:12px;padding:10px 14px;text-align:center;user-select:all' }),
+          help('Nur jetzt sichtbar. Der alte Code gilt nicht mehr.'),
+          el('div', { class: 'actions' }, btn('Drucken', 'btn-primary btn-sm', () => { if (!printRecovery(r.recoveryCode, board ? board.con.name : '')) toast('Bitte Pop-ups erlauben – oder den Code abschreiben.'); }))));
+        tfa.recovery = true;
+      }));
       return el('div', { class: 'card vw-sec' }, head,
         el('div', { class: 'banner-ok', text: '✓ Eingeschaltet: Bei der Anmeldung fragt die App nach dem Code aus deiner Authenticator-App.' }),
+        tfa.recovery ? null : el('div', { class: 'warn', role: 'note', text: 'Für deinen Zugang gibt es noch keinen Wiederherstellungscode. Bitte unten einen erzeugen und ausdrucken – sonst hilft bei verlorenem Handy nur noch der Einrichtungscode.' }),
         rescue,
+        el('details', { open: tfa.recovery ? null : true }, el('summary', { text: tfa.recovery ? 'Neuer Wiederherstellungscode' : 'Wiederherstellungscode erzeugen' }), el('div', { class: 'vw-sec', style: 'margin-top:10px' },
+          help('Falls der alte verloren ist. Den aktuellen Code aus der App eingeben.'), field('Aktueller Code', rcCode), el('div', { class: 'actions' }, rcGo), rcOut)),
         el('details', null, el('summary', { text: 'Ausschalten' }), el('div', { class: 'vw-sec', style: 'margin-top:10px' },
           field('Admin-Passwort', pw), field('Aktueller Code', code), el('div', { class: 'actions' }, off))));
     }
-    if (!tfaSetup) {
-      const start = btn('Zwei-Faktor-Anmeldung einrichten', 'btn-primary', () => busy(start, async () => { tfaSetup = await rootApi('/api/admin/2fa/start', {}); rerender(); }));
-      return el('div', { class: 'card vw-sec' }, head,
-        help('Zusätzlich zum Passwort fragt die Anmeldung dann nach einem Code, den eine Authenticator-App auf deinem Handy alle 30 Sekunden neu erzeugt – z. B. Google Authenticator, Microsoft Authenticator, 2FAS, Aegis oder ein Passwort-Manager. Wer nur dein Passwort kennt, kommt so nicht hinein.'),
-        rescue, el('div', { class: 'actions' }, start));
-    }
-    const qr = el('div', { class: 'tfa-qr' }); qr.innerHTML = tfaSetup.svg; // SVG vom eigenen Server, ohne Eingaben von außen
-    const code = codeInput();
-    const on = btn('Einschalten', 'btn-primary', () => busy(on, async () => {
-      await rootApi('/api/admin/2fa/enable', { code: code.value.trim() });
-      tfaSetup = null; tfa = null; toast('Zwei-Faktor-Anmeldung ist eingeschaltet. Andere Geräte müssen sich neu anmelden.', 6000); rerender();
-    }));
-    code.addEventListener('keydown', e => { if (e.key === 'Enter') on.click(); });
+    // Einrichten (gemeinsamer Baustein mit der Ersteinrichtung): QR-Code, Code, dann Wiederherstellungscode sichern
     return el('div', { class: 'card vw-sec' }, head,
-      el('ol', { class: 'tfa-steps' },
-        el('li', null, 'Authenticator-App auf dem Handy öffnen und „Konto hinzufügen“ bzw. „QR-Code scannen“ wählen.'),
-        el('li', null, 'Diesen QR-Code scannen. Bist du gerade am Handy: ', el('a', { href: tfaSetup.uri, text: 'in der Authenticator-App öffnen' }), '. Ohne Kamera: den Schlüssel unten abtippen.'),
-        el('li', null, 'Den 6-stelligen Code aus der App hier eingeben und einschalten.')),
-      el('div', { class: 'tfa-row' }, qr, el('div', { class: 'vw-sec' },
-        el('div', { class: 'f' }, el('span', { class: 'lbl', text: 'Schlüssel zum Abtippen' }), el('code', { class: 'tfa-secret', text: tfaSetup.secret })),
-        field('Code aus der App', code),
-        el('div', { class: 'actions' }, btn('Abbrechen', 'btn-ghost', () => { tfaSetup = null; rerender(); }), on))));
+      help('Zusätzlich zum Passwort fragt die Anmeldung dann nach einem Code, den eine Authenticator-App auf deinem Handy alle 30 Sekunden neu erzeugt – z. B. Google Authenticator, Microsoft Authenticator, 2FAS, Aegis oder ein Passwort-Manager. Wer nur dein Passwort kennt, kommt so nicht hinein.'),
+      rescue,
+      tfaSetup({ post: (path, body) => rootApi('/api/' + path, body), toast, instance: board ? board.con.name : '',
+        onDone: () => { tfa = null; toast('Zwei-Faktor-Anmeldung ist eingeschaltet. Andere Geräte müssen sich neu anmelden.', 6000); rerender(); } }));
   }
   function secAdminPw() {
     const cur = pwInput('Bisheriges Passwort', 'current-password'), n1 = pwInput('Neues Passwort', 'new-password'), n2 = pwInput('Neues Passwort wiederholen', 'new-password');
@@ -714,8 +783,17 @@ export function pinSections(k) {
       await rootApi('/api/admin/password', { current: cur.value, password: n1.value });
       cur.value = n1.value = n2.value = ''; toast('Admin-Passwort geändert.', 5000);
     }));
+    const uname = el('input', { type: 'text', maxlength: 32, autocapitalize: 'none', spellcheck: 'false', autocomplete: 'username', 'aria-label': 'Benutzername' });
+    if (tfa && tfa.username) uname.value = tfa.username;
+    const saveName = btn('Benutzernamen ändern', 'btn-soft', () => busy(saveName, async () => {
+      const r = await rootApi('/api/admin/username', { username: uname.value.trim() });
+      try { localStorage.setItem('cv.adminUser', r.username); } catch { /* privat */ }
+      tfa.username = r.username; toast('Benutzername: ' + r.username, 5000); rerender();
+    }));
     return el('div', { class: 'vw-sec' },
-      help('Gilt für die ganze Instanz (alle Cons).'),
+      help('Dein eigener Zugang – gilt für die ganze Con-Verwaltung (alle Cons). Weitere Admins: Admin › Admins.'),
+      tfa ? el('div', { class: 'card vw-sec' }, el('h3', { text: 'Benutzername' }),
+        field('Damit meldest du dich an', uname, '3–32 Zeichen, ohne Leerzeichen; Groß- und Kleinschreibung egal.'), el('div', { class: 'actions' }, saveName)) : null,
       tfaCard(),
       el('div', { class: 'card vw-sec' },
         el('h3', { text: 'Passwort ändern' }),
@@ -727,20 +805,22 @@ export function pinSections(k) {
   /* Beim ersten Aufruf eines Pinnwand-Bereichs laden; Verlassen der Seite mit offener Vorschau setzt nichts zurück (nur Vorschau). */
   return {
     sections: [
+      { id: 'con', group: 'con', ic: '🗓️', title: 'Zeitraum', sub: 'Beginn und Ende, „Tische ab“, Mitspielen nur während der Con', render: secCon },
+      { id: 'aussehen', group: 'con', ic: '🎨', title: 'Name & Aussehen', sub: 'Name, Untertitel, Farbschema, Logo, Favicon', render: secLook },
+      { id: 'essensplan', group: 'con', ic: '🍽️', title: 'Essensplan', sub: 'Welche Mahlzeiten an welchem Tag, mit Zeiten', render: secPlan },
       { id: 'kueche', group: 'people', ic: '🍳', title: 'Küche', sub: 'Wie viele essen wann mit – zum Drucken', render: secKitchen },
       { id: 'rundmail', group: 'people', ic: '📨', title: 'Rundmail', sub: 'Mail an alle Angemeldeten, z. B. Zahlungserinnerung', render: secMailing },
-      { id: 'con', group: 'pin', ic: '🗓️', title: 'Con & Zeitraum', sub: 'Zeitraum, „Tische ab“, Felder beim Tisch', render: secCon },
-      { id: 'aussehen', group: 'pin', ic: '🎨', title: 'Aussehen', sub: 'Name, Farbschema, Logo, Favicon', render: secLook },
-      { id: 'raeume', group: 'pin', ic: '🚪', title: 'Räume', sub: 'Anlegen, umbenennen, sortieren, löschen', render: secRooms },
+      { id: 'raeume', group: 'pin', ic: '🚪', title: 'Spielräume & Tische', sub: 'Räume, Tisch-Nr. und Felder beim Tisch-Eröffnen', render: secRooms },
       { id: 'personen', group: 'pin', ic: '🙋', title: 'Personen & PINs', sub: 'Namen ändern, PIN neu setzen, löschen', render: secPeople },
-      { id: 'infos', group: 'pin', ic: '📣', title: 'Mitteilungen & Essen', sub: 'Mitteilungen an alle, Mahlzeiten und Zeiten je Tag', render: secInfos },
-      { id: 'druck', group: 'pin', ic: '🖨️', title: 'Aushang & Orga-Hinweise', sub: 'Zum Drucken oder als PDF', render: secPrint },
+      { id: 'infos', group: 'pin', ic: '📣', title: 'Mitteilungen', sub: 'Mitteilungen an alle – mit Push-Nachricht', render: secInfos },
       { id: 'essensabfragen', group: 'pin', ic: '🥗', title: 'Essensabfragen', sub: 'Wer isst wann mit? Auswertung für die Küche', render: secPolls },
+      { id: 'druck', group: 'pin', ic: '🖨️', title: 'Aushang & Orga-Hinweise', sub: 'Zum Drucken oder als PDF', render: secPrint },
     ],
     adminSections: [
       { id: 'orgalinks', group: 'admin', ic: '🔗', title: 'Orga-Links', sub: 'Zugänge für Helfer erstellen und sperren', render: secKeys },
       { id: 'datenschutz', group: 'admin', ic: '🧹', title: 'Daten nach der Con', sub: 'Anmelde- und Pinnwand-Daten löschen', render: secPurge },
-      { id: 'adminpw', group: 'admin', ic: '🔑', title: 'Admin-Zugang', sub: 'Passwort, Zwei-Faktor-Anmeldung', render: secAdminPw },
+      { id: 'adminpw', group: 'admin', ic: '🔑', title: 'Admin-Zugang', sub: 'Dein Benutzername, Passwort, Zwei-Faktor', render: secAdminPw },
+      { id: 'admins', group: 'admin', ic: '👥', title: 'Admins', sub: 'Weitere Admins einladen und entfernen', render: secAdmins },
     ],
   };
 }

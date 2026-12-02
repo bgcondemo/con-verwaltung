@@ -147,20 +147,21 @@ def build():
              'Dann veröffentlichen lassen – das dauert ein paar Minuten. Am Ende zeigt Cloudflare die Adresse deiner Instanz.')
     y = step(y, 4, 'Einrichten in drei Schritten',
              'Die Adresse <b>https://con-verwaltung.&lt;subdomain&gt;.workers.dev</b> öffnen. Die Startseite führt dich durch: '
-             '<b>1 · Zugang</b> – Einrichtungscode und Name deiner Con-Verwaltung; <b>2 · Admin-Passwort</b> – mindestens 10 Zeichen; '
+             '<b>1 · Zugang</b> – Einrichtungscode und Name deiner Con-Verwaltung; <b>2 · Admin-Zugang</b> – dein Benutzername und ein Passwort mit mindestens 10 Zeichen; '
              '<b>3 · Erste Con</b> – Name, Kürzel für die Adresse (z. B. <b>sommertreffen-2027</b>), Zeitraum mit Beginn und Ende. '
-             'Danach bist du als Admin angemeldet.')
+             'Danach bist du der <b>Haupt-Admin</b> und angemeldet.')
     y = step(y, 5, 'Admin-Zugang absichern',
              'Die Pinnwand der Con liegt unter <b>…/c/&lt;kürzel&gt;</b>. Dort ganz unten <b>„Admin-Anmeldung“</b>, danach oben '
              '<b>„Einstellungen“</b> (Zahnrad) – das öffnet die <b>Verwaltungsseite</b> (am Handy erst die Liste der Bereiche). Unter '
-             '<b>Admin › Admin-Zugang</b> die <b>Zwei-Faktor-Anmeldung</b> mit einer Authenticator-App einschalten.')
+             '<b>Admin › Admin-Zugang</b> die <b>Zwei-Faktor-Anmeldung</b> mit einer Authenticator-App einschalten (wird auch gleich nach der Einrichtung angeboten) '
+             'und den <b>Wiederherstellungscode</b> ausdrucken. Mehr Admins? Unter <b>Admin › Admins</b> einladen: Jede Person bekommt einen '
+             'Einladungslink und legt ihr eigenes Passwort fest.')
     y = step(y, 6, 'E-Mail-Versand einrichten',
-             'Ein kleines Skript in deinem Google-Konto verschickt die Mails der Con-Verwaltung. Anleitung: '
-             + link(REPO + '/blob/main/docs/E-Mail-Versand.md', 'docs/E-Mail-Versand.md') + '. '
-             'Eintragen auf der Startseite unter <b>„E-Mail-Versand“</b>, mit Testmail.')
+             'Auf der Startseite (als Admin) <b>„E-Mail-Versand einrichten“</b>: Die Seite führt in vier Schritten durch – '
+             'fertigen Code kopieren, in <b>Google Apps Script</b> einfügen, als Web-App bereitstellen, Adresse eintragen, Testmail schicken.')
     y = step(y, 7, 'Con einrichten',
-             'In der Verwaltung: <b>Con &amp; Zeitraum</b>, <b>Aussehen</b> (Farbschema, Logo, Favicon), <b>Räume</b>, '
-             '<b>Mitteilungen &amp; Essen</b> (Essensplan mit Zeiten) und <b>Orga-Links</b> für Helfer (die brauchen kein Passwort). '
+             'In der Verwaltung unter <b>Con</b>: <b>Zeitraum</b>, <b>Name &amp; Aussehen</b> (Farbschema, Logo, Favicon) und <b>Essensplan</b>; '
+             'unter <b>Pinnwand</b>: <b>Spielräume &amp; Tische</b> (auch Tisch-Nr. statt Räumen). Für Helfer unter <b>Admin</b>: <b>Orga-Links</b> (ohne Passwort). '
              'Auf der Startseite den Status setzen: <b>Entwurf</b> sehen nur Admin und Orga, <b>aktiv</b> alle.')
     y = step(y, 8, 'Anmeldung öffnen (wenn ihr sie nutzt)',
              'Unter <b>Anmeldung einrichten</b>: Zeitraum, Plätze, Zimmerarten, Verpflegung und Preise, Texte. Den '
@@ -195,7 +196,7 @@ def build():
         '<b>Keine</b> vorhandenen Dateien überschreiben (etwa icon-192.png).',
         'Die Adresse ist dann <b>https://con-verwaltung.&lt;subdomain&gt;.workers.dev/eigenes-logo.png</b> – einmal im Browser öffnen: '
         'Es muss nur das Bild erscheinen.',
-        'Eintragen: Pinnwand › <b>Einstellungen › Aussehen</b> › <b>Logo-Adresse</b> bzw. <b>Favicon-Adresse</b>. Die Vorschau '
+        'Eintragen: Pinnwand › <b>Einstellungen › Name &amp; Aussehen</b> › <b>Logo-Adresse</b> bzw. <b>Favicon-Adresse</b>. Die Vorschau '
         'daneben zeigt, ob es klappt. Speichern.',
     ])
     y = box(y, 'Andere Ablageorte',
@@ -207,8 +208,9 @@ def build():
     # ---------- Gut zu wissen ----------
     y = heading(y, 'Gut zu wissen')
     y = bullets(y, [
-        '<b>Passwort vergessen oder Handy mit der Authenticator-App verloren?</b> Startseite › Admin › <b>„Passwort vergessen?“</b> – '
-        'mit dem <b>Einrichtungscode</b>. Die Zwei-Faktor-Anmeldung ist danach aus und lässt sich neu einrichten.',
+        '<b>Handy mit der Authenticator-App verloren?</b> Bei der Anmeldung den <b>Wiederherstellungscode</b> eingeben. '
+        '<b>Passwort vergessen?</b> Startseite › Admin › <b>„Passwort vergessen?“</b> mit dem <b>Einrichtungscode</b> (setzt den Haupt-Admin zurück, '
+        'Zwei-Faktor danach aus). Weitere Admins bekommen vom Haupt-Admin einen neuen Einladungslink.',
         '<b>Nächste Con:</b> auf der Startseite <b>„Neue Con“</b> und bei <b>„Einstellungen übernehmen von“</b> die alte wählen – '
         'Räume, Untertitel, Logo und Favicon werden übernommen. Alte Cons archivieren oder löschen.',
         '<b>Daten und Datenschutz:</b> Alles liegt in deinem Cloudflare-Konto; ihr seid dafür verantwortlich. PINs und Passwörter nur als Prüfwert. '

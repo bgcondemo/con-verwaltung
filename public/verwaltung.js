@@ -144,16 +144,21 @@ function setHeader(c) {
   $('con-logo').src = c.logoUrl || '/c/' + SLUG + '/icon.svg?t=' + encodeURIComponent(t);
 }
 const narrow = () => matchMedia('(max-width:760px)').matches;
-const current = () => SECTIONS.find(s => s.id === location.hash.slice(1)) || (narrow() ? null : SECTIONS[0]);
+/** Reihenfolge in der Navigation: Con, Teilnehmende, Anmeldung einrichten, Pinnwand (Admin extra). */
+const PEOPLE_ORDER = ['anmeldungen', 'zimmerplan', 'export', 'kueche', 'rundmail', 'einladungen'];
+function navOrder() {
+  const by = g => SECTIONS.filter(s => (s.group || 'reg') === g);
+  return [['con', 'Con', by('con')], ['people', 'Teilnehmende', by('people').sort((a, b) => PEOPLE_ORDER.indexOf(a.id) - PEOPLE_ORDER.indexOf(b.id))],
+    ['reg', 'Anmeldung einrichten', by('reg')], ['pin', 'Pinnwand', by('pin')]];
+}
+const current = () => SECTIONS.find(s => s.id === location.hash.slice(1)) || (narrow() ? null : navOrder()[0][2][0]);
 
 function renderNav() {
   const nav = $('nav'), cur = current();
   const link = s => el('a', { href: '#' + s.id, 'aria-current': cur && cur.id === s.id ? 'page' : null },
       el('span', { class: 'ic', 'aria-hidden': 'true', text: s.ic }), el('span', null, s.title, el('small', { text: s.sub })), el('span', { class: 'chev', 'aria-hidden': 'true', text: '›' }));
   const out = (href, ic, title, sub) => el('a', { href }, el('span', { class: 'ic', 'aria-hidden': 'true', text: ic }), el('span', null, title, el('small', { text: sub })), el('span', { class: 'chev', 'aria-hidden': 'true', text: '›' }));
-  nav.replaceChildren(el('h3', { text: 'Teilnehmende' }), ...SECTIONS.filter(s => s.group === 'people').map(link),
-    el('h3', { text: 'Anmeldung einrichten' }), ...SECTIONS.filter(s => !s.group).map(link),
-    el('h3', { text: 'Pinnwand' }), ...SECTIONS.filter(s => s.group === 'pin').map(link),
+  nav.replaceChildren(...navOrder().flatMap(([g, title, list]) => [el('h3', { text: title }), ...list.map(link)]),
     out('/c/' + SLUG + '#spiele', '📦', 'Spiele & Flohmarkt', 'Prüfen und entfernen – direkt auf der Pinnwand'),
     ...(isAdmin ? [el('h3', { text: 'Admin' }), ...SECTIONS.filter(s => s.group === 'admin').map(link), out('/', '🏠', 'Alle Cons', 'Übersicht, neue Con anlegen')] : []));
 }
@@ -172,7 +177,14 @@ function render() {
     cur.render()].filter(Boolean));
   if (keep && $(keep)) $(keep).focus();
 }
-function route() { render(); if (current()) window.scrollTo(0, 0); }
+function route() {
+  render();
+  if (!current()) return;
+  window.scrollTo(0, 0);
+  // Breite Ansicht: Die Leiste scrollt für sich und bleibt stehen; nur falls der aktive Eintrag außer Sicht ist, dorthin.
+  const nav = $('nav'), a = !narrow() && nav.querySelector('[aria-current=page]');
+  if (a && (a.offsetTop < nav.scrollTop || a.offsetTop + a.offsetHeight > nav.scrollTop + nav.clientHeight)) nav.scrollTop = a.offsetTop - 12;
+}
 window.addEventListener('hashchange', () => { route(); const m = $('main'); if (current() && narrow()) m.focus({ preventScroll: true }); });
 matchMedia('(max-width:760px)').addEventListener('change', render);
 
@@ -322,8 +334,8 @@ function secMeals() {
       examples()),
     draft.meals.offered ? el('div', { class: 'card vw-sec' },
       el('h3', { text: 'Auf der Pinnwand' }),
-      help('Welche Mahlzeiten es an welchem Tag gibt, legst du im Essensplan fest (Mitteilungen & Essen). Die Küchenübersicht zählt daraus, wer wann mitisst. Wer die Anmeldung mit der Pinnwand verknüpft, sieht dort sein Essen aus der Anmeldung und muss nichts mehr eintragen. Für den Abreisetag kannst du zusätzlich fragen, wer noch zu Mittag isst.'),
-      el('div', { class: 'actions' }, el('a', { class: 'btn btn-soft btn-sm', href: '#infos' }, 'Essensplan …'), el('a', { class: 'btn btn-soft btn-sm', href: '#kueche' }, 'Küche …'),
+      help('Welche Mahlzeiten es an welchem Tag gibt, legst du im Essensplan fest (Con › Essensplan). Die Küchenübersicht zählt daraus, wer wann mitisst. Wer die Anmeldung mit der Pinnwand verknüpft, sieht dort sein Essen aus der Anmeldung und muss nichts mehr eintragen. Für den Abreisetag kannst du zusätzlich fragen, wer noch zu Mittag isst.'),
+      el('div', { class: 'actions' }, el('a', { class: 'btn btn-soft btn-sm', href: '#essensplan' }, 'Essensplan …'), el('a', { class: 'btn btn-soft btn-sm', href: '#kueche' }, 'Küche …'),
         el('a', { class: 'btn btn-ghost btn-sm', href: '#essensabfragen' }, 'Mittag am letzten Tag abfragen …'))) : null);
 }
 const refreshExamples = () => { const o = $('examples'); if (o) o.replaceWith(examples()); };
@@ -556,12 +568,12 @@ function printList(title, head, rows, o = {}) {
   if (!w) { toast('Bitte Pop-ups für diese Seite erlauben.', 6000); return; }
   const stamp = new Date().toLocaleString('de-DE', { timeZone: list.timeZone, day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   w.document.write('<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + escH(title) + '</title><style>' +
-    '@page{size:A4;margin:14mm}body{font:11pt/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#111;margin:16px}h1{font-size:17pt;margin:0 0 2px}p{margin:0 0 12px;color:#555;font-size:9.5pt}' +
+    '@page{size:A4 landscape;margin:12mm 12mm 14mm;@bottom-left{content:' + JSON.stringify(list.conName + ' · ' + title + ' · Stand ' + stamp).replace(/</g, '\\3c ') + ';font:8pt system-ui,sans-serif;color:#555}@bottom-right{content:"Seite " counter(page) " von " counter(pages);font:8pt system-ui,sans-serif;color:#555}}body{font:11pt/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#111;margin:16px}h1{font-size:17pt;margin:0 0 2px}p{margin:0 0 12px;color:#555;font-size:9.5pt}' +
     'table{width:100%;border-collapse:collapse}th,td{border:1px solid #999;padding:6px 7px;text-align:left;vertical-align:top}th{background:#eee;font-size:9.5pt}tr{break-inside:avoid}td.box{width:16mm;text-align:center;font-size:14pt}' +
     '.head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin:0 0 12px}.head p{margin:0}.legend{font-size:9pt;color:#333;border:1px solid #bbb;border-radius:4px;padding:2px 7px;white-space:nowrap}' +
-    'tr.grp th{background:#ddd;font-size:10.5pt;text-align:left;padding:6px 7px}body.compact{font-size:9.5pt}body.compact th,body.compact td{padding:4px 5px}body.compact td.box{width:11mm;font-size:13pt}td.na{text-align:center;color:#999}thead{display:table-header-group}' +
+    'tr.grp{break-after:avoid}tr.grp th{background:#ddd;font-size:10.5pt;text-align:left;padding:6px 7px}body.compact{font-size:9.5pt}body.compact th,body.compact td{padding:4px 5px}body.compact td.box{width:11mm;font-size:13pt}td.na{text-align:center;color:#999}thead{display:table-header-group}' +
     '.noprint{margin:0 0 12px}@media print{.noprint{display:none}body{margin:0}}button{font:inherit;padding:8px 14px}</style></head><body>' +
-    '<div class="noprint"><button onclick="print()">Drucken / als PDF sichern</button></div><h1>' + escH(title) + '</h1>' +
+    '<div class="noprint"><button onclick="print()">Drucken / als PDF sichern</button> <span style="font-size:12px;color:#555">A4 quer. Zeigt der Druckdialog hochkant (z. B. Safari am iPad), dort „Querformat“ wählen.</span></div><h1>' + escH(title) + '</h1>' +
     '<div class="head"><p>' + escH(list.conName) + ' · Stand ' + escH(stamp) + ' · ' + (o.count ?? rows.length) + ' Einträge</p>' + (o.legend ? '<span class="legend">' + escH(o.legend) + '</span>' : '') + '</div>' +
     '<table><thead><tr>' + head.map(h => '<th>' + escH(h) + '</th>').join('') + '</tr></thead><tbody>' +
     rows.map(r => r.group ? '<tr class="grp"><th colspan="' + head.length + '">' + escH(r.group) + '</th></tr>'
@@ -613,19 +625,19 @@ function secExport() {
   return el('div', { class: 'vw-sec' },
     el('div', { class: 'card vw-sec' }, el('h3', { text: 'Tabelle (CSV)' }),
       help('Alle Anmeldungen mit allen Angaben – öffnet sich in Excel, Numbers oder LibreOffice. Für Haus, Küche und Kasse.'),
-      el('div', null, el('button', { class: 'btn btn-primary', type: 'button', onclick: downloadCsv }, 'CSV herunterladen'))),
+      el('div', null, el('button', { class: 'btn btn-soft', type: 'button', onclick: downloadCsv }, 'CSV herunterladen'))),
     el('div', { class: 'card vw-sec' }, el('h3', { text: 'Teilnehmerliste (alles auf einem Blatt)' }),
       help('Alle ' + n + ' angemeldeten Personen mit Art (ÜN/TG), Nächten bzw. Tagen, Zimmer, Essen, bezahlt und Kästchen für Check-in, Schlüssel aus und zurück. Öffnet eine Druckansicht – dort „Drucken“ oder „Als PDF sichern“.'),
-      el('div', { class: 'actions' }, el('button', { class: 'btn btn-primary', type: 'button', onclick: () => peopleList('name') }, 'Nach Name'),
-        el('button', { class: 'btn btn-ghost', type: 'button', onclick: () => peopleList('room') }, 'Nach Zimmer'),
-        el('button', { class: 'btn btn-ghost', type: 'button', onclick: () => peopleList('arrival') }, 'Nach Anreisetag'))),
+      el('div', { class: 'actions' }, el('button', { class: 'btn btn-soft', type: 'button', onclick: () => peopleList('name') }, 'Nach Name'),
+        el('button', { class: 'btn btn-soft', type: 'button', onclick: () => peopleList('room') }, 'Nach Zimmer'),
+        el('button', { class: 'btn btn-soft', type: 'button', onclick: () => peopleList('arrival') }, 'Nach Anreisetag'))),
     el('div', { class: 'card vw-sec' }, el('h3', { text: 'Namensschilder' }),
       help('Ein Schild je angemeldeter Person, 90 × 55 mm (passt in übliche Namensschild-Hüllen), 10 pro A4-Seite. Groß steht der Nickname, sonst der Vorname.'),
-      el('div', null, el('button', { class: 'btn btn-ghost', type: 'button', onclick: badges }, 'Namensschilder öffnen'))),
+      el('div', null, el('button', { class: 'btn btn-soft', type: 'button', onclick: badges }, 'Namensschilder öffnen'))),
     el('div', { class: 'card vw-sec' }, el('h3', { text: 'Nur Schlüsselausgabe' }),
       help('Nur die Übernachtungsgäste mit Zimmer und Kästchen zum Abhaken.'),
-      el('div', { class: 'actions' }, el('button', { class: 'btn btn-primary', type: 'button', onclick: () => keyList(false) }, 'Nach Name'),
-        el('button', { class: 'btn btn-ghost', type: 'button', onclick: () => keyList(true) }, 'Nach Zimmer')),
+      el('div', { class: 'actions' }, el('button', { class: 'btn btn-soft', type: 'button', onclick: () => keyList(false) }, 'Nach Name'),
+        el('button', { class: 'btn btn-soft', type: 'button', onclick: () => keyList(true) }, 'Nach Zimmer')),
       list.summary.noRoom ? el('p', { class: 'warn', text: list.summary.noRoom + ' Übernachtungsgäste haben noch kein Zimmer – siehe „Zimmerplan“.' }) : null));
 }
 
@@ -651,7 +663,7 @@ function secInvites() {
   if (!inv) { loadInv(); return el('p', { class: 'help', text: 'Lädt …' }); }
   const src = inv.sources.find(x => x.slug === invFrom), n = src ? src.open : 0, c = inv.counts;
   const warn = [];
-  if (!inv.mailReady) warn.push('Der E-Mail-Versand ist noch nicht eingerichtet (Startseite › E-Mail-Versand).');
+  if (!inv.mailReady) warn.push('Der E-Mail-Versand ist noch nicht eingerichtet: Startseite der Con-Verwaltung (als Admin) › „E-Mail-Versand einrichten“ (/#/e-mail-versand).');
   if (inv.regState !== 'open') warn.push('Die Anmeldung ist noch nicht offen – der Link in der Einladung zeigt dann nur einen Hinweis. Am besten erst unter „Anmeldung“ öffnen.');
   const msg = el('textarea', { maxlength: 1000, rows: 3, value: invMsg, oninput: e => { invMsg = e.target.value; } });
   const go = el('button', { class: 'btn btn-primary', type: 'button', disabled: !n || !inv.mailReady ? true : null, onclick: async () => {

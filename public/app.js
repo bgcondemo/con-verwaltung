@@ -1,6 +1,7 @@
 // Con-Verwaltung – Oberfläche (Phase 1: Einrichtung, Admin-Anmeldung, Cons anlegen und auflisten)
 const $ = id => document.getElementById(id);
-const KEY_ADMIN = 'cv.adminToken';
+import { tfaSetup } from './zwei-faktor.js';
+const KEY_ADMIN = 'cv.adminToken', KEY_USER = 'cv.adminUser';
 const store = {
   get: k => { try { return localStorage.getItem(k) || ''; } catch { return ''; } },
   set: (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch { /* privates Fenster */ } },
@@ -77,6 +78,7 @@ function renderSetup(main) {
   const bar = el('div', { class: 'steps', 'aria-hidden': 'true' }, el('span'), el('span'), el('span'));
   const code = el('input', { type: 'password', id: 's-code', autocomplete: 'off', required: true });
   const inst = el('input', { type: 'text', id: 's-inst', maxlength: 60, placeholder: 'z. B. VPS Spieletreffen', autocomplete: 'off', required: true });
+  const user = el('input', { type: 'text', id: 's-user', maxlength: 32, autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', placeholder: 'z. B. flo', required: true });
   const pw = el('input', { type: 'password', id: 's-pw', autocomplete: 'new-password', required: true });
   const pw2 = el('input', { type: 'password', id: 's-pw2', autocomplete: 'new-password', required: true });
   const con = conFields('s-');
@@ -84,6 +86,7 @@ function renderSetup(main) {
     el('div', { class: 'f' }, el('label', { for: 's-code', text: 'Einrichtungscode' }), code, el('p', { class: 'help', text: 'Den Code hast du beim Veröffentlichen festgelegt (Secret „SETUP_CODE“).' })),
     el('div', { class: 'f' }, el('label', { for: 's-inst', text: 'Name eurer Con-Verwaltung' }), inst, el('p', { class: 'help', text: 'Steht oben auf der Startseite, über allen Cons.' })));
   const s2 = el('div', { class: 'f' },
+    el('div', { class: 'f' }, el('label', { for: 's-user', text: 'Dein Benutzername' }), user, el('p', { class: 'help', text: 'Du bist der Haupt-Admin: Du kannst später weitere Admins einladen. 3–32 Zeichen, ohne Leerzeichen.' })),
     el('div', { class: 'f' }, el('label', { for: 's-pw', text: 'Admin-Passwort' }), pw, el('p', { class: 'help', text: 'Mindestens 10 Zeichen. Damit legst du später Cons an. Gut aufbewahren. Vergessen? Dann setzt du es mit dem Einrichtungscode neu – den also auch aufheben.' })),
     el('div', { class: 'f' }, el('label', { for: 's-pw2', text: 'Passwort wiederholen' }), pw2));
   const s3 = el('div', { class: 'f' }, el('p', { class: 'help', text: 'Die erste Con. Weitere legst du danach als Admin an.' }), ...con.nodes);
@@ -93,65 +96,32 @@ function renderSetup(main) {
   const show = () => {
     [s1, s2, s3].forEach((s, i) => { s.hidden = i + 1 !== step; });
     [...bar.children].forEach((s, i) => s.classList.toggle('on', i < step));
-    h.textContent = ['Einrichten · 1 von 3: Zugang', 'Einrichten · 2 von 3: Admin-Passwort', 'Einrichten · 3 von 3: Erste Con'][step - 1];
+    h.textContent = ['Einrichten · 1 von 3: Zugang', 'Einrichten · 2 von 3: Admin-Zugang', 'Einrichten · 3 von 3: Erste Con'][step - 1];
     back.hidden = step === 1; next.textContent = step === 3 ? 'Einrichtung abschließen' : 'Weiter'; err.textContent = '';
-    ({ 1: () => code.focus(), 2: () => pw.focus(), 3: () => con.focus() })[step]();
+    ({ 1: () => code.focus(), 2: () => user.focus(), 3: () => con.focus() })[step]();
   };
   back.addEventListener('click', () => { step--; show(); });
   const form = el('form', { class: 'card narrow', novalidate: true }, bar, h, err, s1, s2, s3, el('div', { class: 'row' }, back, next));
   form.addEventListener('submit', async ev => {
     ev.preventDefault(); err.textContent = '';
     if (step === 1) { if (!code.value.trim()) return (err.textContent = 'Bitte den Einrichtungscode eingeben.'); if (!inst.value.trim()) return (err.textContent = 'Bitte einen Namen eingeben.'); step = 2; return show(); }
-    if (step === 2) { if (pw.value.length < 10) return (err.textContent = 'Das Passwort braucht mindestens 10 Zeichen.'); if (pw.value !== pw2.value) return (err.textContent = 'Die beiden Passwörter sind verschieden.'); step = 3; return show(); }
+    if (step === 2) { if (!/^[a-zA-Z0-9äöüÄÖÜß._-]{3,32}$/.test(user.value.trim())) return (err.textContent = 'Der Benutzername braucht 3 bis 32 Zeichen: Buchstaben, Ziffern, Punkt, Bindestrich oder Unterstrich, ohne Leerzeichen.'); if (pw.value.length < 10) return (err.textContent = 'Das Passwort braucht mindestens 10 Zeichen.'); if (pw.value !== pw2.value) return (err.textContent = 'Die beiden Passwörter sind verschieden.'); step = 3; return show(); }
     next.disabled = true;
     try {
-      const r = await api('setup', { setupCode: code.value.trim(), instanceName: inst.value, password: pw.value, con: con.values() });
-      adminToken = r.token; store.set(KEY_ADMIN, adminToken);
+      const r = await api('setup', { setupCode: code.value.trim(), instanceName: inst.value, username: user.value.trim(), password: pw.value, con: con.values() });
+      adminToken = r.token; store.set(KEY_ADMIN, adminToken); store.set(KEY_USER, r.username || '');
       toast('Eingerichtet. Willkommen!');
-      await load();
+      offerTfa(main, inst.value);
     } catch (e) {
       err.textContent = e.message;
       if (/Einrichtungscode/.test(e.message)) { step = 1; show(); err.textContent = e.message; }
+      else if (/Benutzername/.test(e.message)) { step = 2; show(); err.textContent = e.message; }
     } finally { next.disabled = false; }
   });
   main.replaceChildren(form); show();
 }
 
 /* ---------- Startseite: Cons ---------- */
-/* ---------- Orga-Links je Con (nur Admin) ---------- */
-async function openOrgaLinks(c) {
-  const dlg = el('dialog', { 'aria-label': 'Orga-Links' }), box = el('div', { class: 'card' }), err = el('div', { class: 'err', role: 'alert' }), list = el('div', { class: 'f' });
-  const label = el('input', { type: 'text', maxlength: 40, placeholder: 'Bezeichnung, z. B. Theke oder Anna', 'aria-label': 'Bezeichnung' });
-  const out = el('div', { class: 'f' });
-  async function load() {
-    try {
-      const r = await api('c/' + c.slug + '/orga/keys');
-      list.replaceChildren(...(r.keys.length ? r.keys.map(k => el('div', { class: 'row', style: 'justify-content:space-between;align-items:center' },
-        el('span', { text: (k.label || 'ohne Bezeichnung') + ' · seit ' + new Date(k.createdMs).toLocaleDateString('de-DE') }),
-        el('button', { class: 'btn btn-ghost btn-sm', type: 'button', text: 'Sperren', onclick: async () => {
-          if (!confirm('Diesen Orga-Link sperren? Alle Orga-Anmeldungen dieser Con enden; andere Links bleiben gültig.')) return;
-          try { await api('c/' + c.slug + '/orga/keys/delete', { id: k.id }); toast('Gesperrt.'); load(); } catch (e) { err.textContent = e.message; }
-        } }))) : [el('p', { class: 'help', text: 'Noch kein Orga-Link.' })]));
-    } catch (e) { err.textContent = e.message; }
-  }
-  const make = el('button', { class: 'btn btn-primary', type: 'button', text: 'Orga-Link erstellen', onclick: async () => {
-    err.textContent = '';
-    try {
-      const r = await api('c/' + c.slug + '/orga/keys', { label: label.value });
-      const url = location.origin + '/c/' + c.slug + '?admin=' + r.key;
-      const field = el('input', { type: 'text', readonly: true, value: url, 'aria-label': 'Orga-Link' });
-      out.replaceChildren(el('p', { class: 'note', text: 'Nur jetzt sichtbar – kopieren und nur an Orga-Leute geben. Wer ihn öffnet, kann alle Tische dieser Con verwalten.' }), field,
-        el('button', { class: 'btn btn-soft btn-sm', type: 'button', text: 'Kopieren', onclick: async () => { try { await navigator.clipboard.writeText(url); toast('Kopiert.'); } catch { field.select(); } } }));
-      label.value = ''; load();
-    } catch (e) { err.textContent = e.message; }
-  } });
-  box.append(el('h2', { style: 'margin:0', text: 'Orga-Links · ' + c.name }), el('p', { class: 'help', text: 'Mit einem Orga-Link verwaltet jemand alle Tische, Räume, Infos und Personen dieser Con – ohne Admin-Passwort.' }),
-    err, el('div', { class: 'f' }, label, make), out, el('h3', { style: 'margin:8px 0 0;font-size:16px', text: 'Gültige Links' }), list,
-    el('div', { class: 'row' }, el('button', { class: 'btn btn-ghost', type: 'button', text: 'Schließen', onclick: () => dlg.close() })));
-  dlg.append(box); document.body.append(dlg);
-  dlg.addEventListener('close', () => dlg.remove());
-  dlg.showModal(); load();
-}
 
 function conCard(c) {
   const st = c.status === 'draft' ? ['draft', 'Entwurf'] : c.status === 'archived' || c.lastDay < today() ? ['', 'Vorbei'] : ['active', c.firstDay <= today() ? 'Läuft' : 'Kommt'];
@@ -162,12 +132,12 @@ function conCard(c) {
     el('span', { class: 'slug', text: '/c/' + c.slug }),
     adminToken ? adminActions(c) : null);
 }
-/* Admin-Knöpfe je Con: Orga-Links, Status, Löschen */
+/* Admin-Knöpfe je Con: Verwaltung (dort auch Orga-Links), Status, Löschen */
 function adminActions(c) {
   const b = (text, fn, cls) => el('button', { class: 'btn btn-sm ' + (cls || 'btn-ghost'), type: 'button', text, onclick: ev => { ev.preventDefault(); ev.stopPropagation(); fn(); } });
   const setStatus = async (status, msg) => { try { await api('cons/status', { slug: c.slug, status }); toast(msg); await load(); } catch (e) { toast(e.message); } };
   const row = el('div', { class: 'row', style: 'justify-content:flex-start;margin-top:6px;gap:6px' });
-  row.append(b('Orga-Links', () => openOrgaLinks(c)));
+  row.append(b('Verwaltung', () => { location.href = '/c/' + c.slug + '/verwaltung'; }, 'btn-soft'));
   if (c.status === 'draft') row.append(b('Veröffentlichen', () => setStatus('active', 'Für alle sichtbar.'), 'btn-soft'));
   if (c.status === 'active') row.append(b('Als Entwurf', () => setStatus('draft', 'Nur noch für Admin und Orga sichtbar.')), b('Archivieren', () => setStatus('archived', 'Archiviert – nur noch zum Ansehen.')));
   if (c.status === 'archived') row.append(b('Wieder aktiv', () => setStatus('active', 'Wieder aktiv.')));
@@ -191,6 +161,7 @@ function renderHome(main) {
     ...sec('Vergangene Cons', past),
     admin ? updateCard() : null,
     admin ? mailCard() : null,
+    admin ? themeCard() : null,
   ].filter(Boolean);
   main.replaceChildren(...nodes);
 }
@@ -215,26 +186,106 @@ function updateCard() {
 
 /* ---------- E-Mail-Versand (Admin): Mail-Relay für „PIN vergessen“ ---------- */
 function mailCard() {
-  const box = el('div', { class: 'card', style: 'margin-top:26px;display:grid;gap:10px' });
-  const st = el('p', { class: 'help', text: 'Lädt …' }), err = el('div', { class: 'err', role: 'alert' });
-  const inp = (ph, type) => el('input', { type: type || 'text', placeholder: ph, autocomplete: 'off', style: 'width:100%;min-height:44px;border-radius:12px;border:1px solid var(--border-strong);background:var(--bg);color:var(--text);padding:8px 12px;font-size:16px' });
-  const url = inp('https://script.google.com/macros/s/…/exec'), secret = inp('Geheimer Schlüssel (mind. 16 Zeichen)'), to = inp('Deine E-Mail für einen Test', 'email');
-  const gen = () => { const a = new Uint8Array(18); crypto.getRandomValues(a); return btoa(String.fromCharCode(...a)).replace(/[+/=]/g, ''); };
-  const b = (t, cls, fn) => el('button', { class: 'btn btn-sm ' + cls, type: 'button', text: t, onclick: fn });
-  box.append(el('h2', { style: 'margin:0;font-size:18px', text: 'E-Mail-Versand für „PIN vergessen“' }),
-    el('p', { class: 'help', text: 'Mails gehen über ein kleines Apps-Script aus deinem Google-Konto. Anleitung: docs/E-Mail-Versand.md im Projekt (Skript: tools/mail-relay.gs).' }), st, err,
-    url, el('div', { class: 'row', style: 'justify-content:flex-start' }, secret, b('Schlüssel vorschlagen', 'btn-ghost', () => { secret.value = gen(); })),
-    el('div', { class: 'row', style: 'justify-content:flex-start' }, b('Speichern', 'btn-primary', async () => {
-      err.textContent = '';
-      try { const r = await api('admin/mail', { url: url.value.trim(), secret: secret.value.trim() }); toast(r.configured ? 'Gespeichert.' : 'E-Mail-Versand ausgeschaltet.'); load2(); } catch (e) { err.textContent = e.message; }
-    })),
-    el('div', { class: 'row', style: 'justify-content:flex-start' }, to, b('Testmail senden', 'btn-soft', async () => {
-      err.textContent = '';
-      try { await api('admin/mail/test', { to: to.value.trim() }); toast('Testmail verschickt – bitte Posteingang prüfen.'); } catch (e) { err.textContent = e.message; }
-    })));
-  const load2 = async () => { try { const r = await api('admin/mail'); st.textContent = r.configured ? '✓ Eingerichtet. Personen können ihre PIN per E-Mail zurücksetzen.' : 'Noch nicht eingerichtet – PINs setzt nur die Orga zurück.'; if (r.url) url.value = r.url; } catch (e) { st.textContent = e.message; } };
-  load2();
+  const st = el('p', { class: 'help', text: 'Lädt …' });
+  const box = el('div', { class: 'card', style: 'margin-top:26px;display:grid;gap:10px' },
+    el('h2', { style: 'margin:0;font-size:18px', text: 'E-Mail-Versand' }),
+    el('p', { class: 'help', text: 'Für Anmeldebestätigungen, Rundmails, Einladungen und „PIN vergessen“. Die Mails gehen über ein kleines Skript aus deinem Google-Konto (kostenlos, bis ca. 100 am Tag).' }),
+    st, el('div', { class: 'row', style: 'justify-content:flex-start' }, el('a', { class: 'btn btn-primary btn-sm', href: '#/e-mail-versand', text: 'E-Mail-Versand einrichten' })));
+  api('admin/mail').then(r => { st.textContent = r.configured ? '✓ Eingerichtet.' : 'Noch nicht eingerichtet.'; }).catch(e => { st.textContent = e.message; });
   return box;
+}
+
+/* ---------- Nach der Einrichtung: Zwei-Faktor-Anmeldung gleich anbieten ---------- */
+function offerTfa(main, instance) {
+  const done = async () => { location.hash = '#/'; await load(); };
+  main.replaceChildren(el('div', { class: 'card', style: 'display:grid;gap:12px' },
+    el('h2', { style: 'margin:0', text: 'Admin-Zugang absichern' }),
+    el('p', { class: 'help', style: 'margin:0', text: 'Empfohlen: Zusätzlich zum Passwort fragt die Anmeldung nach einem Code aus einer Authenticator-App auf deinem Handy. Wer nur dein Passwort kennt, kommt so nicht hinein. Dauert etwa 2 Minuten – oder später in der Verwaltung unter Admin › Admin-Zugang.' }),
+    tfaSetup({ post: (path, body) => api(path, body), toast, instance, onDone: done, onCancel: done, cancelText: 'Später' })));
+}
+
+/* ---------- Farbschema der Startseite (wie bei den Cons) ---------- */
+const SCHEMES = [['gruen', 'Grün', '#1e6b3c'], ['petrol', 'Petrol', '#0f766e'], ['blau', 'Blau', '#1f5fa8'], ['lila', 'Lila', '#6b3fa0'], ['pink', 'Beere', '#a8306b'], ['rot', 'Rot', '#b3261e'], ['orange', 'Orange', '#b45309'], ['grau', 'Anthrazit', '#44505c']];
+let themeShown = '';
+async function applyStartTheme(t) {
+  t = t || 'gruen'; if (t === themeShown) return;
+  try {
+    const css = await (await fetch('/api/theme.css?t=' + encodeURIComponent(t))).text();
+    let st = document.getElementById('con-theme');
+    if (!st) { st = document.createElement('style'); st.id = 'con-theme'; document.head.append(st); }
+    st.textContent = css; themeShown = t;
+    const meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.content = getComputedStyle(document.documentElement).getPropertyValue('--brand').trim() || meta.content;
+  } catch { /* bleibt beim Standard */ }
+}
+function themeCard() {
+  const box = el('div', { class: 'card', style: 'margin-top:14px;display:grid;gap:10px' });
+  const sel = el('select', { 'aria-label': 'Farbschema der Startseite', style: 'min-height:44px;border-radius:12px;border:1px solid var(--border-strong);background:var(--bg);color:var(--text);padding:8px 12px;font-size:16px' },
+    el('option', { value: '', text: 'Automatisch – wie die aktuelle Con' }), SCHEMES.map(([k, t]) => el('option', { value: k, text: t })), el('option', { value: 'eigen', text: 'Eigene Farbe …' }));
+  const isHex = v => /^#[0-9a-f]{6}$/i.test(v || '');
+  sel.value = status.auto ? '' : (isHex(status.theme) ? 'eigen' : status.theme);
+  const col = el('input', { type: 'color', value: isHex(status.theme) ? status.theme : '#1e6b3c', 'aria-label': 'Eigene Farbe', style: 'width:56px;height:44px;border-radius:12px;border:1px solid var(--border-strong);background:var(--surface)' });
+  col.hidden = sel.value !== 'eigen';
+  const save = async () => {
+    const v = sel.value === 'eigen' ? col.value : sel.value || null;
+    try { const r = await api('admin/theme', { theme: v }); status.theme = r.theme; status.auto = r.auto; applyStartTheme(r.theme); toast('Farbschema gespeichert.'); } catch (e) { toast(e.message); }
+  };
+  sel.addEventListener('change', () => { col.hidden = sel.value !== 'eigen'; save(); });
+  col.addEventListener('change', save);
+  box.append(el('h2', { style: 'margin:0;font-size:18px', text: 'Farbschema der Startseite' }),
+    el('p', { class: 'help', text: 'Automatisch übernimmt die Startseite das Farbschema der laufenden oder nächsten Con. Die Farben der einzelnen Cons stellst du in deren Verwaltung unter „Name & Aussehen“ ein.' }),
+    el('div', { class: 'row', style: 'justify-content:flex-start;gap:10px' }, sel, col));
+  return box;
+}
+
+/* ---------- E-Mail-Versand einrichten: Schritt für Schritt mit fertigem Skript ---------- */
+async function renderMailSetup(main) {
+  if (!adminToken) { location.hash = '#/'; return; }
+  const inp = (ph, type) => el('input', { type: type || 'text', placeholder: ph, autocomplete: 'off', style: 'width:100%;min-height:44px;border-radius:12px;border:1px solid var(--border-strong);background:var(--bg);color:var(--text);padding:8px 12px;font-size:16px' });
+  const gen = () => { const a = new Uint8Array(24); crypto.getRandomValues(a); return btoa(String.fromCharCode(...a)).replace(/[+/=]/g, '').slice(0, 32); };
+  const b = (t, cls, fn) => el('button', { class: 'btn btn-sm ' + cls, type: 'button', text: t, onclick: fn });
+  const err = el('div', { class: 'err', role: 'alert' }), st = el('p', { class: 'help', text: '' });
+  const url = inp('https://script.google.com/macros/s/…/exec'), to = inp('Deine E-Mail für einen Test', 'email');
+  let secret = gen(), template = '';
+  try { template = await (await fetch('/mail-relay.gs', { cache: 'no-store' })).text(); } catch { /* unten Hinweis */ }
+  const code = el('textarea', { readonly: true, wrap: 'off', spellcheck: 'false', 'aria-label': 'Code für Google Apps Script', style: 'white-space:pre;overflow:auto;width:100%;min-height:220px;font:12.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;border-radius:12px;border:1px solid var(--border-strong);background:var(--surface-2);color:var(--text);padding:10px' });
+  const fill = () => { code.value = template.replace("'HIER-DEN-GEHEIMEN-SCHLUESSEL-EINTRAGEN'", "'" + secret + "'"); };
+  fill();
+  const step = (n, title, ...kids) => el('div', { class: 'card', style: 'display:grid;gap:8px' }, el('h3', { style: 'margin:0;font-size:16px', text: n + ' · ' + title }), ...kids);
+  const p = t => el('p', { class: 'help', style: 'margin:0' }, ...t);
+  main.replaceChildren(el('div', { style: 'display:grid;gap:14px' },
+    el('div', null, el('a', { href: '#/', class: 'btn btn-ghost btn-sm', text: '‹ Zur Übersicht' })),
+    el('h2', { style: 'margin:0', text: 'E-Mail-Versand einrichten' }),
+    el('p', { class: 'help', text: 'Etwa 10 Minuten. Du brauchst ein Google-Konto (z. B. das eurer Orga). Die Mails kommen dann von dieser Adresse.' }),
+    st,
+    step(1, 'Code kopieren',
+      p(['Dieser Code enthält schon deinen persönlichen Schlüssel. Er bleibt nur in diesem Fenster – nicht weitergeben.']),
+      code,
+      el('div', { class: 'row', style: 'justify-content:flex-start' },
+        b('Code kopieren', 'btn-primary', async () => { try { await navigator.clipboard.writeText(code.value); toast('Code kopiert.'); } catch { code.select(); toast('Bitte markierten Code kopieren.'); } }),
+        b('Neuen Schlüssel erzeugen', 'btn-ghost', () => { secret = gen(); fill(); toast('Neuer Schlüssel – bitte den Code erneut kopieren.'); }))),
+    step(2, 'In Google Apps Script einfügen',
+      p(['Mit deinem Google-Konto ', el('a', { href: 'https://script.google.com/create', target: '_blank', rel: 'noopener', text: 'script.google.com/create' }), ' öffnen – das legt ein neues Projekt an. Oben links den Namen anklicken und z. B. „Con-Verwaltung Mail“ nennen.']),
+      p(['Im Editor ', el('b', { text: 'alles markieren und löschen' }), ', den kopierten Code einfügen und ', el('b', { text: 'speichern' }), ' (Disketten-Symbol oder Strg+S).'])),
+    step(3, 'Als Web-App bereitstellen',
+      p(['Oben rechts ', el('b', { text: '„Bereitstellen“ › „Neue Bereitstellung“' }), '. Beim Zahnrad neben „Typ auswählen“ ', el('b', { text: '„Web-App“' }), ' wählen.']),
+      p([el('b', { text: 'Ausführen als: „Ich“' }), ' und ', el('b', { text: 'Wer hat Zugriff: „Jeder“' }), ' einstellen › ', el('b', { text: '„Bereitstellen“' }), '.']),
+      p(['Google fragt einmal nach Berechtigungen: ', el('b', { text: '„Zugriff autorisieren“' }), ', dein Konto wählen. Erscheint „Google hat diese App nicht überprüft“: ', el('b', { text: '„Erweitert“ › „Zu Con-Verwaltung Mail wechseln (unsicher)“' }), ' – das ist dein eigenes Skript – und ', el('b', { text: '„Zulassen“' }), '.']),
+      p(['Zum Schluss die ', el('b', { text: 'Web-App-URL' }), ' kopieren (sie endet auf ', el('code', { text: '/exec' }), ').'])),
+    step(4, 'Hier eintragen und testen',
+      p(['Die Web-App-URL einfügen und speichern – der Schlüssel aus Schritt 1 wird automatisch mitgespeichert.']),
+      err, url,
+      el('div', { class: 'row', style: 'justify-content:flex-start' }, b('Speichern', 'btn-primary', async () => {
+        err.textContent = '';
+        try { const r = await api('admin/mail', { url: url.value.trim(), secret }); toast(r.configured ? 'Gespeichert – jetzt eine Testmail schicken.' : 'E-Mail-Versand ausgeschaltet.'); loadSt(); } catch (e) { err.textContent = e.message; }
+      })),
+      el('div', { class: 'row', style: 'justify-content:flex-start' }, to, b('Testmail senden', 'btn-soft', async () => {
+        err.textContent = '';
+        try { await api('admin/mail/test', { to: to.value.trim() }); toast('Testmail verschickt – bitte Posteingang (und Spam-Ordner) prüfen.', 6000); } catch (e) { err.textContent = e.message; }
+      })),
+      p(['Kommt keine Mail an? URL und Schritt 3 prüfen („Zugriff: Jeder“). Nach jeder Änderung am Skript braucht es eine ', el('b', { text: 'neue Bereitstellung' }), ' (oder „Bereitstellungen verwalten“ › Version „Neu“).']))));
+  if (!template) err.textContent = 'Der Code ließ sich nicht laden. Bitte die Seite neu laden.';
+  const loadSt = () => api('admin/mail').then(r => { st.textContent = r.configured ? '✓ Zurzeit eingerichtet' + (r.url ? ' (' + r.url.replace(/^https:\/\//, '').slice(0, 48) + '…)' : '') + '. Neu einrichten ersetzt die bisherige Verbindung.' : 'Noch nicht eingerichtet.'; }).catch(() => {});
+  loadSt();
 }
 
 /* ---------- Neue Con (Admin) ---------- */
@@ -288,15 +339,17 @@ function logout(expired) {
 }
 $('admin-btn').addEventListener('click', () => {
   if (adminToken) return logout();
-  $('login-err').textContent = ''; $('login-pw').value = ''; $('login-code').value = ''; $('login-code-f').hidden = true; $('login-dlg').showModal(); $('login-pw').focus();
+  $('login-err').textContent = ''; $('login-pw').value = ''; $('login-code').value = ''; $('login-code-f').hidden = true;
+  $('login-user').value = store.get(KEY_USER); $('login-dlg').showModal(); ($('login-user').value ? $('login-pw') : $('login-user')).focus();
 });
 $('login-form').addEventListener('submit', async ev => {
   ev.preventDefault();
   const b = ev.submitter || $('login-form').querySelector('[type=submit]'); b.disabled = true;
   try {
-    const r = await api('admin/login', { password: $('login-pw').value, code: $('login-code').value.trim() || undefined });
+    const r = await api('admin/login', { username: $('login-user').value.trim() || undefined, password: $('login-pw').value, code: $('login-code').value.trim() || undefined });
     if (r.need2fa) { $('login-code-f').hidden = false; $('login-err').textContent = ''; $('login-code').focus(); return; }
-    adminToken = r.token; store.set(KEY_ADMIN, adminToken); $('login-dlg').close(); toast('Angemeldet.'); await load();
+    adminToken = r.token; store.set(KEY_ADMIN, adminToken); store.set(KEY_USER, r.username || ''); $('login-dlg').close();
+    toast(r.recovered ? 'Angemeldet mit dem Wiederherstellungscode. Die Zwei-Faktor-Anmeldung ist jetzt aus – bitte in der Verwaltung neu einrichten.' : 'Angemeldet.'); await load();
   } catch (e) { $('login-err').textContent = e.message; }
   finally { b.disabled = false; }
 });
@@ -312,7 +365,7 @@ function renderReset(main) {
   const go = el('button', { class: 'btn btn-primary', type: 'submit', text: 'Neues Passwort speichern' });
   const form = el('form', { class: 'card', novalidate: true },
     el('h2', { style: 'margin:0', text: 'Admin-Passwort vergessen' }),
-    el('p', { class: 'help', text: 'Mit dem Einrichtungscode legst du ein neues Admin-Passwort fest. Den Code hast du beim Veröffentlichen gewählt (Secret „SETUP_CODE“ im Cloudflare-Konto). Eine eingeschaltete Zwei-Faktor-Anmeldung wird dabei ausgeschaltet, und alle Geräte werden abgemeldet.' }),
+    el('p', { class: 'help', text: 'Mit dem Einrichtungscode legst du ein neues Passwort für den Haupt-Admin fest (weitere Admins bekommen vom Haupt-Admin einen neuen Einladungslink). Den Code hast du beim Veröffentlichen gewählt (Secret „SETUP_CODE“ im Cloudflare-Konto). Eine eingeschaltete Zwei-Faktor-Anmeldung wird dabei ausgeschaltet, und alle Geräte werden abgemeldet.' }),
     status.resetPossible ? null : el('div', { class: 'err', text: 'Auf dieser Instanz ist kein Einrichtungscode hinterlegt. Bitte im Cloudflare-Dashboard beim Worker unter Einstellungen › Variablen und Secrets ein Secret „SETUP_CODE“ (mind. 12 Zeichen) anlegen.' }),
     err,
     el('div', { class: 'f' }, el('label', { for: 'r-code', text: 'Einrichtungscode' }), code),
@@ -326,11 +379,53 @@ function renderReset(main) {
     go.disabled = true;
     try {
       const r = await api('admin/reset', { setupCode: code.value, password: pw.value });
-      adminToken = r.token; store.set(KEY_ADMIN, adminToken); toast('Neues Passwort gespeichert. Du bist angemeldet.', 5000); location.hash = '#/'; await load();
+      adminToken = r.token; store.set(KEY_ADMIN, adminToken); store.set(KEY_USER, r.username || ''); toast('Neues Passwort gespeichert. Dein Benutzername: ' + r.username, 6000); location.hash = '#/'; await load();
     } catch (e) { err.textContent = e.message; }
     finally { go.disabled = false; }
   });
   main.replaceChildren(form); code.focus();
+}
+
+/* ---------- Einladung als Admin annehmen: eigenes Passwort festlegen ---------- */
+async function renderInvite(main, token) {
+  main.replaceChildren(el('p', { class: 'help', text: 'Lädt …' }));
+  let info;
+  try { info = await api('admin/invite/check', { token }); }
+  catch (e) {
+    main.replaceChildren(el('div', { class: 'card', style: 'display:grid;gap:12px' }, el('h2', { style: 'margin:0', text: 'Einladung' }),
+      el('div', { class: 'err', text: e.message }), el('div', { class: 'row', style: 'justify-content:flex-start' }, el('a', { class: 'btn btn-soft', href: '#/', text: 'Zur Startseite' }))));
+    return;
+  }
+  const err = el('div', { class: 'err', role: 'alert' });
+  const user = el('input', { type: 'text', id: 'i-user', value: info.username, readonly: true, autocomplete: 'username' });
+  const pw = el('input', { type: 'password', id: 'i-pw', autocomplete: 'new-password', required: true });
+  const pw2 = el('input', { type: 'password', id: 'i-pw2', autocomplete: 'new-password', required: true });
+  const go = el('button', { class: 'btn btn-primary', type: 'submit', text: 'Zugang anlegen' });
+  const other = adminToken ? el('div', { class: 'err', text: 'Auf diesem Gerät ist schon jemand als Admin angemeldet' + (store.get(KEY_USER) ? ' („' + store.get(KEY_USER) + '“)' : '') + '. Dieser Link ist für „' + info.username + '“ – wer ihn annimmt, ist danach hier als „' + info.username + '“ angemeldet.' }) : null;
+  const until = new Date(info.expiresMs).toLocaleString('de-DE', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+  const form = el('form', { class: 'card', novalidate: true },
+    el('h2', { style: 'margin:0', text: 'Admin-Zugang einrichten' }),
+    el('p', { class: 'help', text: 'Du wurdest als Admin für „' + (info.instanceName || 'Con-Verwaltung') + '“ eingeladen. Lege dein eigenes Passwort fest – danach bist du angemeldet. Der Link gilt einmal, bis ' + until + ' Uhr.' }),
+    other, err,
+    el('div', { class: 'f' }, el('label', { for: 'i-user', text: 'Dein Benutzername' }), user, el('p', { class: 'help', text: 'Damit meldest du dich künftig an (später änderbar).' })),
+    el('div', { class: 'f' }, el('label', { for: 'i-pw', text: 'Passwort' }), pw, el('p', { class: 'help', text: 'Mindestens 10 Zeichen.' })),
+    el('div', { class: 'f' }, el('label', { for: 'i-pw2', text: 'Passwort wiederholen' }), pw2),
+    el('div', { class: 'row' }, el('a', { class: 'btn btn-ghost', href: '#/', text: 'Abbrechen' }), go));
+  form.addEventListener('submit', async ev => {
+    ev.preventDefault(); err.textContent = '';
+    if (pw.value.length < 10) { err.textContent = 'Das Passwort braucht mindestens 10 Zeichen.'; return pw.focus(); }
+    if (pw.value !== pw2.value) { err.textContent = 'Die beiden Passwörter sind verschieden.'; return pw2.focus(); }
+    go.disabled = true;
+    try {
+      const r = await api('admin/invite/accept', { token, password: pw.value });
+      adminToken = r.token; store.set(KEY_ADMIN, adminToken); store.set(KEY_USER, r.username || '');
+      history.replaceState(null, '', location.pathname + '#/'); // Einladungslink aus der Adresszeile
+      toast('Willkommen, ' + r.username + '!');
+      offerTfa(main, info.instanceName);
+    } catch (e) { err.textContent = e.message; }
+    finally { go.disabled = false; }
+  });
+  main.replaceChildren(form); pw.focus();
 }
 
 /* ---------- Laden und Navigation ---------- */
@@ -342,6 +437,8 @@ function route() {
   if (!status.setupDone) return renderSetup(main);
   if (h === 'neu') return renderNewCon(main);
   if (h === 'passwort-vergessen') return renderReset(main);
+  if (h === 'e-mail-versand') return renderMailSetup(main);
+  if (h.startsWith('admin-einladung/')) return renderInvite(main, h.slice(16));
   if (h) return renderCon(main, h);
   renderHome(main);
 }
@@ -353,6 +450,7 @@ async function load() {
     $('title').textContent = status.instanceName || 'Con-Verwaltung';
     $('subtitle').textContent = status.setupDone ? 'Spieltische, Infos und Essen für eure Cons' : 'Ersteinrichtung';
     $('foot').textContent = 'Con-Verwaltung ' + status.version;
+    applyStartTheme(status.theme);
   } catch (e) {
     $('main').replaceChildren(el('div', { class: 'err', text: 'Keine Verbindung: ' + e.message }));
     return;
