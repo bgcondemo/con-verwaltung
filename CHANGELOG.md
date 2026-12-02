@@ -2,6 +2,17 @@
 
 Neue Versionen übernehmen: siehe [docs/Update.md](docs/Update.md).
 
+## 0.13.3 – Dezember 2026
+
+- **Benachrichtigungen einfacher:** Die Pinnwand fragt einmal im passenden Moment („Benachrichtigungen einschalten?“) – nach dem Anmelden mit Name + PIN, beim Eintragen und auf der Warteliste. Ein Tipp genügt.
+- **„PIN & Benachrichtigungen“** (unten auf der Pinnwand): zeigt, ob Benachrichtigungen auf diesem Gerät an sind, mit Einschalten, **Test senden** und Ausschalten – samt Hinweis, was zu tun ist (iPhone: erst zum Home-Bildschirm, blockiert: wo man es erlaubt).
+- Hat der Server ein Gerät nicht gespeichert, heißt es nicht mehr fälschlich „Benachrichtigungen an“.
+
+## 0.13.2 – Dezember 2026
+
+- **Daten löschen auch vor der Con** (Admin › Daten nach der Con), z. B. Test- oder importierte Daten – mit deutlicher Warnung, dass dann alles gelöscht wird.
+- **Orga-Hinweise als echte A4-Seiten:** schon in der Vorschau auf Blätter aufgeteilt, so wie sie gedruckt werden – mit Fußzeile und „Seite x von y“ auf jeder Seite, jetzt auch in Safari.
+
 ## 0.13.1 – Dezember 2026
 
 - **Update-Hinweis führt direkt zu GitHub:** Einmal die Adresse des eigenen GitHub-Projekts eintragen, dann bringt „Update holen (GitHub)“ direkt an die richtige Stelle (GitHub fragt vorher nach der Anmeldung).
