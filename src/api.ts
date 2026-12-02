@@ -1,0 +1,339 @@
+import { defaultRegSettings } from './registration';
+import pkg from '../package.json';
+import type { Env } from './env';
+import { ApiError, bearer, json, readBody } from './http';
+import { PBKDF2_ITERATIONS, hashPassword, randomToken, safeEqual, sha256Hex, verifyPassword } from './crypto';
+import { conInput, password, text } from './validate';
+import { checkLock, clearFails, clientIp, recordFail } from './lock';
+import { handleConApi } from './conapi';
+import { pushKey } from './push';
+import { getMailCfg, saveMailCfg, testMail } from './mail';
+import { groupSecret, newSecret, otpauthUri, verifyCode } from './totp';
+import { qrSvg } from './qr';
+
+export const VERSION: string = pkg.version;
+const SESSION_MS = 30 * 864e5;           // Admin bleibt 30 Tage angemeldet
+
+type Handler = (req: Request, env: Env, url: URL) => Promise<Response>;
+
+const lockKey = (req: Request, target: string) => target + ':' + clientIp(req);
+
+/* ---------- Sitzungen ---------- */
+async function newSession(env: Env, kind: string) {
+  const token = randomToken(), now = Date.now();
+  const stmt = env.DB.prepare('INSERT INTO sessions (token_hash, kind, con_id, expires_ms, created_ms) VALUES (?, ?, NULL, ?, ?)')
+    .bind(await sha256Hex(token), kind, now + SESSION_MS, now);
+  return { token, expiresMs: now + SESSION_MS, stmt };
+}
+async function isAdmin(req: Request, env: Env): Promise<boolean> {
+  const t = bearer(req);
+  if (!t) return false;
+  const r = await env.DB.prepare("SELECT 1 AS ok FROM sessions WHERE token_hash = ? AND kind = 'admin' AND expires_ms > ?")
+    .bind(await sha256Hex(t), Date.now()).first();
+  return !!r;
+}
+async function requireAdmin(req: Request, env: Env) {
+  if (!(await isAdmin(req, env))) throw new ApiError(401, 'Bitte als Admin anmelden.');
+}
+interface AdminRow { pw_hash: string; pw_salt: string; iterations: number; totp_secret: string; totp_pending: string; totp_last: number }
+const adminRow = (env: Env) => env.DB.prepare('SELECT * FROM admin WHERE id = 1').first<AdminRow>();
+const pwOk = (a: AdminRow, pw: unknown) => verifyPassword(String(pw ?? ''), { hash: a.pw_hash, salt: a.pw_salt, iterations: a.iterations });
+const setupCodeOk = (env: Env) => !!env.SETUP_CODE && env.SETUP_CODE.length >= 12;
+/** Code aus der Authenticator-App prüfen und als benutzt merken (bedingtes UPDATE: derselbe Code gilt nie zweimal). */
+async function useCode(env: Env, secret: string, code: unknown, last: number): Promise<boolean> {
+  const step = await verifyCode(secret, code, Date.now(), last);
+  if (step === null) return false;
+  const r = await env.DB.prepare('UPDATE admin SET totp_last = ? WHERE id = 1 AND totp_last < ?').bind(step, step).run();
+  return r.meta.changes > 0;
+}
+const CODE_WRONG = 'Der Code aus der Authenticator-App stimmt nicht oder wurde schon benutzt. Bitte den nächsten Code eingeben.';
+const setupDone = async (env: Env) => !!(await env.DB.prepare('SELECT 1 AS ok FROM admin WHERE id = 1').first());
+async function instanceName(env: Env): Promise<string> {
+  const r = await env.DB.prepare("SELECT value FROM settings WHERE key = 'instance_name'").first<{ value: string }>();
+  return r ? JSON.parse(r.value) : '';
+}
+
+/* ---------- Cons ---------- */
+interface ConRow { id: string; slug: string; name: string; subtitle: string; first_day: string; last_day: string; start_time: string; end_time: string; time_zone: string; status: string; }
+const publicCon = (c: ConRow) => ({
+  slug: c.slug, name: c.name, subtitle: c.subtitle, firstDay: c.first_day, lastDay: c.last_day,
+  startTime: c.start_time, endTime: c.end_time, timeZone: c.time_zone, status: c.status,
+});
+function insertCon(env: Env, c: ReturnType<typeof conInput>, status: string, id = crypto.randomUUID()) {
+  return env.DB.prepare(
+    `INSERT INTO cons (id, slug, name, subtitle, first_day, last_day, start_time, end_time, status, created_ms)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .bind(id, c.slug, c.name, c.subtitle, c.firstDay, c.lastDay, c.startTime, c.endTime, status, Date.now());
+}
+const isUniqueError = (e: unknown) => /UNIQUE constraint failed: cons\.slug/i.test(String((e as Error)?.message || e));
+
+/* ---------- Endpunkte ---------- */
+const routes: Record<string, Handler> = {
+  'GET /api/status': async (_req, env) => {
+    const done = await setupDone(env);
+    return json({ version: VERSION, setupDone: done, setupPossible: !done && setupCodeOk(env), resetPossible: done && setupCodeOk(env), instanceName: await instanceName(env) });
+  },
+
+  /** Einrichtung: einmalig, nur mit Einrichtungscode. Legt Admin-Passwort, Namen der Instanz und die erste Con an. */
+  'POST /api/setup': async (req, env) => {
+    if (!env.SETUP_CODE || env.SETUP_CODE.length < 12)
+      throw new ApiError(503, 'Die Einrichtung ist gesperrt: Der Einrichtungscode (SETUP_CODE) fehlt oder ist kürzer als 12 Zeichen. Bitte im Cloudflare-Dashboard als Secret hinterlegen.');
+    if (await setupDone(env)) throw new ApiError(409, 'Diese Instanz ist schon eingerichtet. Bitte als Admin anmelden.');
+    const lk = lockKey(req, 'setup');
+    await checkLock(env, lk);
+    const b = await readBody(req);
+    if (!(await safeEqual(String(b.setupCode ?? ''), env.SETUP_CODE))) {
+      await recordFail(env, lk);
+      throw new ApiError(403, 'Der Einrichtungscode stimmt nicht.');
+    }
+    const pw = password(b.password);
+    const name = text(b.instanceName, 60, 'einen Namen für eure Con-Verwaltung');
+    const con = conInput((b.con as Record<string, unknown>) || {});
+    const h = await hashPassword(pw), s = await newSession(env, 'admin'), now = Date.now();
+    try {
+      await env.DB.batch([ // eine Transaktion: alles oder nichts
+        env.DB.prepare('INSERT INTO admin (id, pw_hash, pw_salt, iterations, created_ms) VALUES (1, ?, ?, ?, ?)').bind(h.hash, h.salt, h.iterations, now),
+        env.DB.prepare("INSERT INTO settings (key, value) VALUES ('instance_name', ?)").bind(JSON.stringify(name)),
+        insertCon(env, con, 'active'),
+        s.stmt,
+      ]);
+    } catch (e) {
+      if (/UNIQUE constraint failed: admin\.id|PRIMARY KEY/i.test(String((e as Error)?.message))) throw new ApiError(409, 'Diese Instanz wurde gerade schon eingerichtet.');
+      throw e;
+    }
+    await clearFails(env, lk);
+    return json({ token: s.token, expiresMs: s.expiresMs });
+  },
+
+  /** Anmeldung: Passwort, bei eingeschalteter Zwei-Faktor-Anmeldung zusätzlich der Code (ohne Code: {need2fa}, keine Sitzung). */
+  'POST /api/admin/login': async (req, env) => {
+    const lk = lockKey(req, 'admin');
+    await checkLock(env, lk);
+    const b = await readBody(req);
+    const a = await adminRow(env);
+    if (!a) throw new ApiError(409, 'Diese Instanz ist noch nicht eingerichtet.');
+    if (!(await pwOk(a, b.password))) {
+      await recordFail(env, lk);
+      throw new ApiError(403, 'Das Passwort stimmt nicht.');
+    }
+    if (a.totp_secret) {
+      if (!String(b.code ?? '').trim()) return json({ need2fa: true });
+      if (!(await useCode(env, a.totp_secret, b.code, a.totp_last))) { await recordFail(env, lk); throw new ApiError(403, CODE_WRONG); }
+    }
+    await clearFails(env, lk);
+    const s = await newSession(env, 'admin');
+    const extra: D1PreparedStatement[] = [];
+    if (a.iterations !== PBKDF2_ITERATIONS) { // ältere Hashes auf die aktuelle Rundenzahl umstellen
+      const h = await hashPassword(String(b.password));
+      extra.push(env.DB.prepare('UPDATE admin SET pw_hash = ?, pw_salt = ?, iterations = ? WHERE id = 1').bind(h.hash, h.salt, h.iterations));
+    }
+    await env.DB.batch([s.stmt, env.DB.prepare('DELETE FROM sessions WHERE expires_ms < ?').bind(Date.now()), ...extra]);
+    return json({ token: s.token, expiresMs: s.expiresMs });
+  },
+
+  /** Admin-Passwort ändern: altes Passwort nötig; alle anderen Admin-Anmeldungen enden, diese bleibt. */
+  'POST /api/admin/password': async (req, env) => {
+    await requireAdmin(req, env);
+    const lk = lockKey(req, 'admin');
+    await checkLock(env, lk);
+    const b = await readBody(req);
+    const a = await adminRow(env);
+    if (!a || !(await pwOk(a, b.current))) {
+      await recordFail(env, lk);
+      throw new ApiError(403, 'Das bisherige Passwort stimmt nicht.');
+    }
+    const pw = password(b.password);
+    if (pw === String(b.current)) throw new ApiError(400, 'Das neue Passwort ist dasselbe wie das alte.');
+    const h = await hashPassword(pw), mine = await sha256Hex(bearer(req));
+    await env.DB.batch([
+      env.DB.prepare('UPDATE admin SET pw_hash = ?, pw_salt = ?, iterations = ? WHERE id = 1').bind(h.hash, h.salt, h.iterations),
+      env.DB.prepare("DELETE FROM sessions WHERE kind = 'admin' AND token_hash != ?").bind(mine),
+    ]);
+    await clearFails(env, lk);
+    return json({ ok: true });
+  },
+
+  /** Passwort vergessen: mit dem Einrichtungscode (Secret im Cloudflare-Konto) ein neues Passwort setzen.
+   *  Schaltet die Zwei-Faktor-Anmeldung ab und beendet alle Admin-Anmeldungen; dieses Gerät ist danach angemeldet. */
+  'POST /api/admin/reset': async (req, env) => {
+    if (!setupCodeOk(env)) throw new ApiError(503, 'Zurücksetzen geht nur mit Einrichtungscode (SETUP_CODE). Bitte im Cloudflare-Dashboard beim Worker unter Einstellungen › Variablen und Secrets ein Secret „SETUP_CODE“ mit mindestens 12 Zeichen anlegen.');
+    if (!(await setupDone(env))) throw new ApiError(409, 'Diese Instanz ist noch nicht eingerichtet.');
+    const lk = lockKey(req, 'setup');
+    await checkLock(env, lk);
+    const b = await readBody(req);
+    if (!(await safeEqual(String(b.setupCode ?? ''), env.SETUP_CODE!))) {
+      await recordFail(env, lk);
+      throw new ApiError(403, 'Der Einrichtungscode stimmt nicht.');
+    }
+    const pw = password(b.password), h = await hashPassword(pw), s = await newSession(env, 'admin');
+    await env.DB.batch([
+      env.DB.prepare("UPDATE admin SET pw_hash = ?, pw_salt = ?, iterations = ?, totp_secret = '', totp_pending = '', totp_last = 0 WHERE id = 1").bind(h.hash, h.salt, h.iterations),
+      env.DB.prepare("DELETE FROM sessions WHERE kind = 'admin'"),
+      s.stmt,
+    ]);
+    await clearFails(env, lk); await clearFails(env, lockKey(req, 'admin'));
+    return json({ token: s.token, expiresMs: s.expiresMs });
+  },
+
+  /* ---------- Zwei-Faktor-Anmeldung (Authenticator-App) ---------- */
+  'GET /api/admin/2fa': async (req, env) => {
+    await requireAdmin(req, env);
+    const a = await adminRow(env);
+    return json({ enabled: !!a?.totp_secret, resetPossible: setupCodeOk(env) });
+  },
+  /** Einrichtung beginnen: neuer Schlüssel (noch nicht aktiv) mit QR-Code. */
+  'POST /api/admin/2fa/start': async (req, env) => {
+    await requireAdmin(req, env);
+    const a = await adminRow(env);
+    if (a?.totp_secret) throw new ApiError(409, 'Die Zwei-Faktor-Anmeldung ist schon eingeschaltet.');
+    const secret = newSecret(), uri = otpauthUri(secret, (await instanceName(env)) || 'Con-Verwaltung');
+    await env.DB.prepare('UPDATE admin SET totp_pending = ? WHERE id = 1').bind(secret).run();
+    return json({ secret: groupSecret(secret), uri, svg: qrSvg(uri, 'QR-Code für die Authenticator-App') });
+  },
+  /** Einschalten: erster Code aus der App bestätigt den Schlüssel. Andere Admin-Anmeldungen enden. */
+  'POST /api/admin/2fa/enable': async (req, env) => {
+    await requireAdmin(req, env);
+    const lk = lockKey(req, 'admin');
+    await checkLock(env, lk);
+    const b = await readBody(req), a = await adminRow(env);
+    if (!a?.totp_pending) throw new ApiError(409, 'Bitte die Einrichtung neu beginnen.');
+    const step = await verifyCode(a.totp_pending, b.code, Date.now(), 0);
+    if (step === null) { await recordFail(env, lk); throw new ApiError(403, 'Der Code stimmt nicht. Bitte prüfen, ob die Uhr des Handys stimmt, und den aktuellen Code eingeben.'); }
+    await env.DB.batch([
+      env.DB.prepare("UPDATE admin SET totp_secret = totp_pending, totp_pending = '', totp_last = ? WHERE id = 1").bind(step),
+      env.DB.prepare("DELETE FROM sessions WHERE kind = 'admin' AND token_hash != ?").bind(await sha256Hex(bearer(req))),
+    ]);
+    await clearFails(env, lk);
+    return json({ ok: true, enabled: true });
+  },
+  /** Ausschalten: Passwort und aktueller Code nötig. */
+  'POST /api/admin/2fa/disable': async (req, env) => {
+    await requireAdmin(req, env);
+    const lk = lockKey(req, 'admin');
+    await checkLock(env, lk);
+    const b = await readBody(req), a = await adminRow(env);
+    if (!a?.totp_secret) return json({ ok: true, enabled: false });
+    if (!(await pwOk(a, b.password))) { await recordFail(env, lk); throw new ApiError(403, 'Das Passwort stimmt nicht.'); }
+    if (!(await useCode(env, a.totp_secret, b.code, a.totp_last))) { await recordFail(env, lk); throw new ApiError(403, CODE_WRONG); }
+    await env.DB.prepare("UPDATE admin SET totp_secret = '', totp_pending = '', totp_last = 0 WHERE id = 1").run();
+    await clearFails(env, lk);
+    return json({ ok: true, enabled: false });
+  },
+
+  'POST /api/admin/logout': async (req, env) => {
+    const t = bearer(req);
+    if (t) await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await sha256Hex(t)).run();
+    return json({ ok: true });
+  },
+
+  'GET /api/push/key': async (req, env) => pushKey(req, env),
+  'GET /api/admin/mail': async (req, env) => { await requireAdmin(req, env); return getMailCfg(env); },
+  'POST /api/admin/mail': async (req, env) => { await requireAdmin(req, env); return saveMailCfg(env, await readBody(req)); },
+  'POST /api/admin/mail/test': async (req, env) => { await requireAdmin(req, env); return testMail(env, await readBody(req)); },
+
+  'GET /api/admin/me': async (req, env) => json({ admin: await isAdmin(req, env) }),
+
+  /** Öffentlich: laufende und archivierte Cons; Admin sieht auch Entwürfe. */
+  'GET /api/cons': async (req, env) => {
+    const admin = await isAdmin(req, env);
+    const { results } = await env.DB.prepare(
+      `SELECT * FROM cons ${admin ? '' : "WHERE status != 'draft'"} ORDER BY first_day DESC, name`).all<ConRow>();
+    return json({ cons: results.map(publicCon) });
+  },
+
+  /** Neue Con; mit copyFrom (Kürzel einer bestehenden Con) werden Räume, Aussehen und Einstellungen übernommen. */
+  'POST /api/cons': async (req, env) => {
+    await requireAdmin(req, env);
+    const b = await readBody(req);
+    const c = conInput(b);
+    const status = b.status === 'active' ? 'active' : 'draft';
+    let src: { id: string; subtitle: string; settings: string } | null = null;
+    if (b.copyFrom) {
+      src = await env.DB.prepare('SELECT id, subtitle, settings FROM cons WHERE slug = ?').bind(String(b.copyFrom)).first();
+      if (!src) throw new ApiError(404, 'Die Vorlage gibt es nicht.');
+    }
+    const id = crypto.randomUUID(), stmts: D1PreparedStatement[] = [insertCon(env, c, status, id)];
+    if (src) {
+      let s: Record<string, unknown> = {};
+      try { s = JSON.parse(src.settings || '{}'); } catch { /* leer */ }
+      const keep = { signupOnlyDuring: s.signupOnlyDuring, logoUrl: s.logoUrl, faviconUrl: s.faviconUrl, theme: s.theme, tableFields: s.tableFields }; // Zeitangaben und Essenszeiten gehören zur alten Con
+      stmts.push(env.DB.prepare('UPDATE cons SET settings = ?, subtitle = CASE WHEN subtitle = \'\' THEN ? ELSE subtitle END WHERE id = ?').bind(JSON.stringify(keep), src.subtitle, id));
+      stmts.push(env.DB.prepare('INSERT INTO rooms (id, con_id, name, name_key, hint, sort) SELECT lower(hex(randomblob(16))), ?, name, name_key, hint, sort FROM rooms WHERE con_id = ?').bind(id, src.id));
+      stmts.push(...await copyRegistrationSetup(env, src.id, id, c.slug));
+    }
+    try { await env.DB.batch(stmts); }
+    catch (e) { if (isUniqueError(e)) throw new ApiError(409, 'Das Kürzel „' + c.slug + '“ ist schon vergeben.'); throw e; }
+    return json({ ok: true, con: { ...c, status } }, 201);
+  },
+
+  /** Status: Entwurf (nur Admin/Orga sehen sie), aktiv, archiviert (nur noch ansehen). */
+  'POST /api/cons/status': async (req, env) => {
+    await requireAdmin(req, env);
+    const b = await readBody(req), status = String(b.status);
+    if (!['draft', 'active', 'archived'].includes(status)) throw new ApiError(400, 'Ungültiger Status.');
+    const r = await env.DB.prepare('UPDATE cons SET status = ?, rev = rev + 1 WHERE slug = ?').bind(status, String(b.slug ?? '')).run();
+    if (!r.meta.changes) throw new ApiError(404, 'Diese Con gibt es nicht.');
+    return json({ ok: true, status });
+  },
+
+  /** Con endgültig löschen – mit allen Tischen, Personen, Nachrichten. Zur Bestätigung muss das Kürzel mitkommen. */
+  'POST /api/cons/delete': async (req, env) => {
+    await requireAdmin(req, env);
+    const b = await readBody(req), slug = String(b.slug ?? '');
+    if (String(b.confirm ?? '').trim().toLowerCase() !== slug) throw new ApiError(400, 'Zur Bestätigung bitte das Kürzel „' + slug + '“ eintippen.');
+    const c = await env.DB.prepare('SELECT id FROM cons WHERE slug = ?').bind(slug).first<{ id: string }>();
+    if (!c) throw new ApiError(404, 'Diese Con gibt es nicht.');
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM mailing_recipients WHERE con_id = ?').bind(c.id),
+      env.DB.prepare('DELETE FROM mailings WHERE con_id = ?').bind(c.id),
+      env.DB.prepare('DELETE FROM registrants WHERE con_id = ?').bind(c.id),
+      env.DB.prepare('DELETE FROM registrations WHERE con_id = ?').bind(c.id),
+      env.DB.prepare('DELETE FROM lodgings WHERE con_id = ?').bind(c.id),
+      env.DB.prepare('DELETE FROM lodging_types WHERE con_id = ?').bind(c.id),
+      env.DB.prepare('DELETE FROM reg_settings WHERE con_id = ?').bind(c.id),
+      env.DB.prepare('DELETE FROM activity WHERE con_id = ?').bind(c.id),
+      env.DB.prepare('DELETE FROM seen WHERE con_id = ?').bind(c.id),
+      env.DB.prepare("DELETE FROM sessions WHERE kind = 'orga' AND con_id = ?").bind(c.id),
+      env.DB.prepare('DELETE FROM lockouts WHERE key LIKE ? OR key LIKE ? OR key LIKE ?').bind('pin:' + c.id + ':%', 'pinday:' + c.id + ':%', 'orga:' + c.id + ':%'),
+      // Reihenfolge wegen Verweisen: erst Nachrichten/Plätze/Tische, dann Personen, zuletzt die Con
+      env.DB.prepare('DELETE FROM direct_messages WHERE con_id = ?').bind(c.id),
+      env.DB.prepare('DELETE FROM market_items WHERE con_id = ?').bind(c.id),
+      env.DB.prepare('DELETE FROM brought_games WHERE con_id = ?').bind(c.id),
+      env.DB.prepare('DELETE FROM game_tables WHERE con_id = ?').bind(c.id),
+      env.DB.prepare('DELETE FROM people WHERE con_id = ?').bind(c.id),
+      env.DB.prepare('DELETE FROM cons WHERE id = ?').bind(c.id),
+    ]);
+    return json({ ok: true });
+  },
+};
+
+/** Vorlage: Anmelde-Einstellungen (ohne Termine, Anmeldung aus) und Zimmerarten mit Zimmern übernehmen – keine Anmeldungen. */
+async function copyRegistrationSetup(env: Env, fromId: string, toId: string, slug: string): Promise<D1PreparedStatement[]> {
+  const out: D1PreparedStatement[] = [];
+  const rs = await env.DB.prepare('SELECT data FROM reg_settings WHERE con_id = ?').bind(fromId).first<{ data: string }>();
+  if (rs) {
+    let d: Record<string, unknown> = {};
+    try { d = JSON.parse(rs.data); } catch { /* leer */ }
+    const copy = { ...d, enabled: false, opensAt: '', closesAt: '', editUntil: '', refPrefix: defaultRegSettings({ slug }).refPrefix };
+    out.push(env.DB.prepare('INSERT INTO reg_settings (con_id, data, updated_ms) VALUES (?, ?, ?)').bind(toId, JSON.stringify(copy), Date.now()));
+  }
+  const types = (await env.DB.prepare('SELECT * FROM lodging_types WHERE con_id = ?').bind(fromId).all<Record<string, any>>()).results;
+  const rooms = (await env.DB.prepare('SELECT type_id, label, label_key, sort FROM lodgings WHERE con_id = ?').bind(fromId).all<Record<string, any>>()).results;
+  for (const t of types) {
+    const nid = crypto.randomUUID();
+    out.push(env.DB.prepare('INSERT INTO lodging_types (id, con_id, name, short, beds, price_night, price_night_meals, sort) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(nid, toId, t.name, t.short, t.beds, t.price_night, t.price_night_meals, t.sort));
+    for (const r of rooms.filter(x => x.type_id === t.id))
+      out.push(env.DB.prepare('INSERT INTO lodgings (id, con_id, type_id, label, label_key, sort) VALUES (?, ?, ?, ?, ?, ?)').bind(crypto.randomUUID(), toId, nid, r.label, r.label_key, r.sort));
+  }
+  return out;
+}
+
+export async function handleApi(req: Request, env: Env): Promise<Response> {
+  const url = new URL(req.url);
+  const c = url.pathname.match(/^\/api\/c\/([a-z0-9-]{3,40})\/(.+)$/);
+  if (c) return handleConApi(req, env, url, c[1], c[2]);
+  const h = routes[req.method + ' ' + url.pathname];
+  if (!h) throw new ApiError(404, 'Unbekannte Adresse.');
+  return h(req, env, url);
+}

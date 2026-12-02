@@ -1,0 +1,746 @@
+// Verwaltungsseite, Teil Pinnwand (Phase 9e): die bisherigen Einstellungsfenster der Pinnwand
+// – Con & Zeitraum, Aussehen, Räume, Personen & PINs, Mitteilungen & Essenszeiten, Essensabfragen,
+// für den Admin Orga-Links und Admin-Passwort. Helfer kommen von verwaltung.js (k).
+import { aushang, orgaHinweise, themeColors } from './verwaltung-druck.js';
+
+export function pinSections(k) {
+  const { $, el, api, rootApi, toast, help, field, sw, SLUG } = k;
+  const rerender = () => k.render();
+
+  /* ---------- Pinnwand-Daten (einmal laden, nach Änderungen neu) ---------- */
+  let board = null, boardReq = null, boardErr = '';
+  function loadBoard(force) {
+    if (!force && (board || boardReq || boardErr)) return;
+    boardErr = '';
+    boardReq = api('board').then(b => { board = b; if (!conForm.dirty()) conForm.reset(); if (!essenForm.dirty()) essenForm.reset(); })
+      .catch(e => { boardErr = e.message; }).finally(() => { boardReq = null; rerender(); });
+  }
+  /** Ladefehler: Meldung mit „Neu laden“ statt selbst immer wieder zu laden (sonst Dauerschleife, z. B. nach gesperrtem Orga-Link). */
+  const failed = (msg, retry) => el('div', { class: 'warn', role: 'alert' }, el('p', { style: 'margin:0 0 8px', text: msg }),
+    el('div', { class: 'actions' }, el('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: retry }, 'Neu laden'), el('a', { class: 'btn btn-ghost btn-sm', href: '/c/' + SLUG }, 'Zur Pinnwand (neu anmelden)')));
+  const need = () => {
+    if (board) return null;
+    if (boardErr) return failed(boardErr, () => loadBoard(true));
+    loadBoard(); return el('p', { class: 'help', text: 'Lädt …' });
+  };
+  const tz = () => (board && board.con.timeZone) || 'Europe/Berlin';
+  const whenTxt = ms => new Date(ms).toLocaleString('de-DE', { timeZone: tz(), weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const dayTxt = d => new Date(d + 'T12:00:00Z').toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric', timeZone: 'UTC' });
+  const dayLong = d => new Date(d + 'T12:00:00Z').toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'numeric', timeZone: 'UTC' });
+  const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: tz() });
+  const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+  const btn = (label, cls, onclick, attrs) => el('button', { class: 'btn ' + cls, type: 'button', onclick, ...(attrs || {}) }, label);
+  async function busy(b, fn) {
+    b.disabled = true;
+    try { await fn(); } catch (e) { toast(e.message, 6000); } finally { b.disabled = false; }
+  }
+  const input = (o = {}) => el(o.multi ? 'textarea' : 'input', { type: o.multi ? null : (o.type || 'text'), maxlength: o.max, placeholder: o.ph, value: o.value ?? '', inputmode: o.mode, autocomplete: 'off', 'aria-label': o.label, rows: o.rows });
+
+  /* ---------- Formular „Con“: Zeitraum, Felder, Aussehen (eine Speichern-Leiste) ---------- */
+  const conOf = c => ({
+    firstDay: c.firstDay, lastDay: c.lastDay, startTime: c.startTime, endTime: c.endTime === '24:00' ? '23:59' : c.endTime,
+    tablesFrom: c.tablesFrom || '', signupOnlyDuring: c.signupOnlyDuring !== false,
+    tableFields: JSON.parse(JSON.stringify(c.tableFields)),
+    name: c.name, subtitle: c.subtitle || '', logoUrl: c.logoUrl || '', faviconUrl: c.faviconUrl || '', theme: c.theme || 'gruen' });
+  const conForm = {
+    draft: null, saved: '',
+    reset() { if (!board) return; this.draft = conOf(board.con); this.saved = JSON.stringify(this.draft); },
+    dirty() { return !!this.draft && JSON.stringify(this.draft) !== this.saved; },
+    label: 'Con & Aussehen',
+    async save() {
+      const d = this.draft;
+      if (d.tableFields.extra.on && !d.tableFields.extra.label.trim()) throw new Error('Bitte das eigene Feld beschriften (z. B. „Tisch-Nr.“) oder ausschalten.');
+      const r = await api('orga/settings', { ...d, name: d.name.trim(), subtitle: d.subtitle.trim(), logoUrl: d.logoUrl.trim(), faviconUrl: d.faviconUrl.trim() });
+      board.con = r.con; this.reset(); applyLook(); k.setHeader(r.con);
+    },
+    discard() { this.reset(); applyScheme(this.draft ? this.draft.theme : null); },
+  };
+  k.addForm(conForm);
+  const cd = () => conForm.draft;
+  const conChanged = (re = true) => k.changed(re);
+
+  /* Farbschema: Vorschau sofort auf dieser Seite, gültig nach „Speichern“ */
+  const SCHEMES = [['gruen', 'Grün', '#1e6b3c'], ['petrol', 'Petrol', '#0f766e'], ['blau', 'Blau', '#1f5fa8'], ['lila', 'Lila', '#6b3fa0'], ['pink', 'Beere', '#a8306b'], ['rot', 'Rot', '#b3261e'], ['orange', 'Orange', '#b45309'], ['grau', 'Anthrazit', '#44505c']];
+  const isHex = t => /^#[0-9a-f]{6}$/i.test(t || '');
+  const baseOf = t => isHex(t) ? t.toLowerCase() : ((SCHEMES.find(x => x[0] === t) || SCHEMES[0])[2]);
+  const themeIcon = t => '/c/' + SLUG + '/icon.svg?t=' + encodeURIComponent(t || 'gruen');
+  let themeReq = 0;
+  async function applyScheme(t) {
+    t = t || 'gruen'; const st = document.getElementById('con-theme'); if (!st || st.dataset.themeKey === t) return;
+    const n = ++themeReq;
+    try {
+      const css = await (await fetch('/c/' + SLUG + '/theme.css?t=' + encodeURIComponent(t))).text();
+      if (n !== themeReq) return;
+      st.textContent = css; st.dataset.themeKey = t;
+      const meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.content = getComputedStyle(document.documentElement).getPropertyValue('--brand').trim() || meta.content;
+      applyLook(t);
+    } catch { /* bleibt beim bisherigen Schema */ }
+  }
+  function applyLook(previewTheme) {
+    if (!board) return;
+    const c = board.con, t = previewTheme || c.theme;
+    $('con-logo').src = c.logoUrl || themeIcon(t);
+    const fav = document.querySelector('link[rel="icon"]'); if (fav) fav.setAttribute('href', c.faviconUrl || themeIcon(t));
+  }
+
+  function timeInput(get, set, label) { const i = input({ type: 'time', value: get(), label }); i.addEventListener('input', () => { set(i.value); conChanged(false); }); return i; }
+  function dateInput(get, set, label) { const i = input({ type: 'date', value: get(), label }); i.addEventListener('input', () => { set(i.value); conChanged(false); summary(); }); return i; }
+  function summary() {
+    const o = $('con-sum'); if (!o || !cd()) return;
+    const d = cd(), days = Math.round((Date.parse(d.lastDay + 'T12:00Z') - Date.parse(d.firstDay + 'T12:00Z')) / 864e5) + 1;
+    o.textContent = days > 0
+      ? plural(days, 'Tag', 'Tage') + ': ' + dayTxt(d.firstDay) + ' ' + d.startTime + ' bis ' + dayTxt(d.lastDay) + ' ' + d.endTime + ' · ' + (d.tablesFrom ? 'Tische ab ' + dayTxt(d.tablesFrom.slice(0, 10)) + ' ' + d.tablesFrom.slice(11) : 'Tische ab sofort') + '.'
+      : 'Der letzte Tag liegt vor dem ersten.';
+  }
+
+  function secCon() {
+    const wait = need(); if (wait) return wait;
+    const d = cd(), f = d.tableFields;
+    const from = input({ type: 'datetime-local', value: d.tablesFrom.replace(' ', 'T'), label: 'Tische eröffnen ab' });
+    from.addEventListener('input', () => { d.tablesFrom = from.value ? from.value.replace('T', ' ').slice(0, 16) : ''; conChanged(false); summary(); });
+    const sumP = el('p', { class: 'help', id: 'con-sum' });
+    setTimeout(summary, 0);
+    return el('div', { class: 'vw-sec' },
+      el('div', { class: 'card vw-sec' },
+        el('h3', { text: 'Zeitraum' }),
+        el('div', { class: 'cols' },
+          field('Erster Con-Tag', dateInput(() => d.firstDay, v => { d.firstDay = v; })),
+          field('Beginn', timeInput(() => d.startTime, v => { d.startTime = v; }))),
+        el('div', { class: 'cols' },
+          field('Letzter Con-Tag', dateInput(() => d.lastDay, v => { d.lastDay = v; })),
+          field('Ende', timeInput(() => d.endTime, v => { d.endTime = v; }))),
+        field('Tische eröffnen ab', from, 'Vorher kann niemand einen Tisch eröffnen.', 'leer = sofort'),
+        sumP,
+        help('Neue Partien müssen zwischen Beginn und Ende starten. Eine Stunde nach dem Ende zeigt die Pinnwand „Die Con ist vorbei“ und die Statistik.')),
+      el('div', { class: 'card vw-sec' },
+        sw('Mitspielen nur während der Con', 'Mitspielen und Warteliste erst ab Beginn bis Ende. Wer einen Tisch eröffnet, kann den eigenen Platz schon vorher belegen; die Orga kann jederzeit Leute eintragen.',
+          () => d.signupOnlyDuring, v => { d.signupOnlyDuring = v; })),
+      el('div', { class: 'card vw-sec' },
+        el('h3', { text: 'Felder beim Tisch eröffnen' }),
+        help('Was beim Eröffnen eines Tisches abgefragt und auf den Karten gezeigt wird. Ausgeschaltete Felder verschwinden; bestehende Tische behalten ihre Angaben.'),
+        sw('Raum', 'Auswahl aus der Raumliste (Bereich „Räume“)', () => f.room, v => { f.room = v; }),
+        sw('Spieldauer', 'Aus: alle Partien gelten als ca. 2 Stunden', () => f.duration, v => { f.duration = v; }),
+        sw('Hinweise zur Partie', 'Freitext, z. B. „mit Erweiterung“', () => f.description, v => { f.description = v; }),
+        sw('Eigenes Feld', 'Z. B. „Tisch-Nr.“, wenn es keine Räume, aber nummerierte Tische gibt', () => f.extra.on, v => { f.extra.on = v; }),
+        f.extra.on ? el('div', { class: 'sub' },
+          field('Beschriftung', k.text(() => f.extra.label, v => { f.extra.label = v; }, { max: 20, ph: 'z. B. Tisch-Nr.' })),
+          sw('Pflichtfeld', 'Ohne Angabe lässt sich kein Tisch eröffnen', () => f.extra.required, v => { f.extra.required = v; })) : null));
+  }
+
+  function secLook() {
+    const wait = need(); if (wait) return wait;
+    const d = cd();
+    // Farbschema
+    const box = el('div', { class: 'swatches', role: 'radiogroup', 'aria-label': 'Farbschema' });
+    const pick = t => { d.theme = t; applyScheme(t); conChanged(false); box.querySelectorAll('input').forEach(r => { r.checked = r.value === (isHex(t) ? 'eigen' : t); }); };
+    for (const [key, label, col] of SCHEMES) {
+      const r = el('input', { type: 'radio', name: 'theme', value: key, checked: d.theme === key, onchange: () => pick(key) });
+      const dot = el('i'); dot.style.background = col;
+      box.append(el('label', { class: 'swatch' }, r, dot, label));
+    }
+    const startCol = baseOf(d.theme), dot = el('i'); dot.style.background = startCol;
+    const c = el('input', { type: 'color', value: startCol, 'aria-label': 'Eigene Farbe im Farbwähler wählen' });
+    const hex = el('input', { type: 'text', value: startCol, maxlength: 7, placeholder: '#1e6b3c', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Eigene Farbe als Farbcode, z. B. #2a7ab0' });
+    hex.style.cssText = 'width:9em;flex:none';
+    const useCustom = v => { c.value = v; hex.value = v; dot.style.background = v; pick(v); };
+    box.append(el('label', { class: 'swatch' }, el('input', { type: 'radio', name: 'theme', value: 'eigen', checked: isHex(d.theme), onchange: () => useCustom(c.value.toLowerCase()) }), dot, 'Eigene Farbe'));
+    c.addEventListener('input', () => useCustom(c.value.toLowerCase()));
+    hex.addEventListener('input', () => { let v = hex.value.trim().toLowerCase(); if (/^[0-9a-f]{6}$/.test(v)) v = '#' + v; const ok = isHex(v); hex.toggleAttribute('aria-invalid', !ok); if (ok) useCustom(v); });
+    // Bilder mit Vorschau
+    const prev = (url, fallback, cls) => { const img = el('img', { class: cls, alt: '' }); img.src = /^https:\/\//i.test(url) ? url : fallback; return img; };
+    const logoPrev = prev(d.logoUrl, themeIcon(d.theme), 'look-prev'), favPrev = prev(d.faviconUrl, themeIcon(d.theme), 'look-fav');
+    const url = (key, img, label, ph) => {
+      const i = input({ type: 'url', max: 500, ph, value: d[key], label });
+      i.addEventListener('input', () => { d[key] = i.value; img.src = /^https:\/\//i.test(i.value.trim()) ? i.value.trim() : themeIcon(d.theme); conChanged(false); });
+      return el('div', { class: 'look-row' }, i, img);
+    };
+    return el('div', { class: 'vw-sec' },
+      el('div', { class: 'card vw-sec' },
+        field('Name der Con', k.text(() => d.name, v => { d.name = v; }, { max: 60, ph: 'z. B. VPS Con 2027' })),
+        field('Untertitel', k.text(() => d.subtitle, v => { d.subtitle = v; }, { multi: true, max: 200, ph: 'z. B. Vier Tage, viele Spiele.' }), null, 'freiwillig')),
+      el('div', { class: 'card vw-sec' },
+        el('h3', { text: 'Farbschema' }), box,
+        el('div', { class: 'swatch-custom' }, c, hex, el('span', { class: 'help', text: 'Farbwähler oder Farbcode' })),
+        help('Gilt für Pinnwand, Anmeldung und Verwaltung – hell und dunkel. Ohne eigenes Logo färbt es auch das Symbol. Die Vorschau siehst du sofort hier, gültig wird es mit „Speichern“.')),
+      el('div', { class: 'card vw-sec' },
+        el('h3', { text: 'Logo und Favicon' }),
+        field('Logo-Adresse', url('logoUrl', logoPrev, 'Logo-Adresse', 'https://…/logo.png'), null, 'leer = Standardlogo'),
+        field('Favicon-Adresse', url('faviconUrl', favPrev, 'Favicon-Adresse', 'https://…/icon.png'), null, 'leer = Standard'),
+        help('Bilder brauchen eine direkte Bildadresse (https://…, z. B. .png), keine Google-Drive-Freigabe. Das Logo erscheint rund und so groß wie bisher – am besten quadratisch. Das Favicon wirkt beim nächsten Aufruf der Seite.')));
+  }
+
+  /* ---------- Räume ---------- */
+  let roomOpen = '';
+  async function saveRooms(list, extra) {
+    await api('orga/rooms', { rooms: list, ...(extra || {}) });
+    board = await api('board'); rerender();
+  }
+  function secRooms() {
+    const wait = need(); if (wait) return wait;
+    const counts = {}; board.tables.forEach(t => { if (t.room) counts[t.room] = (counts[t.room] || 0) + 1; });
+    const list = board.rooms.map(r => ({ name: r.name, hint: r.hint || '' }));
+    const nm = input({ max: 60, ph: 'Name, z. B. Saal', label: 'Neuer Raum' }), hi = input({ max: 60, ph: 'Zusatz (freiwillig)', label: 'Zusatz zum neuen Raum' });
+    const add = btn('Raum hinzufügen', 'btn-primary', () => busy(add, async () => {
+      const name = nm.value.trim(); if (!name) { nm.focus(); throw new Error('Bitte einen Raumnamen eingeben.'); }
+      await saveRooms([...list, { name, hint: hi.value.trim() }]); toast('Raum „' + name + '“ hinzugefügt.');
+    }));
+    hi.addEventListener('keydown', e => { if (e.key === 'Enter') add.click(); });
+    const rows = list.map((r, i) => {
+      const n = counts[r.name] || 0, open = roomOpen === r.name;
+      const move = (dir, label) => { const b = btn(dir < 0 ? '↑' : '↓', 'btn-ghost btn-sm', () => busy(b, async () => { const l = list.slice(); [l[i], l[i + dir]] = [l[i + dir], l[i]]; await saveRooms(l); }), { 'aria-label': r.name + ' ' + label }); b.disabled = i + dir < 0 || i + dir >= list.length; return b; };
+      const head = el('div', { class: 'type-h' },
+        el('button', { class: 'linkish grow', type: 'button', 'aria-expanded': String(open), onclick: () => { roomOpen = open ? '' : r.name; rerender(); } },
+          el('b', { text: r.name }), el('small', { text: [r.hint, n ? plural(n, 'Tisch', 'Tische') : 'keine Tische'].filter(Boolean).join(' · ') })),
+        move(-1, 'nach oben'), move(1, 'nach unten'));
+      if (!open) return el('div', { class: 'type' }, head);
+      const en = input({ max: 60, value: r.name, label: 'Name' }), eh = input({ max: 60, value: r.hint, ph: 'z. B. Raum noch offen', label: 'Zusatz' });
+      const others = list.filter(x => x.name !== r.name);
+      const sel = n && others.length ? el('select', { 'aria-label': 'Tische umziehen nach' }, new Option('– Raum wählen –', ''), ...others.map(x => new Option(x.name, x.name))) : null;
+      const save = btn('Speichern', 'btn-primary btn-sm', () => busy(save, async () => {
+        const to = en.value.trim(); if (!to) throw new Error('Bitte einen Raumnamen eingeben.');
+        if (to !== r.name && n && !confirm(plural(n, 'Tisch zieht', 'Tische ziehen') + ' mit: Dort steht dann „' + to + '“. Angemeldete sehen den Hinweis, ihren Kalendereintrag zu aktualisieren.')) return;
+        const l = list.slice(); l[i] = { name: to, hint: eh.value.trim(), from: r.name };
+        roomOpen = to; await saveRooms(l); toast('Raum gespeichert.');
+      }));
+      const del = btn('Raum löschen', 'btn-danger btn-sm', () => busy(del, async () => {
+        if (list.length <= 1) throw new Error('Mindestens ein Raum muss bleiben.');
+        if (sel && !sel.value) { sel.focus(); throw new Error('Bitte zuerst wählen, wohin ' + (n === 1 ? 'der Tisch' : 'die ' + n + ' Tische') + ' umziehen.'); }
+        if (!confirm('„' + r.name + '“ löschen?\n\n' + (sel ? plural(n, 'Tisch zieht', 'Tische ziehen') + ' nach „' + sel.value + '“ um.' : 'Der Raum verschwindet aus der Auswahl beim Tisch-Eröffnen.'))) return;
+        roomOpen = ''; await saveRooms(others, sel ? { moveTo: { from: r.name, to: sel.value } } : undefined); toast('„' + r.name + '“ gelöscht.');
+      }));
+      return el('div', { class: 'type' }, head, el('div', { class: 'type-f' },
+        el('div', { class: 'cols' }, field('Name', en), field('Zusatz', eh, null, 'freiwillig')),
+        sel ? field(plural(n, 'Tisch', 'Tische') + ' umziehen nach', sel, 'Nur zum Löschen nötig.') : null,
+        el('div', { class: 'actions' }, save, del)));
+    });
+    return el('div', { class: 'vw-sec' },
+      board.con.tableFields.room ? null : el('div', { class: 'warn', role: 'note', text: 'Das Feld „Raum“ ist beim Tisch-Eröffnen gerade ausgeschaltet (Bereich „Con & Zeitraum“). Die Räume bleiben gespeichert.' }),
+      el('div', { class: 'types' }, rows.length ? rows : help('Noch keine Räume.')),
+      el('div', { class: 'card vw-sec' }, el('h3', { text: 'Neuer Raum' }), el('div', { class: 'cols' }, nm, hi), el('div', { class: 'actions' }, add)));
+  }
+
+  /* ---------- Personen & PINs ---------- */
+  let people = null, peopleReq = null, peopleErr = '', personOpen = '', peopleQ = '';
+  function loadPeople() {
+    if (peopleReq) return;
+    peopleErr = '';
+    peopleReq = api('orga/people').then(r => { people = r.people; }).catch(e => { peopleErr = e.message; }).finally(() => { peopleReq = null; rerender(); });
+  }
+  async function afterPeople(msg) { toast(msg, 5000); people = (await api('orga/people')).people; rerender(); }
+  const weak = p => /^(\d)\1{3}$/.test(p) || '0123456789'.includes(p) || '9876543210'.includes(p) || /^(\d\d)\1$/.test(p);
+  function secPeople() {
+    if (!people) { if (peopleErr) return failed(peopleErr, loadPeople); loadPeople(); return el('p', { class: 'help', text: 'Lädt …' }); }
+    const q = peopleQ.trim().toLowerCase(), shown = people.filter(p => !q || (p.name + ' ' + (p.nickname || '')).toLowerCase().includes(q));
+    const search = el('input', { type: 'search', placeholder: 'Name suchen', value: peopleQ, 'aria-label': 'Name suchen', id: 'people-q',
+      oninput: e => { peopleQ = e.target.value; rerender(); } });
+    const rows = shown.map(p => {
+      const open = personOpen === p.id;
+      const facts = [plural(p.games, 'Partie', 'Partien')];
+      if (p.waiting) facts.push(plural(p.waiting, 'Warteliste', 'Wartelisten'));
+      if (p.hosting) facts.push(plural(p.hosting, 'Tisch eröffnet', 'Tische eröffnet'));
+      if (p.hasEmail) facts.push('E-Mail hinterlegt');
+      const head = el('div', { class: 'type-h' },
+        el('button', { class: 'linkish grow', type: 'button', 'aria-expanded': String(open), onclick: () => { personOpen = open ? '' : p.id; rerender(); } },
+          el('b', { text: p.name + (p.nickname ? ' (' + p.nickname + ')' : '') }), el('small', { text: facts.join(' · ') })),
+        el('span', { class: 'badge ' + (p.hasPin ? 'active' : 'draft'), text: p.hasPin ? 'PIN ✓' : 'keine PIN' }));
+      if (!open) return el('div', { class: 'type' }, head);
+      const nm = input({ max: 50, value: p.name, label: 'Name' }), nk = input({ max: 30, value: p.nickname || '', label: 'Nickname' });
+      const ren = btn('Name ändern', 'btn-soft btn-sm', () => busy(ren, async () => {
+        const to = nm.value.trim().replace(/\s+/g, ' '); if (!to) throw new Error('Bitte einen Namen eintragen.');
+        const r = await api('orga/people/' + p.id + '/rename', { name: to, nickname: nk.value.trim() });
+        await afterPeople('Gespeichert: „' + r.name + '“.');
+      }));
+      const pin = el('input', { type: 'text', inputmode: 'numeric', maxlength: 4, placeholder: 'Neue PIN', autocomplete: 'off', 'aria-label': 'Neue PIN für ' + p.name, class: 'pin-input' });
+      const setPin = btn('Neue PIN setzen', 'btn-soft btn-sm', () => busy(setPin, async () => {
+        const v = pin.value.trim();
+        if (!/^\d{4}$/.test(v)) { pin.focus(); throw new Error('Die PIN hat genau 4 Ziffern.'); }
+        if (weak(v)) throw new Error('Diese PIN ist zu leicht zu erraten (z. B. 1234, 0000, 1212). Bitte eine andere wählen.');
+        await api('orga/people/' + p.id + '/pin', { pin: v }); pin.value = '';
+        await afterPeople('Neue PIN für „' + p.name + '“ gesetzt – sag sie der Person persönlich.');
+      }));
+      const rmPin = p.hasPin ? btn('PIN entfernen', 'btn-ghost btn-sm', () => busy(rmPin, async () => {
+        if (!confirm('PIN von „' + p.name + '“ entfernen?\n\nDie Einträge bleiben bestehen. Ohne PIN kann sich die Person auf einem anderen Gerät nicht wiedererkennen lassen; auf ihrem Handy kann sie eine neue PIN festlegen.')) return;
+        await api('orga/people/' + p.id + '/remove-pin', {}); await afterPeople('PIN von „' + p.name + '“ entfernt.');
+      })) : null;
+      const del = btn('Person löschen', 'btn-danger btn-sm', () => busy(del, async () => {
+        const what = [p.games ? plural(p.games, 'Partie', 'Partien') : '', p.waiting ? plural(p.waiting, 'Warteliste', 'Wartelisten') : ''].filter(Boolean).join(' und ');
+        const txt = (what ? '„' + p.name + '“ wird aus ' + what + ' ausgetragen. Freie Plätze rücken von der Warteliste nach.' : '„' + p.name + '“ wird gelöscht.') +
+          (p.hosting ? '\n\n' + plural(p.hosting, 'eröffneter Tisch bleibt', 'eröffnete Tische bleiben') + ' bestehen.' : '') + '\n\nDer Name ist danach wieder frei. Das lässt sich nicht rückgängig machen.';
+        if (!confirm('„' + p.name + '“ löschen?\n\n' + txt)) return;
+        await api('orga/people/' + p.id + '/delete', {}); personOpen = ''; await afterPeople('„' + p.name + '“ gelöscht.');
+      }));
+      return el('div', { class: 'type' }, head, el('div', { class: 'type-f' },
+        el('div', { class: 'cols' }, field('Name', nm), field('Nickname', nk, null, 'freiwillig')), el('div', { class: 'actions' }, ren),
+        field('Neue PIN vergeben (z. B. PIN vergessen)', el('div', { class: 'linkrow' }, pin, setPin), 'Die alte PIN wird nicht gebraucht und gilt danach nicht mehr. Sag die neue PIN der Person persönlich.'),
+        el('div', { class: 'actions' }, rmPin, del)));
+    });
+    const withPin = people.filter(p => p.hasPin).length;
+    return el('div', { class: 'vw-sec' },
+      el('div', { class: 'reg-tools' }, search, btn('Neu laden', 'btn-ghost btn-sm', () => { people = null; rerender(); })),
+      el('div', { class: 'stat' }, el('span', { text: plural(people.length, 'Name', 'Namen') }), el('span', { text: withPin + ' mit PIN' })),
+      el('div', { class: 'types' }, rows.length ? rows : help(people.length ? 'Kein Name passt zur Suche.' : 'Noch niemand auf der Pinnwand eingetragen.')));
+  }
+
+  /* ---------- Mitteilungen & Essenszeiten ---------- */
+  const MEALTIMES = [['fruehstueck', 'Frühstück'], ['mittag', 'Mittagessen'], ['abend', 'Abendessen']];
+  const essenForm = {
+    draft: null, saved: '', label: 'Essen',
+    // essen: Zeiten je Tag und Mahlzeit; plan: angebotene Mahlzeiten je Tag (null = alle an allen Tagen)
+    reset() { if (!board) return; this.draft = JSON.parse(JSON.stringify({ essen: board.infos.essen || {}, plan: board.infos.plan || null })); this.saved = JSON.stringify(this.draft); },
+    dirty() { return !!this.draft && JSON.stringify(this.draft) !== this.saved; },
+    async save() { const r = await api('orga/meals', this.draft); board.infos = r; this.reset(); kitchenData = null; },
+    discard() { this.reset(); },
+  };
+  k.addForm(essenForm);
+  function secInfos() {
+    const wait = need(); if (wait) return wait;
+    const msgs = board.infos.meldungen || [];
+    const ta = input({ multi: true, max: 600, rows: 3, ph: 'Neue Mitteilung an alle (z. B. „Frühstück heute erst ab 9 Uhr“)', label: 'Neue Mitteilung' });
+    const post = btn('Mitteilung veröffentlichen', 'btn-primary', () => busy(post, async () => {
+      if (!ta.value.trim()) { ta.focus(); throw new Error('Bitte einen Text eingeben.'); }
+      board.infos = await api('orga/messages', { text: ta.value }); ta.value = ''; rerender(); toast('Mitteilung ist für alle sichtbar.');
+    }));
+    const list = msgs.map(m => el('div', { class: 'per' },
+      el('div', { class: 'per-h' }, el('span', { style: 'flex:1;white-space:pre-wrap', text: m.text }),
+        el('button', { class: 'x-btn', type: 'button', 'aria-label': 'Mitteilung löschen', onclick: async e => {
+          if (!confirm('Mitteilung löschen?\n\n„' + m.text.slice(0, 120) + (m.text.length > 120 ? '…' : '') + '“\n\nSie verschwindet für alle.')) return;
+          await busy(e.currentTarget, async () => { board.infos = await api('orga/messages/delete', { id: m.id }); rerender(); toast('Mitteilung gelöscht.'); });
+        } }, '✕')),
+      el('small', { class: 'help', text: whenTxt(m.atMs) + ' Uhr' })));
+    const dr = essenForm.draft, ed = dr.essen, days = board.con.days.map(x => x.date);
+    const on = (d, m) => !dr.plan || (dr.plan[d] || []).includes(m);
+    const toggle = (d, m, v) => {
+      if (!dr.plan) dr.plan = Object.fromEntries(days.map(x => [x, MEALTIMES.map(([mm]) => mm)])); // erster Haken: Plan anlegen (bisher alles an)
+      const cur = new Set(dr.plan[d] || []); v ? cur.add(m) : cur.delete(m);
+      dr.plan[d] = MEALTIMES.map(([mm]) => mm).filter(mm => cur.has(mm));
+      k.changed();
+    };
+    const grid = days.map(d => el('div', { class: 'room-box' + (d < today() ? ' past' : '') },
+      el('div', { class: 'room-box-h' }, el('b', { text: dayLong(d) })),
+      ...MEALTIMES.map(([m, label]) => el('div', { class: 'meal-plan-row' },
+        el('label', { class: 'checks' }, el('input', { type: 'checkbox', checked: on(d, m), onchange: e => toggle(d, m, e.target.checked) }), label),
+        on(d, m) ? k.text(() => (ed[d] || {})[m] || '', v => { (ed[d] = ed[d] || {})[m] = v; }, { max: 60, ph: 'Uhrzeit, z. B. 08:00–10:00' }) : null))));
+    return el('div', { class: 'vw-sec' },
+      el('div', { class: 'card vw-sec' },
+        el('h3', { text: 'Mitteilungen der Orga' }),
+        help('Alle sehen auf der Pinnwand einen Hinweis, bis sie die Mitteilung geöffnet haben. Sie bleibt sichtbar, bis du sie löschst.'),
+        msgs.length ? el('div', { class: 'persons' }, list) : help('Zurzeit keine Mitteilungen.'),
+        ta, el('div', { class: 'actions' }, post)),
+      el('div', { class: 'card vw-sec' },
+        el('h3', { text: 'Essen: Mahlzeiten und Zeiten' }),
+        help('Anhaken, welche Mahlzeiten es an welchem Tag gibt – nur diese stehen auf der Pinnwand unter „Infos“ und zählen in der Küchenübersicht. Daneben die Zeit (leer = „noch offen“).'),
+        el('div', { class: 'room-grid' }, grid),
+        dr.plan ? null : help('Noch kein Plan gespeichert: Zurzeit gelten alle drei Mahlzeiten an allen Tagen.')));
+  }
+
+  /* ---------- Küche: wie viele essen wann mit ---------- */
+  let kitchenData = null, kitchenReq = null, kitchenErr = '';
+  function loadKitchen() {
+    if (kitchenReq) return;
+    kitchenErr = '';
+    kitchenReq = api('orga/kueche').then(r => { kitchenData = r; }).catch(e => { kitchenErr = e.message; }).finally(() => { kitchenReq = null; rerender(); });
+  }
+  const KNAMES = { fruehstueck: 'Frühstück', mittag: 'Mittagessen', abend: 'Abendessen' };
+  const cellTxt = c => !c.offered && !c.total ? '–' : c.total + (c.veg || c.vegan ? ' (' + [c.veg ? c.veg + ' veg.' : '', c.vegan ? c.vegan + ' vegan' : ''].filter(Boolean).join(', ') + ')' : '');
+  function printKitchen() {
+    const w = window.open('', '_blank'); if (!w) { toast('Bitte Pop-ups für diese Seite erlauben.', 6000); return; }
+    const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+    const stamp = new Date().toLocaleString('de-DE', { timeZone: tz(), day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    w.document.write('<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Küche</title><style>@page{size:A4;margin:14mm}body{font:11pt/1.35 system-ui,sans-serif;color:#111;margin:16px}h1{font-size:17pt;margin:0 0 2px}p{margin:0 0 12px;color:#555;font-size:9.5pt}' +
+      'table{width:100%;border-collapse:collapse}th,td{border:1px solid #999;padding:7px;text-align:left}th{background:#eee}td.na{color:#999;text-align:center}.noprint{margin:0 0 12px}@media print{.noprint{display:none}body{margin:0}}</style></head><body>' +
+      '<div class="noprint"><button onclick="print()">Drucken / als PDF sichern</button></div><h1>Küche: Essen je Mahlzeit</h1><p>' + esc(board.con.name) + ' · Stand ' + esc(stamp) + ' · normal + vegetarisch + vegan = gesamt</p>' +
+      '<table><thead><tr><th>Tag</th>' + Object.values(KNAMES).map(n => '<th>' + n + '</th>').join('') + '</tr></thead><tbody>' +
+      kitchenData.days.map(d => '<tr><th>' + esc(dayLong(d.date)) + '</th>' + d.meals.map(c => cellTxt(c) === '–' ? '<td class="na">–</td>' : '<td><b>' + c.total + '</b>' + (c.total ? '<br><small>' + c.normal + ' normal · ' + c.veg + ' veg. · ' + c.vegan + ' vegan</small>' : '') + '</td>').join('') + '</tr>').join('') +
+      '</tbody></table></body></html>');
+    w.document.close(); w.focus(); setTimeout(() => { try { w.print(); } catch { /* Knopf */ } }, 300);
+  }
+  function secKitchen() {
+    const wait = need(); if (wait) return wait;
+    if (!kitchenData) { if (kitchenErr) return failed(kitchenErr, loadKitchen); loadKitchen(); return el('p', { class: 'help', text: 'Lädt …' }); }
+    const kd = kitchenData;
+    const table = el('table', { class: 'kitchen' },
+      el('thead', null, el('tr', null, el('th', { text: 'Tag' }), ...['Frühstück', 'Mittag', 'Abend'].map(n => el('th', { text: n })))),
+      el('tbody', null, kd.days.map(d => el('tr', null, el('th', { text: dayTxt(d.date) }),
+        ...d.meals.map(c => el('td', { class: !c.offered && !c.total ? 'na' : '' }, el('b', { text: !c.offered && !c.total ? '–' : String(c.total) }),
+          c.veg || c.vegan ? el('small', { text: [c.veg ? c.veg + ' veg.' : '', c.vegan ? c.vegan + ' vegan' : ''].filter(Boolean).join(' · ') }) : null,
+          c.poll ? el('small', { text: 'davon ' + c.poll + ' aus Abfrage' }) : null,
+          !c.offered && c.total ? el('small', { text: 'nicht im Essensplan' }) : null))))));
+    return el('div', { class: 'vw-sec' },
+      el('div', { class: 'card vw-sec' },
+        el('div', { class: 'kitchen-wrap' }, table),
+        el('div', { class: 'actions' }, btn('Drucken', 'btn-primary', printKitchen), btn('Neu laden', 'btn-ghost', () => { kitchenData = null; rerender(); }),
+          el('a', { class: 'btn btn-ghost', href: '#infos' }, 'Essensplan ändern'))),
+      el('div', { class: 'card vw-sec' },
+        el('h3', { text: 'So wird gezählt' }),
+        el('ul', { class: 'tfa-steps' },
+          el('li', null, 'Bestätigte Anmeldungen mit Essen: Tagesgäste alle angebotenen Mahlzeiten ihrer Tage; Übernachtung vom Abendessen am Anreisetag bis zum Frühstück am Abreisetag.'),
+          el('li', null, 'Dazu aktive Essensabfragen der Pinnwand (z. B. Mittag am letzten Tag) – wer schon über die Anmeldung zählt, wird nicht doppelt gezählt.'),
+          el('li', null, kd.planSet ? 'Gezählt werden nur Mahlzeiten aus dem Essensplan.' : 'Noch kein Essensplan: Es zählen alle drei Mahlzeiten an allen Tagen. Unter „Mitteilungen & Essen“ anhaken, was es wirklich gibt.')),
+        kd.regMeals ? null : help('Die Anmeldung fragt kein Essen ab – hier zählen nur die Essensabfragen.')));
+  }
+
+  /* ---------- Rundmail an Angemeldete ---------- */
+  let rm = null, rmReq = null, rmErr = '';
+  const rmDraft = { audience: 'confirmed', subject: '', body: '', to: '' };
+  function loadRm() {
+    if (rmReq) return;
+    rmErr = '';
+    rmReq = api('orga/rundmail').then(r => { rm = r; }).catch(e => { rmErr = e.message; }).finally(() => { rmReq = null; rerender(); });
+  }
+  function secMailing() {
+    if (!rm) { if (rmErr) return failed(rmErr, loadRm); loadRm(); return el('p', { class: 'help', text: 'Lädt …' }); }
+    const n = rm.counts[rmDraft.audience] || 0;
+    const sel = el('select', { 'aria-label': 'Empfänger', onchange: e => { rmDraft.audience = e.target.value; rerender(); } },
+      Object.entries(rm.audiences).map(([k, t]) => el('option', { value: k, selected: k === rmDraft.audience ? true : null, text: t + ' (' + rm.counts[k] + ')' })));
+    const subj = input({ max: 120, value: rmDraft.subject, ph: 'z. B. Infos zur Anreise', label: 'Betreff' });
+    subj.addEventListener('input', () => { rmDraft.subject = subj.value; });
+    const body = el('textarea', { class: 'big', maxlength: 8000, placeholder: 'Hallo {vorname},\n\n…', 'aria-label': 'Text' }); body.value = rmDraft.body;
+    body.addEventListener('input', () => { rmDraft.body = body.value; });
+    const chip = t => el('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => {
+      const a = body.selectionStart ?? body.value.length, b2 = body.selectionEnd ?? a;
+      body.value = body.value.slice(0, a) + t + body.value.slice(b2); rmDraft.body = body.value; body.focus(); body.selectionStart = body.selectionEnd = a + t.length;
+    } }, t);
+    const to = input({ type: 'email', max: 200, value: rmDraft.to, ph: 'deine@adresse.de', label: 'Probe an' });
+    to.addEventListener('input', () => { rmDraft.to = to.value; });
+    const probe = btn('Probe senden', 'btn-ghost', () => busy(probe, async () => {
+      await api('orga/rundmail/probe', { ...rmDraft, to: rmDraft.to.trim() }); toast('Probe an ' + rmDraft.to.trim() + ' verschickt.', 5000);
+    }));
+    const send = btn('An ' + n + ' verschicken', 'btn-primary', () => busy(send, async () => {
+      if (!rmDraft.subject.trim() || !rmDraft.body.trim()) throw new Error('Bitte Betreff und Text ausfüllen.');
+      if (!confirm('Rundmail „' + rmDraft.subject.trim() + '“ an ' + n + (n === 1 ? ' Empfänger' : ' Empfänger') + ' verschicken?\n\n' + rm.audiences[rmDraft.audience] + '. Das lässt sich nicht zurückholen.')) return;
+      const r = await api('orga/rundmail', rmDraft);
+      rmDraft.subject = ''; rmDraft.body = ''; rm = null; rerender();
+      toast(r.sent + ' von ' + r.recipients + ' verschickt' + (r.recipients > r.sent ? ' – der Rest folgt automatisch' + (r.left ? ' (Tageskontingent)' : '') + '.' : '.'), 7000);
+    }));
+    send.disabled = !rm.mailReady || !n;
+    const hist = rm.mailings.map(m => {
+      const more = m.waiting ? btn('Jetzt weiter senden', 'btn-soft btn-sm', async e => {
+        await busy(e.currentTarget, async () => { const r = await api('orga/rundmail/senden', {}); rm = null; rerender(); toast(r.sent ? r.sent + ' weitere verschickt.' : 'Heute geht nichts mehr – der Rest folgt automatisch.', 5000); });
+      }) : null;
+      return el('div', { class: 'type' }, el('div', { class: 'type-h' },
+        el('span', { class: 'grow' }, el('b', { text: m.subject }),
+          el('small', { text: new Date(m.createdMs).toLocaleString('de-DE', { timeZone: tz(), day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' · ' + (rm.audiences[m.audience] || m.audience) }),
+          el('small', { text: m.sent + ' von ' + m.total + ' verschickt' + (m.waiting ? ' · ' + m.waiting + ' warten' : '') + (m.skipped ? ' · ' + m.skipped + ' übersprungen' : '') + (m.failed ? ' · ' + m.failed + ' fehlgeschlagen' : '') })),
+        more));
+    });
+    return el('div', { class: 'vw-sec' },
+      rm.mailReady ? null : el('div', { class: 'warn', role: 'note', text: 'Der E-Mail-Versand ist noch nicht eingerichtet (Startseite › E-Mail-Versand). Bis dahin geht keine Rundmail.' }),
+      el('div', { class: 'card vw-sec' },
+        el('h3', { text: 'Neue Rundmail' }),
+        field('Empfänger', sel, 'Je Anmeldung eine Mail an die Anmelde-Adresse (Begleitpersonen bekommen keine eigene). Stornierte nie.'),
+        field('Betreff', subj),
+        el('div', { class: 'f' }, el('span', { class: 'lbl', text: 'Text' }), body,
+          el('div', { class: 'actions' }, el('span', { class: 'help', text: 'Einsetzen:' }), chip('{vorname}'), chip('{nummer}'), chip('{betrag}')),
+          help('{vorname} = Vorname der anmeldenden Person, {nummer} = Verwendungszweck, {betrag} = offener Betrag. Unten hängt die App einen Hinweis an, warum die Mail kommt.')),
+        el('div', { class: 'cols' }, field('Probe an', to, 'Erst sich selbst schicken und ansehen.', 'freiwillig'), el('div', { class: 'f', style: 'align-self:end' }, probe)),
+        help('Heute gehen noch etwa ' + rm.left + ' Mails raus; ein Rest geht automatisch an den nächsten Tagen (alle 20 Minuten ein Stück).'),
+        el('div', { class: 'actions' }, send)),
+      rm.mailings.length ? el('div', { class: 'card vw-sec' }, el('h3', { text: 'Bisherige Rundmails' }), el('div', { class: 'types' }, hist)) : null);
+  }
+
+  /* ---------- Admin: Daten nach der Con löschen ---------- */
+  let pg = null, pgReq = null, pgErr = '';
+  function loadPg() {
+    if (pgReq) return;
+    pgErr = '';
+    pgReq = api('orga/datenschutz').then(r => { pg = r; }).catch(e => { pgErr = e.message; }).finally(() => { pgReq = null; rerender(); });
+  }
+  function purgeCard(title, what, keep, path, done, count) {
+    const word = input({ max: 10, ph: 'LÖSCHEN', label: 'Zur Bestätigung LÖSCHEN eintippen' }); word.style.maxWidth = '14em';
+    const go = btn(title, 'btn-danger', () => busy(go, async () => {
+      if (word.value.trim().toUpperCase() !== 'LÖSCHEN') { word.focus(); throw new Error('Zur Bestätigung bitte LÖSCHEN eintippen.'); }
+      if (!confirm(title + '?\n\nDas lässt sich nicht rückgängig machen.')) return;
+      pg = await api(path, { confirm: word.value.trim() }); rerender(); toast('Gelöscht.', 5000);
+    }));
+    go.disabled = !pg.ended;
+    return el('div', { class: 'card vw-sec' },
+      el('h3', { text: title }),
+      done ? el('div', { class: 'banner-ok', text: 'Zuletzt gelöscht am ' + new Date(done).toLocaleString('de-DE', { timeZone: tz(), day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' }) + '.' }) : null,
+      el('p', { class: 'help', text: what }), keep ? el('p', { class: 'help', text: keep }) : null,
+      el('div', { class: 'stat' }, count),
+      field('Zur Bestätigung LÖSCHEN eintippen', word), el('div', { class: 'actions' }, go));
+  }
+  function secPurge() {
+    if (!pg) { if (pgErr) return failed(pgErr, loadPg); loadPg(); return el('p', { class: 'help', text: 'Lädt …' }); }
+    return el('div', { class: 'vw-sec' },
+      pg.ended ? help('Was eure Datenschutzhinweise versprechen („spätestens … Monate nach der Con“), löschst du hier. Vorher bei Bedarf sichern: Export & Druck › CSV.')
+        : el('div', { class: 'warn', role: 'note', text: 'Das geht erst nach dem Ende der Con (' + new Date(pg.endMs).toLocaleString('de-DE', { timeZone: tz(), day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' }) + ').' }),
+      purgeCard('Anmeldedaten löschen',
+        'Löscht Begleitpersonen, Tage, Zimmer, Essen, Allergien, Zimmerwünsche, Bemerkungen, Beträge und Zahlungsstand, Check-in, die persönlichen Anmelde-Links, Rundmails und Einladungen zu dieser Con. Die Anmeldung wird geschlossen.',
+        'Wer Einladungen zu künftigen Cons zugestimmt hat, behält nur Vor- und Nachname und E-Mail – damit die Einladung zur nächsten Con klappt. Alle anderen Anmeldungen verschwinden ganz.',
+        'orga/datenschutz/anmeldungen', pg.regs.purgedMs,
+        [el('span', { text: plural(pg.regs.total, 'Anmeldung', 'Anmeldungen') }), el('span', { text: pg.regs.keep + ' davon mit Einladungs-Einwilligung' })]),
+      purgeCard('Pinnwand-Daten löschen',
+        'Löscht alle Pinnwand-Personen mit PINs und E-Mail-Adressen, Spieltische, Plätze, Tisch-Chats, Direktnachrichten, Flohmarkt, mitgebrachte Spiele, Antworten auf Essensabfragen und Push-Abos. Die Statistik der Con ist danach leer.',
+        'Einstellungen, Räume, Mitteilungen der Orga und der Essensplan bleiben; die Con bleibt bestehen.',
+        'orga/datenschutz/pinnwand', pg.board.purgedMs,
+        [el('span', { text: plural(pg.board.people, 'Person', 'Personen') }), el('span', { text: plural(pg.board.tables, 'Tisch', 'Tische') })]));
+  }
+
+  /* ---------- Aushang und Orga-Hinweise (Druck / PDF) ---------- */
+  const druck = { kontakt: '', withKey: false, keyLabel: 'Ausdruck Orga-Hinweise' };
+  async function openPrint(kind, b) {
+    const w = window.open('', '_blank'); // sofort öffnen (sonst blockiert Safari das Fenster nach dem Laden)
+    if (!w) { toast('Bitte Pop-ups für diese Seite erlauben.', 6000); return; }
+    w.document.write('<p style="font:16px system-ui;padding:20px">Wird vorbereitet …</p>');
+    b.disabled = true;
+    try {
+      const con = board.con, url = location.origin + '/c/' + SLUG;
+      const c = await themeColors(SLUG);
+      const logo = con.logoUrl ? (/^https?:/.test(con.logoUrl) ? con.logoUrl : location.origin + con.logoUrl) : location.origin + themeIcon(con.theme);
+      if (kind === 'aushang') {
+        const qr = (await api('orga/qr', { text: url })).svg;
+        aushang(w, { con, url, logo, qr, kontakt: druck.kontakt.trim(), c });
+      } else {
+        let orgaUrl = '', orgaQr = '';
+        if (druck.withKey && k.isAdmin()) {
+          const r = await api('orga/keys', { label: druck.keyLabel.trim() || 'Ausdruck Orga-Hinweise' });
+          orgaUrl = url + '?admin=' + r.key; orgaQr = (await api('orga/qr', { text: orgaUrl })).svg;
+          keys = null; // Liste der Orga-Links neu laden
+        }
+        orgaHinweise(w, { con, logo, orgaUrl, orgaQr, c });
+      }
+    } catch (e) { try { w.close(); } catch { /* egal */ } toast(e.message, 6000); }
+    finally { b.disabled = false; }
+  }
+  function secPrint() {
+    const wait = need(); if (wait) return wait;
+    const kontakt = input({ max: 80, value: druck.kontakt, ph: 'z. B. Anna, Ben oder Chris', label: 'Ansprechpersonen' });
+    kontakt.addEventListener('input', () => { druck.kontakt = kontakt.value; });
+    const a = btn('Aushang öffnen', 'btn-primary', () => openPrint('aushang', a));
+    const o = btn('Orga-Hinweise öffnen', 'btn-primary', () => openPrint('orga', o));
+    const label = input({ max: 40, value: druck.keyLabel, label: 'Bezeichnung des Orga-Links' });
+    label.addEventListener('input', () => { druck.keyLabel = label.value; });
+    return el('div', { class: 'vw-sec' },
+      help('Beide öffnen eine Druckansicht im Format A4 mit dem Farbschema und Logo der Con. Dort „Drucken“ wählen – oder „Als PDF sichern“ (PC, iPad, Handy). Fehlen die Farben, im Druckdialog „Hintergrundgrafiken“ einschalten.'),
+      el('div', { class: 'card vw-sec' },
+        el('h3', { text: 'Aushang für alle' }),
+        help('Eine Seite zum Aufhängen: QR-Code zur Pinnwand, so funktioniert’s, PIN-Tipp und Hilfe bei Problemen.'),
+        field('Ansprechpersonen für die Fußzeile', kontakt, '„Fragen oder Probleme? Sprich … an.“ Leer = „die Orga“.', 'freiwillig'),
+        el('div', { class: 'actions' }, a)),
+      el('div', { class: 'card vw-sec' },
+        el('h3', { text: 'Orga-Hinweise' }),
+        help('Für Helfer: Zugang, was die Verwaltung kann, was im Orga-Modus am Tisch geht, häufige Fälle.'),
+        k.isAdmin()
+          ? el('div', { class: 'vw-sec' },
+              sw('Mit QR-Code für den Orga-Modus', 'Legt dafür einen neuen Orga-Link an. Wer den QR-Code scannt, ist im Orga-Modus – das Blatt ist dann vertraulich. Sperren unter Orga-Links.', () => druck.withKey, v => { druck.withKey = v; }),
+              druck.withKey ? field('Bezeichnung des Orga-Links', label, 'Steht in der Liste der Orga-Links, z. B. „Ausdruck Theke“.') : null)
+          : help('Einen QR-Code für den Orga-Modus kann nur der Admin mitdrucken.'),
+        el('div', { class: 'actions' }, o)));
+  }
+
+  /* ---------- Essensabfragen ---------- */
+  const MEAL = { ganztag: 'Ganzer Tag', fruehstueck: 'Frühstück', mittag: 'Mittagessen', abend: 'Abendessen' };
+  const DIET = { normal: 'normal', veg: 'vegetarisch', vegan: 'vegan' };
+  const mealCount = c => plural(c.total, 'Person', 'Personen') + (c.veg || c.vegan ? ' (' + [c.veg ? c.veg + ' veg.' : '', c.vegan ? c.vegan + ' vegan' : ''].filter(Boolean).join(', ') + ')' : '');
+  let polls = null, pollsReq = null, pollsErr = '', mpView = null; // null = Liste, {edit: poll|null}, {report: poll, data}
+  function loadPolls() {
+    if (pollsReq) return;
+    pollsErr = '';
+    pollsReq = api('meals').then(r => { polls = r.polls; }).catch(e => { pollsErr = e.message; }).finally(() => { pollsReq = null; rerender(); });
+  }
+  const localOf = ms => { if (!ms) return ''; const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: tz(), year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(ms)).map(x => [x.type, x.value])); return p.year + '-' + p.month + '-' + p.day + 'T' + p.hour + ':' + p.minute; };
+  function secPolls() {
+    const wait = need(); if (wait) return wait;
+    if (!polls) { if (pollsErr) return failed(pollsErr, loadPolls); loadPolls(); return el('p', { class: 'help', text: 'Lädt …' }); }
+    if (mpView && 'edit' in mpView) return pollForm(mpView.edit);
+    if (mpView && mpView.report) return pollReport(mpView);
+    const items = polls.map(p => el('div', { class: 'type' },
+      el('div', { class: 'type-h' }, el('span', { class: 'grow' }, el('b', { text: p.title }), el('small', { text: (p.active ? 'aktiv' : 'ausgeschaltet') + (p.openFromMs > Date.now() ? ' · eintragen ab ' + whenTxt(p.openFromMs) : '') }))),
+      el('div', { class: 'type-f' },
+        el('div', { class: 'persons' }, p.slots.map(s => el('div', { class: 'occ-row' }, el('span', { text: dayTxt(s.day) + ' · ' + MEAL[s.meal] }), el('b', { text: s.counts ? mealCount(s.counts) : '' })))),
+        el('div', { class: 'actions' },
+          btn('Bearbeiten', 'btn-soft btn-sm', () => { mpView = { edit: p }; rerender(); }),
+          btn('Auswertung & Liste', 'btn-soft btn-sm', () => { mpView = { report: p, data: null }; rerender(); }),
+          btn('Löschen', 'btn-ghost btn-sm danger-link', async e => {
+            if (!confirm('„' + p.title + '“ löschen?\n\nDie Abfrage und alle Antworten verschwinden.')) return;
+            await busy(e.currentTarget, async () => { await api('orga/mealpolls/' + p.id + '/delete', {}); polls = null; rerender(); toast('Gelöscht.'); });
+          })))));
+    // Mittag am letzten Tag: das, was nach der Anmeldung meist noch offen ist (Abreisetag)
+    const rs = k.regSettings(), regMeals = !!(rs && rs.enabled && rs.meals && rs.meals.offered), last = board.con.lastDay;
+    const hasLastLunch = polls.some(p => p.slots.length === 1 && p.slots[0].day === last && p.slots[0].meal === 'mittag');
+    const lastLunch = btn('Mittag am letzten Tag abfragen', regMeals ? 'btn-primary' : 'btn-soft', () => busy(lastLunch, async () => {
+      const prev = new Date(last + 'T12:00:00Z'); prev.setUTCDate(prev.getUTCDate() - 1);
+      await api('orga/mealpolls', { title: 'Mittagessen am ' + dayLong(last), note: 'Wer isst am Abreisetag noch mit zu Mittag?', active: true, openFrom: '',
+        diets: rs && rs.meals ? [rs.meals.veg ? 'veg' : '', rs.meals.vegan ? 'vegan' : ''].filter(Boolean) : [],
+        slots: [{ day: last, meal: 'mittag', deadline: prev.toISOString().slice(0, 10) + ' 21:00' }] });
+      polls = null; rerender(); toast('Abfrage angelegt – sie steht jetzt auf der Pinnwand, und alle mit Benachrichtigungen bekommen eine Push-Nachricht.', 6000);
+    }));
+    return el('div', { class: 'vw-sec' },
+      regMeals
+        ? el('div', { class: 'banner-ok', role: 'note', text: 'Das Essen fragt schon die Anmeldung ab. Wer seine Anmeldung mit der Pinnwand verknüpft hat, sieht dort seine Auswahl und muss nichts mehr eintragen. Hier ist meist nur noch das Mittagessen am letzten Tag offen.' })
+        : help('Wer isst wann mit? Die Abfrage erscheint auf der Pinnwand; alle tragen sich mit Name und PIN ein. Beim Einschalten bekommen alle mit Benachrichtigungen eine Push-Nachricht (bei „offen ab“ erst dann). Alternativ fragt die Anmeldung die Verpflegung ab, wenn du sie dort einschaltest.'),
+      el('div', { class: 'actions' }, hasLastLunch ? null : lastLunch, btn('Neue Essensabfrage', regMeals ? 'btn-soft' : 'btn-primary', () => { mpView = { edit: null }; rerender(); })),
+      hasLastLunch ? help('Die Abfrage „Mittag am letzten Tag“ gibt es schon – unten bearbeiten, ausschalten oder auswerten.') : null,
+      items.length ? el('div', { class: 'types' }, items) : help('Noch keine Essensabfrage. Lege eine an – sie kann schon vor der Con offen sein.'));
+  }
+  function pollForm(p) {
+    const title = input({ max: 80, value: p ? p.title : 'Essen', ph: 'z. B. Essen am Wochenende', label: 'Titel' });
+    const note = input({ max: 300, value: p ? p.note : '', ph: 'Hinweis für alle', label: 'Hinweis' });
+    const active = el('input', { type: 'checkbox', role: 'switch', checked: p ? p.active : true });
+    const from = input({ type: 'datetime-local', value: p ? localOf(p.openFromMs) : '', label: 'Offen ab' });
+    const veg = el('input', { type: 'checkbox', checked: !!(p && p.diets.includes('veg')) }), vegan = el('input', { type: 'checkbox', checked: !!(p && p.diets.includes('vegan')) });
+    const dl = input({ type: 'time', value: p && p.slots[0] ? localOf(p.slots[0].deadlineMs).slice(11) : '21:00', label: 'Schluss am Vortag um' });
+    const checks = [];
+    const days = board.con.days.map(d => d.date).map(d => el('fieldset', { class: 'room-box' }, el('legend', { text: dayLong(d) }),
+      el('div', { class: 'checks' }, Object.keys(MEAL).map(m => { const i = el('input', { type: 'checkbox', checked: !!(p && p.slots.some(s => s.day === d && s.meal === m)) }); i.dataset.day = d; i.dataset.meal = m; checks.push(i); return el('label', null, i, MEAL[m]); }))));
+    const save = btn('Speichern', 'btn-primary', () => busy(save, async () => {
+      const slots = checks.filter(i => i.checked).map(i => { const prev = new Date(i.dataset.day + 'T12:00:00Z'); prev.setUTCDate(prev.getUTCDate() - 1); return { day: i.dataset.day, meal: i.dataset.meal, deadline: prev.toISOString().slice(0, 10) + ' ' + (dl.value || '21:00') }; });
+      await api('orga/mealpolls', { id: p ? p.id : undefined, title: title.value.trim(), note: note.value.trim(), active: active.checked, openFrom: from.value ? from.value.replace('T', ' ') : '',
+        diets: [veg.checked ? 'veg' : '', vegan.checked ? 'vegan' : ''].filter(Boolean), slots });
+      mpView = null; polls = null; rerender(); toast('Gespeichert.');
+    }));
+    return el('div', { class: 'vw-sec' },
+      el('div', { class: 'actions' }, btn('‹ Zurück zur Liste', 'btn-ghost btn-sm', () => { mpView = null; rerender(); })),
+      el('div', { class: 'card vw-sec' },
+        el('h3', { text: p ? 'Essensabfrage bearbeiten' : 'Neue Essensabfrage' }),
+        field('Titel', title), field('Hinweis', note, null, 'freiwillig'),
+        el('label', { class: 'switch' }, el('span', null, el('b', { text: 'Aktiv' }), el('small', { text: 'Für alle auf der Pinnwand sichtbar' })), active),
+        field('Offen ab', from, 'Auch vor der Con möglich.', 'leer = sofort'),
+        el('div', { class: 'f' }, el('span', { class: 'lbl', text: 'Ernährungsformen' }), el('div', { class: 'checks' }, el('label', null, veg, 'Vegetarisch anbieten'), el('label', null, vegan, 'Vegan anbieten')))),
+      el('div', { class: 'card vw-sec' },
+        el('h3', { text: 'Was wird abgefragt?' }),
+        help('„Ganzer Tag“ z. B., wenn der Tag bezahlt wird – auch wenn jemand nur abends kommt.'),
+        el('div', { class: 'room-grid' }, days),
+        field('Schluss für Ein- und Austragen: am Vortag um', dl)),
+      el('div', { class: 'actions' }, save));
+  }
+  function pollReport(v) {
+    if (!v.data) {
+      api('orga/mealpolls/' + v.report.id + '/report').then(r => { v.data = r; rerender(); }).catch(e => { toast(e.message, 6000); mpView = null; rerender(); });
+      return el('p', { class: 'help', text: 'Lädt …' });
+    }
+    const r = v.data, csv = [['Tag', 'Mahlzeit', 'Name', 'Nickname', 'Ernährung', 'Hinweis'].join(';')];
+    const blocks = r.poll.slots.map(s => {
+      const ppl = r.people.filter(x => x.slotId === s.id);
+      ppl.forEach(x => csv.push([s.day, MEAL[s.meal], x.name, x.nickname, DIET[x.diet], x.note].map(c => '"' + String(c || '').replace(/"/g, '""') + '"').join(';')));
+      return el('div', { class: 'card vw-sec' }, el('h3', { text: dayLong(s.day) + ' · ' + MEAL[s.meal] + ' – ' + mealCount(s.counts) }),
+        ppl.length ? el('div', { class: 'persons' }, ppl.map(x => el('div', { class: 'occ-row' }, el('span', { text: x.name + (x.nickname ? ' (' + x.nickname + ')' : '') + (x.note ? ' – ' + x.note : '') }), x.diet !== 'normal' ? el('span', { class: 'badge', text: DIET[x.diet] }) : null)))
+          : help('Noch niemand.'));
+    });
+    const a = el('a', { class: 'btn btn-soft btn-sm', download: 'essen-' + SLUG + '.csv' }, 'Liste als CSV (Excel)');
+    a.href = URL.createObjectURL(new Blob(['﻿' + csv.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+    return el('div', { class: 'vw-sec' },
+      el('div', { class: 'actions' }, btn('‹ Zurück zur Liste', 'btn-ghost btn-sm', () => { mpView = null; rerender(); }), a),
+      el('h3', { text: r.poll.title }), ...blocks);
+  }
+
+  /* ---------- Admin: Orga-Links ---------- */
+  let keys = null, keysReq = null, keysErr = '', newLink = '';
+  function loadKeys() {
+    if (keysReq) return;
+    keysErr = '';
+    keysReq = api('orga/keys').then(r => { keys = r.keys; }).catch(e => { keysErr = e.message; }).finally(() => { keysReq = null; rerender(); });
+  }
+  function secKeys() {
+    if (!keys) { if (keysErr) return failed(keysErr, loadKeys); loadKeys(); return el('p', { class: 'help', text: 'Lädt …' }); }
+    const label = input({ max: 40, ph: 'Bezeichnung, z. B. Theke oder Anna', label: 'Bezeichnung' });
+    const make = btn('Orga-Link erstellen', 'btn-primary', () => busy(make, async () => {
+      const r = await api('orga/keys', { label: label.value.trim() });
+      newLink = location.origin + '/c/' + SLUG + '?admin=' + r.key; keys = (await api('orga/keys')).keys; rerender();
+    }));
+    const out = newLink ? (() => {
+      const f = el('input', { type: 'text', readonly: true, value: newLink, 'aria-label': 'Neuer Orga-Link' });
+      return el('div', { class: 'banner-ok vw-sec' }, el('span', { text: 'Nur jetzt sichtbar – kopieren und nur an Orga-Leute geben.' }),
+        el('div', { class: 'linkrow' }, f, btn('Kopieren', 'btn-soft btn-sm', async () => { try { await navigator.clipboard.writeText(newLink); toast('Kopiert.'); } catch { f.select(); } })));
+    })() : null;
+    return el('div', { class: 'vw-sec' },
+      help('Mit einem Orga-Link kommen Helfer in den Orga-Modus dieser Con – ohne Admin-Passwort. Sie können alle Tische verwalten und diese Verwaltungsseite nutzen, aber keine Orga-Links anlegen und keine Adressen anderer Cons sehen.'),
+      el('div', { class: 'card vw-sec' }, el('h3', { text: 'Neuer Orga-Link' }), label, el('div', { class: 'actions' }, make), out),
+      el('div', { class: 'types' }, keys.length ? keys.map(x => el('div', { class: 'type' }, el('div', { class: 'type-h' },
+        el('span', { class: 'grow' }, el('b', { text: x.label || 'ohne Bezeichnung' }), el('small', { text: 'seit ' + new Date(x.createdMs).toLocaleDateString('de-DE') })),
+        btn('Sperren', 'btn-ghost btn-sm danger-link', async e => {
+          if (!confirm('Orga-Link „' + (x.label || 'ohne Bezeichnung') + '“ sperren?\n\nWer diesen Link benutzt, ist danach nicht mehr im Orga-Modus. Alle Orga-Anmeldungen dieser Con enden; andere Links gelten weiter (einfach neu öffnen).')) return;
+          await busy(e.currentTarget, async () => { await api('orga/keys/delete', { id: x.id }); newLink = ''; keys = (await api('orga/keys')).keys; rerender(); toast('Gesperrt.'); });
+        })))) : help('Noch kein Orga-Link.')));
+  }
+
+  /* ---------- Admin: Zugang (Passwort, Zwei-Faktor-Anmeldung) ---------- */
+  let tfa = null, tfaReq = null, tfaErr = '', tfaSetup = null; // tfaSetup: {secret, uri, svg} während der Einrichtung
+  function loadTfa() {
+    if (tfaReq) return;
+    tfaErr = '';
+    tfaReq = rootApi('/api/admin/2fa').then(r => { tfa = r; }).catch(e => { tfaErr = e.message; }).finally(() => { tfaReq = null; rerender(); });
+  }
+  const pwInput = (label, ac) => el('input', { type: 'password', autocomplete: ac, 'aria-label': label, maxlength: 200 });
+  const codeInput = () => el('input', { type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 7, placeholder: '6 Ziffern', class: 'pin-input' });
+  function tfaCard() {
+    if (!tfa) { if (tfaErr) return failed(tfaErr, loadTfa); loadTfa(); return el('p', { class: 'help', text: 'Lädt …' }); }
+    const head = el('h3', { text: 'Zwei-Faktor-Anmeldung' });
+    const rescue = help(tfa.resetPossible
+      ? 'Handy verloren oder App gelöscht? Auf der Startseite unter „Passwort vergessen?“ setzt du mit dem Einrichtungscode ein neues Passwort; die Zwei-Faktor-Anmeldung ist danach aus. Den Einrichtungscode deshalb sicher aufbewahren.'
+      : 'Achtung: Auf dieser Instanz ist kein Einrichtungscode (SETUP_CODE) hinterlegt. Ohne ihn gibt es keinen Notfall-Zugang, falls Handy oder Passwort verloren gehen.');
+    if (tfa.enabled) {
+      const pw = pwInput('Admin-Passwort', 'current-password'), code = codeInput();
+      const off = btn('Zwei-Faktor-Anmeldung ausschalten', 'btn-ghost btn-sm danger-link', () => busy(off, async () => {
+        if (!confirm('Zwei-Faktor-Anmeldung wirklich ausschalten?\n\nDanach reicht wieder das Passwort allein.')) return;
+        await rootApi('/api/admin/2fa/disable', { password: pw.value, code: code.value.trim() });
+        tfa = null; toast('Zwei-Faktor-Anmeldung ist aus.', 5000); rerender();
+      }));
+      return el('div', { class: 'card vw-sec' }, head,
+        el('div', { class: 'banner-ok', text: '✓ Eingeschaltet: Bei der Anmeldung fragt die App nach dem Code aus deiner Authenticator-App.' }),
+        rescue,
+        el('details', null, el('summary', { text: 'Ausschalten' }), el('div', { class: 'vw-sec', style: 'margin-top:10px' },
+          field('Admin-Passwort', pw), field('Aktueller Code', code), el('div', { class: 'actions' }, off))));
+    }
+    if (!tfaSetup) {
+      const start = btn('Zwei-Faktor-Anmeldung einrichten', 'btn-primary', () => busy(start, async () => { tfaSetup = await rootApi('/api/admin/2fa/start', {}); rerender(); }));
+      return el('div', { class: 'card vw-sec' }, head,
+        help('Zusätzlich zum Passwort fragt die Anmeldung dann nach einem Code, den eine Authenticator-App auf deinem Handy alle 30 Sekunden neu erzeugt – z. B. Google Authenticator, Microsoft Authenticator, 2FAS, Aegis oder ein Passwort-Manager. Wer nur dein Passwort kennt, kommt so nicht hinein.'),
+        rescue, el('div', { class: 'actions' }, start));
+    }
+    const qr = el('div', { class: 'tfa-qr' }); qr.innerHTML = tfaSetup.svg; // SVG vom eigenen Server, ohne Eingaben von außen
+    const code = codeInput();
+    const on = btn('Einschalten', 'btn-primary', () => busy(on, async () => {
+      await rootApi('/api/admin/2fa/enable', { code: code.value.trim() });
+      tfaSetup = null; tfa = null; toast('Zwei-Faktor-Anmeldung ist eingeschaltet. Andere Geräte müssen sich neu anmelden.', 6000); rerender();
+    }));
+    code.addEventListener('keydown', e => { if (e.key === 'Enter') on.click(); });
+    return el('div', { class: 'card vw-sec' }, head,
+      el('ol', { class: 'tfa-steps' },
+        el('li', null, 'Authenticator-App auf dem Handy öffnen und „Konto hinzufügen“ bzw. „QR-Code scannen“ wählen.'),
+        el('li', null, 'Diesen QR-Code scannen. Bist du gerade am Handy: ', el('a', { href: tfaSetup.uri, text: 'in der Authenticator-App öffnen' }), '. Ohne Kamera: den Schlüssel unten abtippen.'),
+        el('li', null, 'Den 6-stelligen Code aus der App hier eingeben und einschalten.')),
+      el('div', { class: 'tfa-row' }, qr, el('div', { class: 'vw-sec' },
+        el('div', { class: 'f' }, el('span', { class: 'lbl', text: 'Schlüssel zum Abtippen' }), el('code', { class: 'tfa-secret', text: tfaSetup.secret })),
+        field('Code aus der App', code),
+        el('div', { class: 'actions' }, btn('Abbrechen', 'btn-ghost', () => { tfaSetup = null; rerender(); }), on))));
+  }
+  function secAdminPw() {
+    const cur = pwInput('Bisheriges Passwort', 'current-password'), n1 = pwInput('Neues Passwort', 'new-password'), n2 = pwInput('Neues Passwort wiederholen', 'new-password');
+    const go = btn('Passwort ändern', 'btn-primary', () => busy(go, async () => {
+      if (n1.value.length < 10) { n1.focus(); throw new Error('Das neue Passwort braucht mindestens 10 Zeichen.'); }
+      if (n1.value !== n2.value) { n2.focus(); throw new Error('Die beiden neuen Passwörter sind verschieden.'); }
+      await rootApi('/api/admin/password', { current: cur.value, password: n1.value });
+      cur.value = n1.value = n2.value = ''; toast('Admin-Passwort geändert.', 5000);
+    }));
+    return el('div', { class: 'vw-sec' },
+      help('Gilt für die ganze Instanz (alle Cons).'),
+      tfaCard(),
+      el('div', { class: 'card vw-sec' },
+        el('h3', { text: 'Passwort ändern' }),
+        help('Andere Geräte, auf denen du als Admin angemeldet bist, werden abgemeldet; dieses Gerät bleibt angemeldet.'),
+        field('Bisheriges Passwort', cur), field('Neues Passwort', n1, 'Mindestens 10 Zeichen.'), field('Neues Passwort wiederholen', n2),
+        el('div', { class: 'actions' }, go)));
+  }
+
+  /* Beim ersten Aufruf eines Pinnwand-Bereichs laden; Verlassen der Seite mit offener Vorschau setzt nichts zurück (nur Vorschau). */
+  return {
+    sections: [
+      { id: 'kueche', group: 'people', ic: '🍳', title: 'Küche', sub: 'Wie viele essen wann mit – zum Drucken', render: secKitchen },
+      { id: 'rundmail', group: 'people', ic: '📨', title: 'Rundmail', sub: 'Mail an alle Angemeldeten, z. B. Zahlungserinnerung', render: secMailing },
+      { id: 'con', group: 'pin', ic: '🗓️', title: 'Con & Zeitraum', sub: 'Zeitraum, „Tische ab“, Felder beim Tisch', render: secCon },
+      { id: 'aussehen', group: 'pin', ic: '🎨', title: 'Aussehen', sub: 'Name, Farbschema, Logo, Favicon', render: secLook },
+      { id: 'raeume', group: 'pin', ic: '🚪', title: 'Räume', sub: 'Anlegen, umbenennen, sortieren, löschen', render: secRooms },
+      { id: 'personen', group: 'pin', ic: '🙋', title: 'Personen & PINs', sub: 'Namen ändern, PIN neu setzen, löschen', render: secPeople },
+      { id: 'infos', group: 'pin', ic: '📣', title: 'Mitteilungen & Essen', sub: 'Mitteilungen an alle, Mahlzeiten und Zeiten je Tag', render: secInfos },
+      { id: 'druck', group: 'pin', ic: '🖨️', title: 'Aushang & Orga-Hinweise', sub: 'Zum Drucken oder als PDF', render: secPrint },
+      { id: 'essensabfragen', group: 'pin', ic: '🥗', title: 'Essensabfragen', sub: 'Wer isst wann mit? Auswertung für die Küche', render: secPolls },
+    ],
+    adminSections: [
+      { id: 'orgalinks', group: 'admin', ic: '🔗', title: 'Orga-Links', sub: 'Zugänge für Helfer erstellen und sperren', render: secKeys },
+      { id: 'datenschutz', group: 'admin', ic: '🧹', title: 'Daten nach der Con', sub: 'Anmelde- und Pinnwand-Daten löschen', render: secPurge },
+      { id: 'adminpw', group: 'admin', ic: '🔑', title: 'Admin-Zugang', sub: 'Passwort, Zwei-Faktor-Anmeldung', render: secAdminPw },
+    ],
+  };
+}

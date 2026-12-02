@@ -1,0 +1,165 @@
+import type { Env } from './env';
+import { ApiError } from './http';
+import { loadCon, orgaOf, type ConRow } from './con';
+import { board, buildBoard } from './board';
+import { changePin, identify, logoutPerson, me, orgaPeople, orgaSetPin, updateMe } from './people';
+import { addPlayer, createTable, drawGroups, editTable, join, joinWaitlist, leave, leaveWaitlist, removeSeat, setStatus, updateComment } from './tables';
+import { createOrgaKey, deleteOrgaKey, listOrgaKeys, orgaLogin, saveRooms, saveSettings } from './orga';
+import { dmInbox, dmRead, sendDm } from './dm';
+import { chatUnread, getChat, postChat } from './chat';
+import { subscribe, unsubscribe } from './push';
+import { confirmReset, requestReset, setEmail } from './mail';
+import { answerMeal, deleteMealPoll, listMeals, mealReport, myMeals, saveMealPoll } from './meals';
+import { inviteManual, inviteOptout, inviteOverview, invitePrefill, inviteQueue, inviteSendNow } from './invites';
+import { assignRoom, checkIn, kitchen, linkBoard, regCsv, regDelete, regList, regUpdate } from './regadmin';
+import { purgeBoard, purgeOverview, purgeRegistrations, qrCode } from './purge';
+import { mailingCreate, mailingOverview, mailingSendNow, mailingTest } from './rundmail';
+import { boardAccess, cancelRegistration, deleteRegistration, myRegistration, resendLink, signup, signupForm, updateRegistration } from './signup';
+import { deleteLodgingType, getRegAdmin, renameLodging, saveLodgingType, saveRegSettings } from './registration';
+import { addItem, deleteItem, inbox, listMarket, markRead, sendMessage, updateItem } from './market';
+import { addBroughtGame, addMessage, broughtGames, deleteBroughtGame, deleteMessage, ics, orgaDelete, orgaRemovePin, orgaRename, saveMeals, seen, stats, updateBroughtGame } from './extras';
+
+type H = (req: Request, env: Env, con: ConRow, url: URL) => Promise<Response>;
+type HId = (req: Request, env: Env, con: ConRow, id: string) => Promise<Response>;
+
+const plain: Record<string, H> = {
+  'GET board': board,
+  'POST identify': identify,
+  'POST me': me,
+  'POST me/update': updateMe,
+  'POST me/pin': changePin,
+  'POST me/logout': logoutPerson,
+  'POST tables': createTable,
+  'POST orga/login': orgaLogin,
+  'GET orga/keys': listOrgaKeys,
+  'POST orga/keys': createOrgaKey,
+  'POST orga/keys/delete': deleteOrgaKey,
+  'POST orga/rooms': saveRooms,
+  'POST orga/settings': saveSettings,
+  'GET orga/people': orgaPeople,
+  'POST seen': seen,
+  'GET stats': stats,
+  'GET games': broughtGames,
+  'POST games': addBroughtGame,
+  'POST orga/messages': addMessage,
+  'POST orga/messages/delete': deleteMessage,
+  'POST orga/meals': saveMeals,
+  'GET market': listMarket,
+  'POST market': addItem,
+  'GET market/inbox': inbox,
+  'POST market/read': markRead,
+  'POST dm': sendDm,
+  'GET dm/inbox': dmInbox,
+  'POST dm/read': dmRead,
+  'GET chat/unread': chatUnread,
+  'POST push/subscribe': subscribe,
+  'POST push/unsubscribe': unsubscribe,
+  'POST me/email': setEmail,
+  'POST pin-reset/request': requestReset,
+  'POST pin-reset/confirm': confirmReset,
+  'GET meals': listMeals,
+  'GET meals/mine': myMeals,
+  'POST orga/mealpolls': saveMealPoll,
+  'GET orga/anmeldung': getRegAdmin,
+  'GET orga/anmeldung/liste': regList,
+  'GET orga/kueche': kitchen,
+  'POST orga/qr': qrCode,
+  'GET orga/datenschutz': purgeOverview,
+  'POST orga/datenschutz/anmeldungen': purgeRegistrations,
+  'POST orga/datenschutz/pinnwand': purgeBoard,
+  'GET orga/rundmail': mailingOverview,
+  'POST orga/rundmail': mailingCreate,
+  'POST orga/rundmail/probe': mailingTest,
+  'POST orga/rundmail/senden': mailingSendNow,
+  'GET orga/einladungen': inviteOverview,
+  'POST orga/einladungen': inviteQueue,
+  'POST orga/einladungen/senden': inviteSendNow,
+  'POST orga/einladungen/manuell': inviteManual,
+  'GET einladung': invitePrefill,
+  'POST einladung/abmelden': inviteOptout,
+  'GET orga/anmeldung/csv': regCsv,
+  'GET anmeldung': signupForm,
+  'POST anmeldung': signup,
+  'GET anmeldung/meine': myRegistration,
+  'POST anmeldung/meine': updateRegistration,
+  'POST anmeldung/meine/storno': cancelRegistration,
+  'POST anmeldung/meine/loeschen': deleteRegistration,
+  'POST anmeldung/link': resendLink,
+  'POST anmeldung/pinnwand': boardAccess,
+  'POST orga/anmeldung/einstellungen': saveRegSettings,
+  'POST orga/anmeldung/zimmerarten': saveLodgingType,
+};
+const tableActions: Record<string, HId> = {
+  edit: editTable, status: setStatus, join, leave, wait: joinWaitlist, unwait: leaveWaitlist,
+  comment: updateComment, add: addPlayer, remove: removeSeat, groups: drawGroups,
+};
+
+/** POSTs, nach denen sich die Pinnwand nicht ändert (kein Live-Signal nötig). */
+const QUIET = new Set(['identify', 'me', 'me/pin', 'me/logout', 'seen', 'market/read', 'dm/read', 'push/subscribe', 'push/unsubscribe', 'me/email', 'pin-reset/request', 'pin-reset/confirm', 'orga/login', 'orga/keys', 'orga/keys/delete', 'orga/qr']);
+
+/** Alles unter /api/c/<kürzel>/… */
+export async function handleConApi(req: Request, env: Env, url: URL, slug: string, rest: string): Promise<Response> {
+  const con = await loadCon(env, slug);
+  // Live-Verbindung (WebSocket) zum Durable Object dieser Con
+  if (rest === 'live' && req.method === 'GET') {
+    if (con.status === 'draft' && !(await orgaOf(req, env, con)).orga) throw new ApiError(404, 'Diese Con gibt es nicht.');
+    return env.HUB.get(env.HUB.idFromName(con.id)).fetch(req);
+  }
+  const res = await route(req, env, url, con, rest);
+  if (req.method === 'POST' && res.ok) {
+    if (MESSAGE.test(rest)) { const to = res.headers.get('x-notify'); res.headers.delete('x-notify'); if (to) await notifyPersons(env, con.id, to.split(',')); }
+    else if (!QUIET.has(rest) && !/^(orga\/)?(anmeldung|einladung|rundmail)/.test(rest)) await notify(env, con.id); // Anmeldung ändert die Pinnwand nicht
+  }
+  return res;
+}
+/** Nachrichten ändern die Pinnwand nicht: nur die Empfänger bekommen ein Signal. */
+const MESSAGE = /^(dm|market\/[0-9a-f-]{36}\/message|tables\/[0-9a-f-]{36}\/chat)$/;
+async function notifyPersons(env: Env, conId: string, ids: string[]) {
+  try { await (env.HUB.get(env.HUB.idFromName(conId)) as unknown as { notifyPersons(ids: string[]): Promise<number> }).notifyPersons(ids); }
+  catch (e) { console.error('notifyPersons', e); }
+}
+/** Nach einer Änderung: neuen Stand an alle verbundenen Geräte. Fehler hier dürfen nie die Änderung scheitern lassen. */
+async function notify(env: Env, conId: string) {
+  try {
+    const con = await env.DB.prepare('SELECT * FROM cons WHERE id = ?').bind(conId).first<ConRow>();
+    if (!con) return;
+    // Pinnwand einmal bauen und über die Live-Verbindung an alle schicken (ausgehend kostenlos) – die Geräte müssen nicht nachfragen.
+    const b = JSON.stringify({ rev: con.rev, board: await buildBoard(env, con) });
+    const stub = env.HUB.get(env.HUB.idFromName(conId)) as unknown as { notify(rev: number, payload?: string): Promise<number> };
+    await stub.notify(con.rev, b.length < 900_000 ? b : undefined);
+  } catch (e) { console.error('notify', e); }
+}
+
+async function route(req: Request, env: Env, url: URL, con: ConRow, rest: string): Promise<Response> {
+  const isOrgaPath = rest.startsWith('orga/');
+  if (con.status === 'draft' && rest !== 'orga/login' && rest !== 'board' && !(await orgaOf(req, env, con)).orga) throw new ApiError(404, 'Diese Con gibt es nicht.');
+  if (con.status === 'archived' && req.method === 'POST' && !isOrgaPath && !rest.startsWith('me') && rest !== 'einladung/abmelden') throw new ApiError(403, 'Diese Con ist archiviert – nur noch zum Ansehen.');
+  const h = plain[req.method + ' ' + rest];
+  if (h) return h(req, env, con, url);
+  let m = rest.match(/^tables\/([0-9a-f-]{36})\/chat$/);
+  if (m) return (req.method === 'GET' ? getChat : postChat)(req, env, con, m[1]);
+  m = rest.match(/^tables\/([0-9a-f-]{36})\/([a-z]+)$/);
+  if (m && req.method === 'POST' && tableActions[m[2]]) return tableActions[m[2]](req, env, con, m[1]);
+  m = rest.match(/^orga\/people\/([0-9a-f-]{36})\/(pin|rename|remove-pin|delete)$/);
+  if (m && req.method === 'POST') return ({ pin: orgaSetPin, rename: orgaRename, 'remove-pin': orgaRemovePin, delete: orgaDelete } as Record<string, HId>)[m[2]](req, env, con, m[1]);
+  m = rest.match(/^games\/([0-9a-f-]{36})\/(update|delete)$/);
+  if (m && req.method === 'POST') return (m[2] === 'update' ? updateBroughtGame : deleteBroughtGame)(req, env, con, m[1]);
+  m = rest.match(/^market\/([0-9a-f-]{36})\/(update|delete|message)$/);
+  if (m && req.method === 'POST') return ({ update: updateItem, delete: deleteItem, message: sendMessage } as Record<string, HId>)[m[2]](req, env, con, m[1]);
+  m = rest.match(/^meals\/([0-9a-f-]{36})\/answer$/);
+  if (m && req.method === 'POST') return answerMeal(req, env, con, m[1]);
+  m = rest.match(/^orga\/mealpolls\/([0-9a-f-]{36})\/(delete|report)$/);
+  if (m) return (m[2] === 'delete' ? deleteMealPoll : mealReport)(req, env, con, m[1]);
+  m = rest.match(/^orga\/anmeldung\/reg\/([0-9a-f-]{36})(\/delete)?$/);
+  if (m && req.method === 'POST') return (m[2] ? regDelete : regUpdate)(req, env, con, m[1]);
+  m = rest.match(/^orga\/anmeldung\/person\/([0-9a-f-]{36})\/(zimmer|checkin|pinnwand)$/);
+  if (m && req.method === 'POST') return ({ zimmer: assignRoom, checkin: checkIn, pinnwand: linkBoard } as Record<string, HId>)[m[2]](req, env, con, m[1]);
+  m = rest.match(/^orga\/anmeldung\/(zimmerarten|zimmer)\/([0-9a-f-]{36})(\/delete)?$/);
+  if (m && req.method === 'POST') {
+    if (m[1] === 'zimmerarten' && m[3]) return deleteLodgingType(req, env, con, m[2]);
+    if (m[1] === 'zimmer' && !m[3]) return renameLodging(req, env, con, m[2]);
+  }
+  m = rest.match(/^ics\/([0-9a-f-]{36})$/);
+  if (m && req.method === 'GET') return ics(req, env, con, url, m[1]);
+  throw new ApiError(404, 'Unbekannte Adresse.');
+}
