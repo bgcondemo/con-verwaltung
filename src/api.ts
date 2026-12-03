@@ -7,12 +7,15 @@ import { conInput, password, text } from './validate';
 import { checkLock, clearFails, clientIp, recordFail } from './lock';
 import { handleConApi } from './conapi';
 import { pushKey } from './push';
-import { getMailCfg, saveMailCfg, testMail } from './mail';
+import { getMailCfg, mailBudget, mailCfg, saveMailCfg, sendMail, testMail } from './mail';
 import { base32Encode, groupSecret, newSecret, otpauthUri, verifyCode } from './totp';
 import { qrSvg } from './qr';
 import { themeCss, themeOf, validTheme } from './theme';
+import { accountDelete, accountInfo, accountLogout, accountPassword, accountTfaDisable, accountTfaEnable, accountTfaStart, adminAccountDelete, adminAccountMode, adminAccountReset, adminAccounts } from './accounts';
 
 export const VERSION: string = pkg.version;
+/** Bugs und Wünsche gehen an den Entwickler der Con-Verwaltung. */
+export const FEEDBACK_TO = 'jp@jpfa.eu';
 const SESSION_MS = 30 * 864e5;           // Admin bleibt 30 Tage angemeldet
 
 type Handler = (req: Request, env: Env, url: URL) => Promise<Response>;
@@ -369,7 +372,7 @@ const routes: Record<string, Handler> = {
     const id = Number((await readBody(req)).id);
     const a = await env.DB.prepare('SELECT * FROM admins WHERE id = ?').bind(id).first<AdminRow>();
     if (!a) throw new ApiError(404, 'Diesen Admin gibt es nicht mehr.');
-    if (a.id === me.id || a.owner) throw new ApiError(400, 'Den eigenen Zugang änderst du unter „Admin-Zugang“.');
+    if (a.id === me.id || a.owner) throw new ApiError(400, 'Den eigenen Zugang änderst du unter Admin › „Admin-Zugang“.');
     const token = randomToken(), now = Date.now();
     await env.DB.batch([
       env.DB.prepare(`UPDATE admins SET pw_hash = '', pw_salt = '', iterations = 0, ${TFA_OFF}, invite_hash = ?, invite_expires = ? WHERE id = ?`).bind(await sha256Hex(token), now + INVITE_MS, id),
@@ -424,6 +427,36 @@ const routes: Record<string, Handler> = {
     return json({ ok: true });
   },
 
+  /** Admin: Bug melden oder Feature-Wunsch an den Entwickler (über den eingerichteten Mailversand). */
+  'POST /api/admin/feedback': async (req, env) => {
+    const a = await requireAdmin(req, env);
+    const b = await readBody(req), kind = b.kind === 'feature' ? 'Feature' : 'Bug';
+    const text = String(b.text ?? '').replace(/\r\n/g, '\n').trim(), device = String(b.device ?? '').trim().slice(0, 300);
+    if (text.length < 10) throw new ApiError(400, 'Bitte etwas genauer beschreiben (mindestens 10 Zeichen).');
+    if (text.length > 5000) throw new ApiError(400, 'Bitte kürzer fassen (höchstens 5000 Zeichen).');
+    if (!(await mailCfg(env))) throw new ApiError(409, 'Kein Mailversand eingerichtet.', { noMail: true });
+    const lk = 'feedback:' + new Date().toISOString().slice(0, 10);
+    await checkLock(env, lk, 'Heute wurden schon viele Meldungen geschickt – bitte morgen weiter.');
+    await recordFail(env, lk, 20, 864e5);
+    if ((await mailBudget(env)) <= 0) throw new ApiError(429, 'Das Tageskontingent für Mails ist aufgebraucht. Bitte morgen noch einmal.');
+    const origin = new URL(req.url).origin;
+    await sendMail(env, FEEDBACK_TO, 'Con-Verwaltung: ' + kind, text + '\n\n—\nGerät / Browser: ' + (device || 'nicht angegeben') +
+      '\nTechnisch: ' + (req.headers.get('user-agent') || '').slice(0, 300) + '\nInstanz: ' + ((await instanceName(env)) || '') + ' (' + origin + ') · Version ' + VERSION + ' · Admin: ' + a.username);
+    return json({ ok: true });
+  },
+  /* ---------- Teilnehmer-Konto (Kopfzeile x-account) ---------- */
+  'GET /api/konto': async (req, env) => accountInfo(req, env),
+  'POST /api/konto/passwort': async (req, env) => accountPassword(req, env),
+  'POST /api/konto/abmelden': async (req, env) => accountLogout(req, env),
+  'POST /api/konto/loeschen': async (req, env) => accountDelete(req, env),
+  'POST /api/konto/2fa/start': async (req, env) => accountTfaStart(req, env),
+  'POST /api/konto/2fa/enable': async (req, env) => accountTfaEnable(req, env),
+  'POST /api/konto/2fa/disable': async (req, env) => accountTfaDisable(req, env),
+  /* Admin: Teilnehmer-Konten */
+  'GET /api/admin/konten': async (req, env) => { await requireAdmin(req, env); return adminAccounts(env); },
+  'POST /api/admin/konten/modus': async (req, env) => { await requireAdmin(req, env); return adminAccountMode(env, (await readBody(req)).mode); },
+  'POST /api/admin/konten/zuruecksetzen': async (req, env) => { await requireAdmin(req, env); return adminAccountReset(env, (await readBody(req)).id, new URL(req.url).origin); },
+  'POST /api/admin/konten/loeschen': async (req, env) => { await requireAdmin(req, env); return adminAccountDelete(env, (await readBody(req)).id); },
   'GET /api/push/key': async (req, env) => pushKey(req, env),
   'GET /api/admin/mail': async (req, env) => { await requireAdmin(req, env); return getMailCfg(env); },
   'POST /api/admin/mail': async (req, env) => { await requireAdmin(req, env); return saveMailCfg(env, await readBody(req)); },

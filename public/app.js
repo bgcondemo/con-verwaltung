@@ -242,12 +242,18 @@ function updateCard() {
   return box;
 }
 function mailCard() {
-  const st = el('p', { class: 'help', text: 'Lädt …' });
+  const st = el('div', { class: 'help', text: 'Lädt …' });
+  const go = el('a', { class: 'btn btn-primary btn-sm', href: '#/e-mail-versand', text: 'E-Mail-Versand einrichten' });
   const box = el('div', { class: 'card', style: 'margin-top:26px;display:grid;gap:10px' },
     el('h2', { style: 'margin:0;font-size:18px', text: 'E-Mail-Versand' }),
     el('p', { class: 'help', text: 'Für Anmeldebestätigungen, Rundmails, Einladungen und „PIN vergessen“. Die Mails gehen über ein kleines Skript aus deinem Google-Konto (kostenlos, bis ca. 100 am Tag).' }),
-    st, el('div', { class: 'row', style: 'justify-content:flex-start' }, el('a', { class: 'btn btn-primary btn-sm', href: '#/e-mail-versand', text: 'E-Mail-Versand einrichten' })));
-  api('admin/mail').then(r => { st.textContent = r.configured ? '✓ Eingerichtet.' : 'Noch nicht eingerichtet.'; }).catch(e => { st.textContent = e.message; });
+    st, el('div', { class: 'row', style: 'justify-content:flex-start' }, go));
+  api('admin/mail').then(r => {
+    if (r.configured) {
+      st.replaceChildren(el('span', { style: 'display:inline-flex;align-items:center;gap:8px;background:var(--brand-soft);color:var(--brand-ink);font-weight:700;border-radius:999px;padding:6px 14px' }, el('span', { 'aria-hidden': 'true', style: 'font-size:18px', text: '✓' }), 'Eingerichtet – Mails gehen raus.'));
+      go.textContent = 'E-Mail-Versand ändern'; go.className = 'btn btn-ghost btn-sm';
+    } else st.textContent = 'Noch nicht eingerichtet.';
+  }).catch(e => { st.textContent = e.message; });
   return box;
 }
 
@@ -288,7 +294,7 @@ function themeCard() {
   sel.addEventListener('change', () => { col.hidden = sel.value !== 'eigen'; save(); });
   col.addEventListener('change', save);
   box.append(el('h2', { style: 'margin:0;font-size:18px', text: 'Farbschema der Startseite' }),
-    el('p', { class: 'help', text: 'Automatisch übernimmt die Startseite das Farbschema der laufenden oder nächsten Con. Die Farben der einzelnen Cons stellst du in deren Verwaltung unter „Name & Aussehen“ ein.' }),
+    el('p', { class: 'help', text: 'Automatisch übernimmt die Startseite das Farbschema der laufenden oder nächsten Con. Die Farben der einzelnen Cons stellst du in deren Verwaltung unter Con › „Name & Aussehen“ ein.' }),
     el('div', { class: 'row', style: 'justify-content:flex-start;gap:10px' }, sel, col));
   return box;
 }
@@ -303,6 +309,8 @@ async function renderMailSetup(main) {
   const url = inp('https://script.google.com/macros/s/…/exec'), to = inp('Deine E-Mail für einen Test', 'email');
   let secret = gen(), template = '';
   try { template = await (await fetch('/mail-relay.gs', { cache: 'no-store' })).text(); } catch { /* unten Hinweis */ }
+  let configured = false;
+  try { configured = !!(await api('admin/mail')).configured; } catch { /* egal */ }
   const code = el('textarea', { readonly: true, wrap: 'off', spellcheck: 'false', 'aria-label': 'Code für Google Apps Script', style: 'white-space:pre;overflow:auto;width:100%;min-height:220px;font:12.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;border-radius:12px;border:1px solid var(--border-strong);background:var(--surface-2);color:var(--text);padding:10px' });
   const fill = () => { code.value = template.replace("'HIER-DEN-GEHEIMEN-SCHLUESSEL-EINTRAGEN'", "'" + secret + "'"); };
   fill();
@@ -310,7 +318,8 @@ async function renderMailSetup(main) {
   const p = t => el('p', { class: 'help', style: 'margin:0' }, ...t);
   main.replaceChildren(el('div', { style: 'display:grid;gap:14px' },
     el('div', null, el('a', { href: '#/', class: 'btn btn-ghost btn-sm', text: '‹ Zur Übersicht' })),
-    el('h2', { style: 'margin:0', text: 'E-Mail-Versand einrichten' }),
+    el('h2', { style: 'margin:0', text: configured ? 'E-Mail-Versand ändern' : 'E-Mail-Versand einrichten' }),
+    configured ? el('p', { class: 'help', text: 'Der Versand ist schon eingerichtet und läuft. Hier nur weitermachen, wenn du ein anderes Google-Konto nehmen oder das Skript erneuern willst (z. B. für längere Rundmails) – bis du in Schritt 4 speicherst, bleibt alles wie es ist.' }) : null,
     el('p', { class: 'help', text: 'Etwa 10 Minuten. Du brauchst ein Google-Konto (z. B. das eurer Orga). Die Mails kommen dann von dieser Adresse.' }),
     st,
     step(1, 'Code kopieren',
@@ -484,6 +493,62 @@ async function renderInvite(main, token) {
   main.replaceChildren(form); pw.focus();
 }
 
+/* ---------- Bug melden / Feature-Wunsch (Admin) ---------- */
+const FEEDBACK_TO = 'jp@jpfa.eu';
+/** Grobe Gerätebeschreibung als Vorschlag (bleibt änderbar). */
+function deviceGuess() {
+  const u = navigator.userAgent;
+  const os = /iPhone/.test(u) ? 'iPhone' : /iPad|Macintosh.*Mobile/.test(u) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'iPad' : /Android/.test(u) ? 'Android' : /Windows/.test(u) ? 'Windows' : /Mac OS X|Macintosh/.test(u) ? 'Mac' : /Linux/.test(u) ? 'Linux' : '';
+  const br = /Edg\//.test(u) ? 'Edge' : /Firefox\//.test(u) ? 'Firefox' : /CriOS|Chrome\//.test(u) ? 'Chrome' : /Safari\//.test(u) ? 'Safari' : '';
+  return [os, br].filter(Boolean).join(', ') + ' · Bildschirm ' + screen.width + '×' + screen.height;
+}
+async function renderFeedback(main) {
+  if (!adminToken) { location.hash = '#/'; return; }
+  let mailReady = false;
+  try { mailReady = !!(await api('admin/mail')).configured; } catch { /* egal */ }
+  let kind = 'bug';
+  const err = el('div', { class: 'err', role: 'alert' });
+  const field = (label, input, help) => el('div', { class: 'f' }, el('label', { text: label }), input, help ? el('p', { class: 'help', text: help }) : null);
+  const style = 'width:100%;border-radius:12px;border:1px solid var(--border-strong);background:var(--bg);color:var(--text);padding:10px 12px;font-size:16px;font-family:inherit';
+  const text = el('textarea', { rows: 8, maxlength: 5000, style: style + ';min-height:180px;line-height:1.45', 'aria-label': 'Beschreibung' });
+  const device = el('input', { type: 'text', maxlength: 300, value: deviceGuess(), style: style + ';min-height:44px', 'aria-label': 'Gerät und Browser' });
+  const hint = el('p', { class: 'help', style: 'margin:0' });
+  const radios = el('div', { class: 'row', style: 'justify-content:flex-start;gap:8px;flex-wrap:wrap' });
+  const sync = () => {
+    radios.replaceChildren(...[['bug', '🐞 Fehler melden'], ['feature', '💡 Wunsch / Idee']].map(([k, t]) =>
+      el('button', { type: 'button', class: 'btn btn-sm ' + (kind === k ? 'btn-primary' : 'btn-ghost'), 'aria-pressed': String(kind === k), text: t, onclick: () => { kind = k; sync(); } })));
+    hint.textContent = kind === 'bug'
+      ? 'Bitte möglichst genau: Was hast du gemacht (Schritt für Schritt), was ist passiert, was hättest du erwartet? Wo genau (Seite, Bereich)? Gibt es eine Fehlermeldung – dann gern wörtlich. Und unbedingt das Gerät mit Browser angeben (unten schon vorausgefüllt).'
+      : 'Was soll die Con-Verwaltung können, und wofür braucht ihr das? Ein kurzes Beispiel aus eurer Con hilft sehr.';
+    text.placeholder = kind === 'bug' ? 'z. B. Verwaltung › Zimmerplan: Nach dem Zuweisen von Zimmer AH 101 springt die Liste nach oben und …' : 'z. B. Beim Essensplan wäre es praktisch, wenn …';
+  };
+  sync();
+  const subject = () => 'Con-Verwaltung: ' + (kind === 'feature' ? 'Feature' : 'Bug');
+  const fullText = () => text.value.trim() + '\n\n—\nGerät / Browser: ' + (device.value.trim() || 'nicht angegeben') + '\nCon-Verwaltung ' + (status ? status.version : '') + ' (' + location.origin + ')';
+  const send = el('button', { class: 'btn btn-primary', type: 'button', text: mailReady ? 'Abschicken' : 'Im Mailprogramm öffnen', onclick: async () => {
+    err.textContent = '';
+    if (text.value.trim().length < 10) { err.textContent = 'Bitte etwas genauer beschreiben (mindestens 10 Zeichen).'; text.focus(); return; }
+    if (!mailReady) { location.href = 'mailto:' + FEEDBACK_TO + '?subject=' + encodeURIComponent(subject()) + '&body=' + encodeURIComponent(fullText()); return; }
+    send.disabled = true;
+    try {
+      await api('admin/feedback', { kind, text: text.value, device: device.value });
+      text.value = ''; toast(kind === 'bug' ? 'Danke! Die Fehlermeldung ist unterwegs.' : 'Danke! Dein Wunsch ist unterwegs.');
+    } catch (e) {
+      if (e.status === 409) { location.href = 'mailto:' + FEEDBACK_TO + '?subject=' + encodeURIComponent(subject()) + '&body=' + encodeURIComponent(fullText()); return; }
+      err.textContent = e.message;
+    } finally { send.disabled = false; }
+  } });
+  main.replaceChildren(el('div', { class: 'card', style: 'display:grid;gap:14px' },
+    el('div', null, el('a', { href: '#/', class: 'btn btn-ghost btn-sm', text: '‹ Zur Übersicht' })),
+    el('h2', { style: 'margin:0', text: 'Bug melden / Wunsch äußern' }),
+    el('p', { class: 'help', style: 'margin:0', text: 'Geht direkt an den Entwickler der Con-Verwaltung (' + FEEDBACK_TO + ').' + (mailReady ? ' Verschickt wird über euren eingerichteten Mailversand.' : ' Ohne eingerichteten Mailversand öffnet sich dein Mailprogramm mit fertigem Text.') }),
+    radios, hint, err,
+    field('Beschreibung', text),
+    field('Gerät und Browser', device, 'Vorausgefüllt aus deinem Browser – bitte ergänzen, z. B. „iPhone 13, iOS 18, Safari“ oder „Pinnwand als App auf dem Home-Bildschirm“.'),
+    el('div', { class: 'row', style: 'justify-content:flex-start' }, send)));
+  text.focus();
+}
+
 /* ---------- Laden und Navigation ---------- */
 function route() {
   const main = $('main'), h = decodeURIComponent(location.hash.replace(/^#\/?/, ''));
@@ -494,6 +559,7 @@ function route() {
   if (h === 'neu') return renderNewCon(main);
   if (h === 'passwort-vergessen') return renderReset(main);
   if (h === 'e-mail-versand') return renderMailSetup(main);
+  if (h === 'feedback') return renderFeedback(main);
   if (h.startsWith('admin-einladung/')) return renderInvite(main, h.slice(16));
   if (h) return renderCon(main, h);
   renderHome(main);

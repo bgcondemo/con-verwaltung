@@ -105,7 +105,8 @@ def build():
     y -= 8 * mm
     y = text(y, 'Mit der Con-Verwaltung bekommt deine Con eine <b>Anmeldung</b> (mit Zimmern, Verpflegung, Kosten und Warteliste) und eine '
                 'eigene <b>Spieltisch-Pinnwand</b>: Tische eröffnen, mitspielen, Warteliste mit Benachrichtigung, Tisch-Chat, Mitteilungen '
-                'der Orga, Essen, mitgebrachte Spiele und Flohmarkt. Du betreibst sie '
+                'der Orga, Essen, mitgebrachte Spiele und Flohmarkt. Wer bezahlt hat, bekommt ein <b>Konto</b> für die Pinnwand – gültig auch '
+                'für künftige Cons. Du betreibst sie '
                 '<b>selbst</b>, in deinem eigenen Cloudflare-Konto – die Daten gehören dir, und du kannst beliebig viele Cons anlegen. '
                 'Programmieren musst du nicht. Rechne mit etwa <b>30 Minuten</b>.', 10)
     y = text(y, 'Projekt und aktuelle Fassung dieser Anleitung: ' + link(REPO), 9.6)
@@ -121,8 +122,8 @@ def build():
                              '<b>Dauerhaft sicher aufbewahren</b> (z. B. im Passwort-Manager): Er ist dein Notfall-Schlüssel.'),
         ('Logo (empfohlen)', 'Quadratisches Bild, PNG oder JPG, mindestens 512 × 512 Pixel. Details unten bei „Bilder“.'),
         ('Favicon (freiwillig)', 'Kleines quadratisches Symbol für den Browser-Tab, PNG, 192 × 192 Pixel.'),
-        ('Google-Konto (empfohlen)', 'Für den E-Mail-Versand: Anmeldebestätigungen, Rundmails, Einladungen und „PIN vergessen“ '
-                                     '(bis etwa 100 Mails am Tag). Ohne E-Mail geht vieles nur per Link.'),
+        ('Google-Konto (empfohlen)', 'Für den E-Mail-Versand: Anmeldebestätigungen, <b>Pinnwand-Zugänge</b>, Rundmails, Einladungen, '
+                                     '„Passwort/PIN vergessen“ (bis etwa 100 Mails am Tag). Ohne E-Mail geht vieles nur per Link zum Weitergeben.'),
     ])
     y -= 2 * mm
     y = box(y, 'Kosten und Lizenz',
@@ -153,7 +154,8 @@ def build():
              'GitHub-Adresse eintragen, <b>„Update-Funktion einrichten“</b>, auf GitHub <b>„Commit changes“</b> – einmalig, eine Minute.')
     y = step(y, 5, 'Admin-Zugang absichern',
              'Die Pinnwand der Con liegt unter <b>…/c/&lt;kürzel&gt;</b>. Dort ganz unten <b>„Admin-Anmeldung“</b>, danach oben '
-             '<b>„Einstellungen“</b> (Zahnrad) – das öffnet die <b>Verwaltungsseite</b> (am Handy erst die Liste der Bereiche). Unter '
+             '<b>„Einstellungen“</b> (Zahnrad) – das öffnet die <b>Verwaltungsseite</b>. Links stehen fünf Gruppen: <b>Con</b>, <b>Anmeldung einrichten</b>, '
+             '<b>Teilnehmende</b>, <b>Pinnwand</b> und <b>Admin</b>; ein Klick klappt eine Gruppe auf (am Handy als Liste). Unter '
              '<b>Admin › Admin-Zugang</b> die <b>Zwei-Faktor-Anmeldung</b> mit einer Authenticator-App einschalten (wird auch gleich nach der Einrichtung angeboten) '
              'und den <b>Wiederherstellungscode</b> ausdrucken. Mehr Admins? Unter <b>Admin › Admins</b> einladen: Jede Person bekommt einen '
              'Einladungslink und legt ihr eigenes Passwort fest.')
@@ -167,11 +169,26 @@ def build():
     y = step(y, 8, 'Anmeldung öffnen (wenn ihr sie nutzt)',
              'Unter <b>Anmeldung einrichten</b>: Zeitraum, Plätze, Zimmerarten, Verpflegung und Preise, Texte. Den '
              '<b>Datenschutzhinweis</b> aus der Vorlage ' + link(REPO + '/blob/main/docs/Datenschutz-Vorlage.md', 'docs/Datenschutz-Vorlage.md')
-             + ' ausfüllen und einfügen. Dann <b>„Anmeldung ist offen“</b> einschalten und die Adresse <b>…/c/&lt;kürzel&gt;/anmeldung</b> verschicken.')
+             + ' ausfüllen und einfügen. Dann <b>„Anmeldung ist offen“</b> einschalten und die Adresse <b>…/c/&lt;kürzel&gt;/anmeldung</b> verschicken. '
+             'Sobald du eine Anmeldung als <b>bezahlt</b> markierst, bekommt sie automatisch ihren <b>Pinnwand-Zugang</b> (Benutzername + Link zum Passwort-Festlegen) – gültig auch für künftige Cons.')
     y = step(y, 9, 'Bekannt machen',
-             'Unter <b>Aushang &amp; Orga-Hinweise</b> den <b>Aushang</b> mit QR-Code zur Pinnwand und die <b>Orga-Hinweise</b> für Helfer '
-             'öffnen – drucken oder als PDF sichern (geht auch am Handy). Für frühere Teilnehmende: <b>Einladungen</b>; '
-             'für alle Angemeldeten: <b>Rundmail</b>.')
+             'Unter <b>Pinnwand › Aushang &amp; Orga-Hinweise</b> den <b>Aushang</b> mit QR-Code zur Pinnwand und die <b>Orga-Hinweise</b> für Helfer '
+             'öffnen – drucken oder als PDF sichern (geht auch am Handy). Unter <b>Teilnehmende</b> für frühere Teilnehmende: <b>Einladungen</b>; '
+             'für alle Angemeldeten: <b>Rundmail</b> – beide mit <b>Textbausteinen</b> zum Wiederverwenden und Platzhaltern wie {Vorname} oder {Con-Datum}.')
+
+    # ---------- Teilnehmende, Konten, Pinnwand ----------
+    y = heading(y, 'Teilnehmende, Konten und Pinnwand', 40 * mm)
+    y = bullets(y, [
+        '<b>Zugang per Mail:</b> Sobald eine Anmeldung <b>bezahlt</b> ist (kostenlose: sobald bestätigt), kommt automatisch eine Mail mit '
+        'Benutzername und Link zum <b>Passwort-Festlegen</b>. Auf der Pinnwand heißt die Person z. B. „Anna Al.“. Ohne Mailversand: '
+        'Teilnehmende › Anmeldungen › <b>„Zugang schicken“</b> zeigt die Links zum Weitergeben.',
+        '<b>Wer darf auf die Pinnwand?</b> Unter <b>Pinnwand › Personen &amp; PINs</b>: automatisch nur Angemeldete, sobald die Con eine Anmeldung nutzt '
+        '(oder fest offen/zu). Helfer und Gäste ohne Anmeldung legst du dort mit <b>„Person anlegen“</b> und PIN an. Mitspieler werden dann aus '
+        'der Liste gewählt.',
+        '<b>Konten</b> gelten für alle Cons, bis die Person sie löscht oder du unter <b>Admin › Teilnehmer-Konten</b>. Dort auch: Zugang '
+        'zurücksetzen und die <b>Zwei-Faktor-Anmeldung</b> für Teilnehmende (aus, freiwillig oder Pflicht).',
+        '<b>Benachrichtigungen</b> prüft man unten unter <b>„Anmelden &amp; Benachrichtigungen“</b> › <b>Test senden</b> (iPhone: nur als App auf dem Home-Bildschirm).',
+    ])
     # ---------- Bilder ----------
     y = heading(y, 'Bilder: Logo und Favicon', 22 * mm)
     y = text(y, 'Die Con-Verwaltung speichert keine Bilder selbst, sondern nur ihre <b>Adresse</b>. Du brauchst also für jedes Bild eine '
@@ -184,11 +201,9 @@ def build():
                         'möglichst unter 300 KB. SVG geht auch.'),
         ('Favicon', 'Das Symbol im <b>Browser-Tab</b> und bei Lesezeichen. <b>PNG, quadratisch, 192 × 192 Pixel</b> (mindestens 48 × 48). '
                     'Einfache, kräftige Form – es wird sehr klein gezeigt. Wirkt beim nächsten Aufruf der Seite.'),
-        ('Home-Bildschirm', 'Wer die Pinnwand auf dem Handy zum Home-Bildschirm hinzufügt, bekommt das Standard-Symbol der '
-                            'Con-Verwaltung – Logo und Favicon ändern es nicht.'),
     ], lw=40 * mm)
 
-    y = heading(y, 'Wohin mit den Bildern? Am besten in dein GitHub-Projekt', 45 * mm)
+    y = heading(y, 'Wohin mit den Bildern? Am besten in dein GitHub-Projekt', 22 * mm)
     y = bullets(y, [
         'Auf GitHub dein Projekt <b>con-verwaltung</b> öffnen (das hat der Deploy-Knopf angelegt) und in den Ordner <b>public</b> wechseln.',
         'Oben <b>„Add file“ › „Upload files“</b>, die Bilder hineinziehen, unten <b>„Commit changes“</b>. Cloudflare veröffentlicht danach '
@@ -197,7 +212,7 @@ def build():
         '<b>Keine</b> vorhandenen Dateien überschreiben (etwa icon-192.png).',
         'Die Adresse ist dann <b>https://con-verwaltung.&lt;subdomain&gt;.workers.dev/eigenes-logo.png</b> – einmal im Browser öffnen: '
         'Es muss nur das Bild erscheinen.',
-        'Eintragen: Pinnwand › <b>Einstellungen › Name &amp; Aussehen</b> › <b>Logo-Adresse</b> bzw. <b>Favicon-Adresse</b>. Die Vorschau '
+        'Eintragen: Verwaltung › <b>Con › Name &amp; Aussehen</b> › <b>Logo-Adresse</b> bzw. <b>Favicon-Adresse</b>. Die Vorschau '
         'daneben zeigt, ob es klappt. Speichern.',
     ])
     y = box(y, 'Andere Ablageorte',
@@ -216,16 +231,17 @@ def build():
         'Räume, Untertitel, Logo und Favicon werden übernommen. Alte Cons archivieren oder löschen.',
         '<b>Daten und Datenschutz:</b> Alles liegt in deinem Cloudflare-Konto; ihr seid dafür verantwortlich. PINs und Passwörter nur als Prüfwert. '
         'Nach der Con unter <b>Admin › Daten nach der Con</b> Anmelde- und Pinnwand-Daten löschen (Name und E-Mail bleiben nur bei '
-        'Einwilligung für Einladungen). Den Standort der Datenbank wählt Cloudflare nach Nähe – fest in der EU nur, wenn sie vorher '
+        'Einwilligung für Einladungen; Teilnehmer-Konten bleiben, bis sie jemand löscht). Den Standort der Datenbank wählt Cloudflare nach Nähe – fest in der EU nur, wenn sie vorher '
         'von Hand angelegt wird (siehe README).',
         '<b>Neue Versionen:</b> siehe nächster Abschnitt.',
-        '<b>Fragen und Fehler:</b> ' + link(REPO + '/issues', 'github.com/floppi77/con-verwaltung/issues') + ' – oder direkt bei floppi melden.',
+        '<b>Fehler oder Wünsche:</b> In der Verwaltung unter <b>Admin › „Bug melden / Wunsch“</b> – geht direkt an den Entwickler '
+        '(mit Gerät und Browser). Oder: ' + link(REPO + '/issues', 'github.com/floppi77/con-verwaltung/issues') + '.',
     ])
 
     # ---------- Updates ----------
     y = heading(y, 'Neue Versionen übernehmen', 40 * mm)
     y = text(y, 'Zeigt die Startseite (als Admin) <b>„Neue Version … verfügbar“</b>, übernimmst du sie mit einem Klick. Was neu ist: '
-                + link(REPO + '/blob/main/CHANGELOG.md', 'CHANGELOG.md') + '.')
+                + link(REPO + '/blob/main/CHANGELOG.md', 'CHANGELOG.md') + ' · ausführlich: ' + link(REPO + '/blob/main/docs/Update.md', 'docs/Update.md') + '.')
     y = bullets(y, [
         'Beim ersten Mal dort die Adresse deines GitHub-Projekts eintragen. Danach führt <b>„Update holen (GitHub)“</b> direkt hin: '
         'rechts <b>„Run workflow“</b> › grüner Knopf <b>„Run workflow“</b>.',
@@ -233,9 +249,8 @@ def build():
         'Auf der Startseite <b>„Update-Funktion einrichten (GitHub)“</b> öffnet eine fertige Datei – nur noch <b>„Commit changes“</b>.',
         'Nach etwa einer Minute ist der Lauf grün. Cloudflare veröffentlicht danach <b>von selbst</b> neu – meist in 1–3 Minuten, '
         'inklusive nötiger Datenbank-Erweiterungen. Unten auf der Startseite steht dann die neue Versionsnummer.',
-        '<b>Bleibt erhalten:</b> alle Daten, deine Einstellungen für Cloudflare (Worker- und Datenbank-Name) und eigene Bilder in <b>public</b>.',
-        '<b>Nicht während einer Con</b> aktualisieren. Klappt etwas nicht: in Cloudflare unter <b>Deployments</b> die vorige Version zurückholen.',
-        'Ausführlich, auch zum Einrichten von Hand: ' + link(REPO + '/blob/main/docs/Update.md', 'docs/Update.md') + '.',
+        '<b>Bleibt erhalten:</b> alle Daten, Cloudflare-Einstellungen und eigene Bilder. <b>Nicht während einer Con</b> aktualisieren; '
+        'klappt etwas nicht: in Cloudflare unter <b>Deployments</b> die vorige Version zurückholen.',
     ])
 
     finish_page(); c.showPage(); c.save()

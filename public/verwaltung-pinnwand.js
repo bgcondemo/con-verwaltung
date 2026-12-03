@@ -238,6 +238,7 @@ export function pinSections(k) {
   const weak = p => /^(\d)\1{3}$/.test(p) || '0123456789'.includes(p) || '9876543210'.includes(p) || /^(\d\d)\1$/.test(p);
   function secPeople() {
     if (!people) { if (peopleErr) return failed(peopleErr, loadPeople); loadPeople(); return el('p', { class: 'help', text: 'Lädt …' }); }
+    if (!board) { if (boardErr) return failed(boardErr, () => loadBoard(true)); loadBoard(); return el('p', { class: 'help', text: 'Lädt …' }); }
     const q = peopleQ.trim().toLowerCase(), shown = people.filter(p => !q || (p.name + ' ' + (p.nickname || '')).toLowerCase().includes(q));
     const search = el('input', { type: 'search', placeholder: 'Name suchen', value: peopleQ, 'aria-label': 'Name suchen', id: 'people-q',
       oninput: e => { peopleQ = e.target.value; rerender(); } });
@@ -250,7 +251,7 @@ export function pinSections(k) {
       const head = el('div', { class: 'type-h' },
         el('button', { class: 'linkish grow', type: 'button', 'aria-expanded': String(open), onclick: () => { personOpen = open ? '' : p.id; rerender(); } },
           el('b', { text: p.name + (p.nickname ? ' (' + p.nickname + ')' : '') }), el('small', { text: facts.join(' · ') })),
-        el('span', { class: 'badge ' + (p.hasPin ? 'active' : 'draft'), text: p.hasPin ? 'PIN ✓' : 'keine PIN' }));
+        el('span', { class: 'badge ' + (p.account || p.hasPin ? 'active' : 'draft'), text: p.account ? 'Konto ✓' : p.hasPin ? 'PIN ✓' : 'keine PIN' }));
       if (!open) return el('div', { class: 'type' }, head);
       const nm = input({ max: 50, value: p.name, label: 'Name' }), nk = input({ max: 30, value: p.nickname || '', label: 'Nickname' });
       const ren = btn('Name ändern', 'btn-soft btn-sm', () => busy(ren, async () => {
@@ -282,10 +283,38 @@ export function pinSections(k) {
         field('Neue PIN vergeben (z. B. PIN vergessen)', el('div', { class: 'linkrow' }, pin, setPin), 'Die alte PIN wird nicht gebraucht und gilt danach nicht mehr. Sag die neue PIN der Person persönlich.'),
         el('div', { class: 'actions' }, rmPin, del)));
     });
-    const withPin = people.filter(p => p.hasPin).length;
+    const withPin = people.filter(p => p.hasPin).length, withAcc = people.filter(p => p.account).length;
+    // Wer darf auf die Pinnwand? (automatisch: zu, sobald die Con Anmeldungen hat)
+    const cur = board && board.con ? board.con.boardClosedSetting : null;
+    const mode = el('select', { 'aria-label': 'Wer darf auf die Pinnwand?', onchange: async e => {
+      const v = e.target.value === 'auto' ? null : e.target.value === 'zu';
+      try { const r = await api('orga/settings', { ...conOf(board.con), boardClosed: v }); board.con = r.con; toast('Gespeichert.'); rerender(); }
+      catch (err) { toast(err.message, 6000); rerender(); }
+    } },
+      el('option', { value: 'auto', selected: cur === null ? true : null, text: 'Automatisch – nur Angemeldete, sobald die Con eine Anmeldung nutzt' }),
+      el('option', { value: 'zu', selected: cur === true ? true : null, text: 'Nur angemeldete Teilnehmende (und von der Orga angelegte Personen)' }),
+      el('option', { value: 'offen', selected: cur === false ? true : null, text: 'Für alle offen (Name + PIN wie früher)' }));
+    const nowClosed = board && board.con && board.con.boardClosed;
+    const nn = input({ max: 30, ph: 'z. B. Helga (Helferin)', label: 'Name' }), nnk = input({ max: 8, ph: 'freiwillig', label: 'Nickname' });
+    const npin = el('input', { type: 'text', inputmode: 'numeric', maxlength: 4, placeholder: 'PIN', autocomplete: 'off', 'aria-label': 'PIN', class: 'pin-input' });
+    const create = btn('Person anlegen', 'btn-primary', () => busy(create, async () => {
+      const v = npin.value.trim();
+      if (!nn.value.trim()) { nn.focus(); throw new Error('Bitte einen Namen eintragen.'); }
+      if (!/^\d{4}$/.test(v)) { npin.focus(); throw new Error('Die PIN hat genau 4 Ziffern.'); }
+      if (weak(v)) throw new Error('Diese PIN ist zu leicht zu erraten (z. B. 1234, 0000, 1212). Bitte eine andere wählen.');
+      const r = await api('orga/people/create', { name: nn.value.trim(), nickname: nnk.value.trim(), pin: v });
+      nn.value = nnk.value = npin.value = ''; await afterPeople('„' + r.person.name + '“ angelegt – Name und PIN der Person persönlich sagen.');
+    }));
     return el('div', { class: 'vw-sec' },
+      el('div', { class: 'card vw-sec' }, el('h3', { text: 'Wer darf auf die Pinnwand?' }), mode,
+        help(nowClosed ? 'Gerade: nur Angemeldete. Teilnehmende melden sich mit Benutzername und Passwort an (kommt per Mail, sobald bezahlt); Mitspieler werden aus der Liste gewählt. Helfer ohne Anmeldung legst du unten an.'
+          : 'Gerade: für alle offen – jede Person trägt sich mit Name und PIN selbst ein.')),
+      el('div', { class: 'card vw-sec' }, el('h3', { text: 'Person anlegen' }),
+        help('Für Helfer, Gäste oder Leute ohne Anmeldung. Sie melden sich mit diesem Namen und der PIN an – sag ihnen beides persönlich.'),
+        el('div', { class: 'cols' }, field('Name', nn), field('Nickname', nnk, null, 'freiwillig')),
+        field('PIN', el('div', { class: 'linkrow' }, npin, create), '4 Ziffern, nicht zu leicht zu erraten.')),
       el('div', { class: 'reg-tools' }, search, btn('Neu laden', 'btn-ghost btn-sm', () => { people = null; rerender(); })),
-      el('div', { class: 'stat' }, el('span', { text: plural(people.length, 'Name', 'Namen') }), el('span', { text: withPin + ' mit PIN' })),
+      el('div', { class: 'stat' }, el('span', { text: plural(people.length, 'Name', 'Namen') }), el('span', { text: withAcc + ' mit Konto' }), el('span', { text: withPin + ' mit PIN' })),
       el('div', { class: 'types' }, rows.length ? rows : help(people.length ? 'Kein Name passt zur Suche.' : 'Noch niemand auf der Pinnwand eingetragen.')));
   }
 
@@ -667,6 +696,45 @@ export function pinSections(k) {
         })))) : help('Noch kein Orga-Link.')));
   }
 
+  /* ---------- Admin: Teilnehmer-Konten (Benutzername + Passwort für die Pinnwand) ---------- */
+  let accts = null, acctsReq = null, acctsErr = '', acctQ = '', acctLink = null;
+  function loadAccts() {
+    if (acctsReq) return;
+    acctsErr = '';
+    acctsReq = rootApi('/api/admin/konten').then(r => { accts = r; }).catch(e => { acctsErr = e.message; }).finally(() => { acctsReq = null; rerender(); });
+  }
+  function secAccounts() {
+    if (!accts) { if (acctsErr) return failed(acctsErr, loadAccts); loadAccts(); return el('p', { class: 'help', text: 'Lädt …' }); }
+    const MODES = [['off', 'Aus – nur Benutzername und Passwort'], ['optional', 'Freiwillig – jede Person kann sie einschalten'], ['required', 'Pflicht – beim ersten Anmelden einrichten']];
+    const mode = el('select', { 'aria-label': 'Zwei-Faktor für Teilnehmende', onchange: async e => {
+      try { await rootApi('/api/admin/konten/modus', { mode: e.target.value }); accts.mode = e.target.value; toast('Gespeichert.'); } catch (err) { toast(err.message, 6000); e.target.value = accts.mode; }
+    } }, MODES.map(([k, t]) => el('option', { value: k, selected: k === accts.mode ? true : null, text: t })));
+    const q = el('input', { type: 'search', value: acctQ, placeholder: 'Name, Benutzername oder E-Mail', 'aria-label': 'Konten durchsuchen', oninput: e => { acctQ = e.target.value; rerender(); } });
+    const when = ms => ms ? new Date(ms).toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric', year: 'numeric' }) : 'nie';
+    const shown = accts.accounts.filter(a => !acctQ.trim() || (a.name + ' ' + a.username + ' ' + a.email).toLowerCase().includes(acctQ.trim().toLowerCase()));
+    const row = a => el('div', { class: 'type' }, el('div', { class: 'type-h' },
+      el('span', { class: 'grow' }, el('b', { text: a.name + ' · ' + a.username }),
+        el('small', { text: [a.email, a.hasPassword ? 'Passwort gesetzt' : 'Passwort noch nicht festgelegt', a.tfa ? 'Zwei-Faktor an' : '', 'zuletzt ' + when(a.lastLoginMs)].filter(Boolean).join(' · ') }),
+        a.cons ? el('small', { text: 'Cons: ' + a.cons }) : null),
+      btn('Zugang zurücksetzen', 'btn-ghost btn-sm', async e => {
+        if (!confirm('Zugang von ' + a.name + ' zurücksetzen?\n\nPasswort und Zwei-Faktor werden gelöscht, alle Geräte abgemeldet. Es gibt einen neuen Link zum Passwort-Festlegen' + ' (per Mail, falls eingerichtet).')) return;
+        await busy(e.currentTarget, async () => { const r = await rootApi('/api/admin/konten/zuruecksetzen', { id: a.id }); acctLink = { name: a.name, ...r }; accts = null; rerender(); toast(r.mailed ? 'Neuer Link ist per Mail unterwegs.' : 'Neuer Link – unten zum Weitergeben.', 6000); });
+      }),
+      btn('Löschen', 'btn-ghost btn-sm danger-link', async e => {
+        if (!confirm('Konto von ' + a.name + ' (' + a.username + ') löschen?\n\nAnmeldung und Konto verschwinden für alle Cons. Einträge auf den Pinnwänden bleiben als Name stehen. Bei der nächsten bezahlten Anmeldung entsteht ein neues Konto.')) return;
+        await busy(e.currentTarget, async () => { await rootApi('/api/admin/konten/loeschen', { id: a.id }); accts = null; rerender(); toast('Gelöscht.'); });
+      })));
+    const linkBox = acctLink ? el('div', { class: 'banner-ok vw-sec' }, el('span', { text: 'Neuer Link für ' + acctLink.name + ' (Benutzername ' + acctLink.username + ') – nur jetzt sichtbar:' }),
+      el('div', { class: 'linkrow' }, el('input', { type: 'text', readonly: true, value: acctLink.link }), btn('Kopieren', 'btn-soft btn-sm', async () => { try { await navigator.clipboard.writeText(acctLink.link); toast('Kopiert.'); } catch { /* markieren */ } }))) : null;
+    return el('div', { class: 'vw-sec' },
+      help('Wer zu einer Con angemeldet ist und bezahlt hat (oder kostenlos dabei ist), bekommt per Mail einen Benutzernamen und einen Link zum Passwort-Festlegen. Das Konto gilt für alle Cons, bis die Person es löscht oder du es löschst.'),
+      el('div', { class: 'card vw-sec' }, el('h3', { text: 'Zwei-Faktor für Teilnehmende' }), field('Zwei-Faktor-Anmeldung', mode, 'Mit einer Authenticator-App auf dem Handy. „Pflicht“ macht den Einstieg für viele schwerer – meist reicht „Freiwillig“.')),
+      linkBox,
+      el('div', { class: 'card vw-sec' }, el('h3', { text: 'Konten (' + accts.accounts.length + ')' }), q,
+        shown.length ? el('div', { class: 'types' }, shown.slice(0, 200).map(row)) : help(accts.accounts.length ? 'Nichts gefunden.' : 'Noch keine Konten – sie entstehen, sobald Anmeldungen bezahlt sind.'),
+        shown.length > 200 ? help('Es werden die ersten 200 gezeigt – bitte die Suche nutzen.') : null));
+  }
+
   /* ---------- Admin: weitere Admins (verwaltet der Haupt-Admin) ---------- */
   let admins = null, adminsReq = null, adminsErr = '', adminLink = null;
   function loadAdmins() {
@@ -803,7 +871,7 @@ export function pinSections(k) {
       { id: 'kueche', group: 'people', ic: '🍳', title: 'Küche', sub: 'Wie viele essen wann mit – zum Drucken', render: secKitchen },
       { id: 'rundmail', group: 'people', ic: '📨', title: 'Rundmail', sub: 'Mail an alle Angemeldeten, z. B. Zahlungserinnerung', render: secMailing },
       { id: 'raeume', group: 'pin', ic: '🚪', title: 'Spielräume & Tische', sub: 'Räume, Tisch-Nr. und Felder beim Tisch-Eröffnen', render: secRooms },
-      { id: 'personen', group: 'pin', ic: '🙋', title: 'Personen & PINs', sub: 'Namen ändern, PIN neu setzen, löschen', render: secPeople },
+      { id: 'personen', group: 'pin', ic: '🙋', title: 'Personen & PINs', sub: 'Wer darf auf die Pinnwand, Person anlegen, PINs', render: secPeople },
       { id: 'infos', group: 'pin', ic: '📣', title: 'Mitteilungen', sub: 'Mitteilungen an alle – mit Push-Nachricht', render: secInfos },
       { id: 'essensabfragen', group: 'pin', ic: '🥗', title: 'Essensabfragen', sub: 'Wer isst wann mit? Auswertung für die Küche', render: secPolls },
       { id: 'druck', group: 'pin', ic: '🖨️', title: 'Aushang & Orga-Hinweise', sub: 'Zum Drucken oder als PDF', render: secPrint },
@@ -813,6 +881,7 @@ export function pinSections(k) {
       { id: 'datenschutz', group: 'admin', ic: '🧹', title: 'Daten nach der Con', sub: 'Anmelde- und Pinnwand-Daten löschen, auch Testdaten', render: secPurge },
       { id: 'adminpw', group: 'admin', ic: '🔑', title: 'Admin-Zugang', sub: 'Dein Benutzername, Passwort, Zwei-Faktor', render: secAdminPw },
       { id: 'admins', group: 'admin', ic: '👥', title: 'Admins', sub: 'Weitere Admins einladen und entfernen', render: secAdmins },
+      { id: 'konten', group: 'admin', ic: '🪪', title: 'Teilnehmer-Konten', sub: 'Pinnwand-Zugänge, Zwei-Faktor-Einstellung', render: secAccounts },
     ],
   };
 }

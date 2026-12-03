@@ -145,23 +145,38 @@ function setHeader(c) {
   $('con-logo').src = c.logoUrl || '/c/' + SLUG + '/icon.svg?t=' + encodeURIComponent(t);
 }
 const narrow = () => matchMedia('(max-width:760px)').matches;
-/** Reihenfolge in der Navigation: Con, Teilnehmende, Anmeldung einrichten, Pinnwand (Admin extra). */
+/** Reihenfolge in der Navigation: Con, Anmeldung einrichten, Teilnehmende, Pinnwand, Admin. Jede Gruppe klappt einzeln auf. */
 const PEOPLE_ORDER = ['anmeldungen', 'zimmerplan', 'export', 'kueche', 'rundmail', 'einladungen'];
 function navOrder() {
   const by = g => SECTIONS.filter(s => (s.group || 'reg') === g);
-  return [['con', 'Con', by('con')], ['people', 'Teilnehmende', by('people').sort((a, b) => PEOPLE_ORDER.indexOf(a.id) - PEOPLE_ORDER.indexOf(b.id))],
-    ['reg', 'Anmeldung einrichten', by('reg')], ['pin', 'Pinnwand', by('pin')]];
+  return [['con', 'Con', '🗓️', by('con'), 'Zeitraum, Name & Aussehen, Essensplan'],
+    ['reg', 'Anmeldung einrichten', '📝', by('reg'), 'Das Anmeldeformular: Plätze, Zimmer, Preise, Texte'],
+    ['people', 'Teilnehmende', '👥', by('people').sort((a, b) => PEOPLE_ORDER.indexOf(a.id) - PEOPLE_ORDER.indexOf(b.id)), 'Anmeldungen, Zimmerplan, Küche, Mails'],
+    ['pin', 'Pinnwand', '📌', by('pin'), 'Räume, Personen, Mitteilungen, Aushang'],
+    ...(isAdmin ? [['admin', 'Admin', '🛡️', by('admin'), 'Zugänge, Admins, Konten, Daten löschen']] : [])];
 }
-const current = () => SECTIONS.find(s => s.id === location.hash.slice(1)) || (narrow() ? null : navOrder()[0][2][0]);
+const current = () => SECTIONS.find(s => s.id === location.hash.slice(1)) || (narrow() ? null : navOrder()[0][3][0]);
+/** Aufgeklappte Gruppe: anfangs keine; beim Öffnen über einen Link (#bereich) die Gruppe dieses Bereichs. */
+let openGroup = (SECTIONS.find(s => s.id === location.hash.slice(1)) || {}).group;
+if (openGroup === undefined && SECTIONS.some(s => s.id === location.hash.slice(1))) openGroup = 'reg';
 
 function renderNav() {
-  const nav = $('nav'), cur = current();
+  const nav = $('nav'), cur = current(), curGroup = cur ? (cur.group || 'reg') : null;
+  const chev = () => el('span', { class: 'chev', 'aria-hidden': 'true', text: '›' });
   const link = s => el('a', { href: '#' + s.id, 'aria-current': cur && cur.id === s.id ? 'page' : null },
-      el('span', { class: 'ic', 'aria-hidden': 'true', text: s.ic }), el('span', null, s.title, el('small', { text: s.sub })), el('span', { class: 'chev', 'aria-hidden': 'true', text: '›' }));
-  const out = (href, ic, title, sub) => el('a', { href }, el('span', { class: 'ic', 'aria-hidden': 'true', text: ic }), el('span', null, title, el('small', { text: sub })), el('span', { class: 'chev', 'aria-hidden': 'true', text: '›' }));
-  nav.replaceChildren(...navOrder().flatMap(([g, title, list]) => [el('h3', { text: title }), ...list.map(link)]),
-    out('/c/' + SLUG + '#spiele', '📦', 'Spiele & Flohmarkt', 'Prüfen und entfernen – direkt auf der Pinnwand'),
-    ...(isAdmin ? [el('h3', { text: 'Admin' }), ...SECTIONS.filter(s => s.group === 'admin').map(link), out('/', '🏠', 'Alle Cons', 'Übersicht, neue Con anlegen')] : []));
+      el('span', { class: 'ic', 'aria-hidden': 'true', text: s.ic }), el('span', null, s.title, el('small', { text: s.sub })), chev());
+  const out = (href, ic, title, sub) => el('a', { href }, el('span', { class: 'ic', 'aria-hidden': 'true', text: ic }), el('span', null, title, el('small', { text: sub })), chev());
+  const extra = { pin: [out('/c/' + SLUG + '#spiele', '📦', 'Spiele & Flohmarkt', 'Prüfen und entfernen – direkt auf der Pinnwand')],
+    admin: [out('/', '🏠', 'Alle Cons', 'Übersicht, neue Con anlegen'), out('/#/feedback', '🐞', 'Bug melden / Wunsch', 'Fehler oder Idee an den Entwickler')] };
+  nav.replaceChildren(el('p', { class: 'vw-navhint', text: 'Gruppe antippen, um sie auf- oder zuzuklappen.' }), ...navOrder().map(([g, title, ic, list, sub]) => {
+    const open = openGroup === g, id = 'nav-' + g;
+    return el('div', { class: 'vw-group' + (open ? ' open' : '') + (g === curGroup ? ' here' : '') },
+      el('button', { type: 'button', class: 'vw-ghead', 'aria-expanded': String(open), 'aria-controls': id,
+        onclick: () => { openGroup = open ? null : g; renderNav(); nav.querySelector('[aria-controls="' + id + '"]').focus(); } },
+        el('span', { class: 'ic', 'aria-hidden': 'true', text: ic }), el('span', { class: 'vw-gtitle' }, el('b', { text: title }), el('small', { text: sub })),
+        el('span', { class: 'vw-gcount', text: String(list.length + (extra[g] || []).length) }), el('span', { class: 'vw-gchev', 'aria-hidden': 'true', text: '›' })),
+      el('div', { class: 'vw-gitems', id, hidden: !open }, ...list.map(link), ...(extra[g] || [])));
+  }));
 }
 function render() {
   if (!data) return;
@@ -186,7 +201,7 @@ function route() {
   const nav = $('nav'), a = !narrow() && nav.querySelector('[aria-current=page]');
   if (a && (a.offsetTop < nav.scrollTop || a.offsetTop + a.offsetHeight > nav.scrollTop + nav.clientHeight)) nav.scrollTop = a.offsetTop - 12;
 }
-window.addEventListener('hashchange', () => { route(); const m = $('main'); if (current() && narrow()) m.focus({ preventScroll: true }); });
+window.addEventListener('hashchange', () => { const c = SECTIONS.find(s => s.id === location.hash.slice(1)); if (c) openGroup = c.group || 'reg'; route(); const m = $('main'); if (current() && narrow()) m.focus({ preventScroll: true }); });
 matchMedia('(max-width:760px)').addEventListener('change', render);
 
 /** Adresse der Anmeldeseite zum Weitergeben (Orga sieht sie auch, solange die Anmeldung aus ist). */
@@ -379,6 +394,7 @@ const plus1 = d => new Date(Date.parse(d + 'T12:00:00Z') + 864e5).toISOString().
 const whenTxt = ms => new Date(ms).toLocaleString('de-DE', { timeZone: list.timeZone, weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
 const fullName = p => p.firstName + ' ' + p.lastName + (p.nickname ? ' (' + p.nickname + ')' : '');
 function nightsTxt(days) {
+  if (!days || !days.length) return 'keine Nächte';
   const n = days.length, run = days.every((d, i) => !i || plus1(days[i - 1]) === d);
   return run ? fmtDate(days[0]) + ' – ' + fmtDate(plus1(days[n - 1])) + ' (' + n + (n === 1 ? ' Nacht' : ' Nächte') + ')' : days.map(fmtDate).join(', ') + ' (Anreise)';
 }
@@ -426,7 +442,13 @@ function secRegs() {
         S.perDay.some(Boolean) ? el('span', { text: 'Tagesgäste: ' + list.days.map((d, i) => fmtDate(d).split(',')[0] + ' ' + S.perDay[i]).join(' · ') }) : null,
         S.meals.total ? el('span', { text: 'Essen ' + S.meals.total + ' (veg. ' + S.meals.veg + ', vegan ' + S.meals.vegan + ')' }) : null,
         S.noRoom ? el('span', { text: S.noRoom + ' ohne Zimmer' }) : null,
-        el('span', { text: 'Bezahlt ' + euroTxt(S.money.paid) + ' von ' + euroTxt(S.money.due) + (S.money.openCount ? ' · ' + S.money.openCount + ' offen' : '') }))),
+        el('span', { text: 'Bezahlt ' + euroTxt(S.money.paid) + ' von ' + euroTxt(S.money.due) + (S.money.openCount ? ' · ' + S.money.openCount + ' offen' : '') })),
+      list.accessOpen ? el('div', { class: 'warn', role: 'note' }, el('span', { text: list.accessOpen + (list.accessOpen === 1 ? ' bezahlte Anmeldung hat' : ' bezahlte Anmeldungen haben') + ' noch keinen Pinnwand-Zugang (von vor den Konten). ' }),
+        el('button', { class: 'btn btn-primary btn-sm', type: 'button', disabled: list.mailReady ? null : true, onclick: async e => {
+          if (!confirm('Allen ' + list.accessOpen + ' bezahlten Anmeldungen ohne Zugang jetzt die Zugangs-Mail schicken (Benutzername + Link zum Passwort-Festlegen)?')) return;
+          e.target.disabled = true;
+          try { const x = await api('orga/anmeldung/zugang-alle', {}); toast(x.sent + ' verschickt' + (x.queued > x.sent ? ' – der Rest folgt automatisch in Portionen.' : '.'), 7000); await loadList(true); } catch (err) { toast(err.message, 6000); } finally { e.target.disabled = false; }
+        } }, 'Zugang an alle schicken'), list.mailReady ? null : el('span', { class: 'help', text: ' Erst den E-Mail-Versand einrichten – oder je Anmeldung „Zugang schicken“ (zeigt Links zum Weitergeben).' })) : null),
     el('div', { class: 'reg-tools' }, search,
       el('select', { 'aria-label': 'Filter', onchange: e => { regFilter = e.target.value; render(); } },
         filters.map(([k, t, fn]) => el('option', { value: k, selected: k === regFilter ? true : null }, t + ' (' + regs.filter(fn).length + ')'))),
@@ -464,9 +486,38 @@ function regCard(r, pos) {
           return w; })(), 'Leer = berechneter Betrag. Z. B. 0 für Helfer.'),
         r.status === 'confirmed' || r.paidMs ? el('label', { class: 'switch' }, el('span', null, el('b', { text: 'Bezahlt' }), el('small', { text: r.paidMs ? 'seit ' + whenTxt(r.paidMs) : 'Verwendungszweck ' + r.ref })),
           el('input', { type: 'checkbox', role: 'switch', 'aria-label': 'Bezahlt', checked: !!r.paidMs, onchange: e => act('orga/anmeldung/reg/' + r.id, { paid: e.target.checked }, e.target.checked ? 'Als bezahlt markiert.' : 'Nicht mehr bezahlt.') })) : null)),
+    accessBox(r),
     el('div', { class: 'actions' }, statusButtons(r))));
   return d;
 }
+/** Pinnwand-Zugang (Konto): Stand und „Zugang schicken“ – sobald bestätigt und bezahlt (oder kostenlos). */
+function accessBox(r) {
+  const ok = r.status === 'confirmed' && (r.paidMs || r.amount === 0);
+  if (!ok) return null;
+  const acc = r.persons.filter(p => p.account);
+  const txt = r.accessMs ? (list.mailReady ? 'Zugang verschickt am ' + whenTxt(r.accessMs) : 'Zugang erzeugt am ' + whenTxt(r.accessMs))
+    : !list.mailReady ? 'Noch kein Zugang. Ohne Mailversand: „Zugang schicken“ zeigt die Links zum Weitergeben.'
+    : r.accessLegacy ? 'Noch kein Zugang verschickt (Anmeldung von vor den Konten).' : 'Zugangs-Mail ist unterwegs (sonst gleich „Zugang schicken“).';
+  const send = el('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: async () => {
+    if (r.accessMs && !confirm('Zugangs-Mail noch einmal an ' + r.email + ' schicken? Wer noch kein Passwort hat, bekommt einen neuen Link (der alte gilt dann nicht mehr).')) return;
+    send.disabled = true;
+    try {
+      const x = await api('orga/anmeldung/reg/' + r.id + '/zugang', {});
+      if (x.mailed === false && x.people) { accessLinks = { id: r.id, people: x.people }; toast('Kein Mailversand eingerichtet – die Links stehen unten zum Weitergeben.', 6000); }
+      else toast(x.mailed ? 'Zugang ist an ' + r.email + ' unterwegs.' : 'Gerade nicht verschickt – das Tageskontingent ist erreicht; es geht automatisch weiter.', 6000);
+      await loadList(true);
+    } catch (e) { toast(e.message, 6000); } finally { send.disabled = false; }
+  } }, r.accessMs ? 'Zugang erneut schicken' : 'Zugang schicken');
+  const links = accessLinks && accessLinks.id === r.id ? el('div', { class: 'warn' }, el('b', { text: 'Zum Weitergeben (nur jetzt sichtbar):' }),
+    el('ul', null, accessLinks.people.map(p => el('li', null, p.name + ' – „' + p.display + '“, Benutzername ' + p.username + (p.link ? ': ' + p.link : ' (hat schon ein Passwort)'))))) : null;
+  return el('div', { class: 'vw-sec', style: 'border-top:1px solid var(--border);padding-top:10px' },
+    el('div', { class: 'cols', style: 'align-items:center' },
+      el('div', null, el('b', { text: 'Pinnwand-Zugang' }), el('div', { class: 'help', text: txt }),
+        acc.length ? el('div', { class: 'help', text: acc.map(p => fullName(p) + ': ' + p.account.username + (p.account.hasPassword ? '' : ' (Passwort noch nicht festgelegt)')).join(' · ') }) : null),
+      el('div', null, send)),
+    links);
+}
+let accessLinks = null;
 function statusButtons(r) {
   const b = (t, cls, fn) => el('button', { class: 'btn btn-sm ' + cls, type: 'button', onclick: fn }, t);
   const set = (st, msg, ok) => () => { if (msg && !confirm(msg)) return; act('orga/anmeldung/reg/' + r.id, { status: st }, ok); };

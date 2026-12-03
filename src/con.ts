@@ -20,6 +20,8 @@ export interface ConSettings {
   theme: string;
   /** Felder beim Tisch eröffnen: Raum, Dauer, Hinweise an/aus; eigenes Feld mit Beschriftung (z. B. „Tisch-Nr.“). */
   tableFields: TableFields;
+  /** Pinnwand nur für Angemeldete (true), für alle (false), automatisch (fehlt: zu, sobald die Con Anmeldungen hat). */
+  boardClosed?: boolean;
   /** Essenszeiten je Datum. */
   essen?: Record<string, Record<string, string>>;
 }
@@ -39,6 +41,19 @@ export function settingsOf(c: ConRow): ConSettings {
   const str = (v: unknown) => typeof v === 'string' ? v : '';
   return { ...s, signupOnlyDuring: s.signupOnlyDuring !== false, tablesFrom: str(s.tablesFrom), logoUrl: str(s.logoUrl), faviconUrl: str(s.faviconUrl), theme: themeOf(s.theme), tableFields: tableFieldsOf(s.tableFields) };
 }
+/**
+ * Ist die Pinnwand geschlossen (nur Personen mit Konto aus einer bezahlten Anmeldung und von der Orga angelegte)?
+ * Automatisch: zu, sobald die Anmeldung offen ist oder es (nicht gelöschte, nicht stornierte) Anmeldungen gibt.
+ */
+export async function boardClosed(env: Env, c: ConRow): Promise<boolean> {
+  const s = settingsOf(c);
+  if (typeof s.boardClosed === 'boolean') return s.boardClosed;
+  const any = await env.DB.prepare("SELECT 1 AS x FROM registrations WHERE con_id = ? AND status IN ('confirmed', 'waitlist') LIMIT 1").bind(c.id).first();
+  if (any) return true;
+  const r = await env.DB.prepare('SELECT data FROM reg_settings WHERE con_id = ?').bind(c.id).first<{ data: string }>();
+  try { return !!(r && JSON.parse(r.data).enabled); } catch { return false; }
+}
+export const CLOSED_MSG = 'Diese Pinnwand ist nur für angemeldete Teilnehmende: Melde dich mit Benutzername und Passwort an – die Zugangsdaten kommen per Mail, sobald deine Anmeldung bezahlt ist. Ohne Anmeldung (z. B. Helfer): bitte die Orga fragen.';
 export function range(c: ConRow) {
   const s = settingsOf(c), tz = c.time_zone, days: { date: string; wd: number }[] = [];
   for (let d = c.first_day; d <= c.last_day; d = datePlus(d, 1)) days.push({ date: d, wd: new Date(d + 'T12:00:00Z').getUTCDay() });
@@ -77,7 +92,7 @@ export async function requireOrga(req: Request, env: Env, con: ConRow) {
   return o;
 }
 
-export interface PersonRow { id: string; con_id: string; name: string; name_key: string; nickname: string; pin_hash: string | null; pin_salt: string | null; email: string | null; }
+export interface PersonRow { id: string; con_id: string; name: string; name_key: string; nickname: string; pin_hash: string | null; pin_salt: string | null; email: string | null; account_id?: string | null; }
 /** Handelnde Person (Kopfzeile x-person). */
 export async function personOf(req: Request, env: Env, con: ConRow, required = true): Promise<(PersonRow & { tokenHash: string }) | null> {
   const t = (req.headers.get('x-person') || '').trim();

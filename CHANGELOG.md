@@ -2,6 +2,41 @@
 
 Neue Versionen übernehmen: siehe [docs/Update.md](docs/Update.md).
 
+## 0.17.0 – Dezember 2026
+
+- **Übersichtlicheres Menü in der Verwaltung:** Links stehen nur noch die fünf Gruppen **Con**, **Anmeldung einrichten**, **Teilnehmende**, **Pinnwand** und **Admin**, jede mit einer kurzen Zeile, was drin ist, und der Zahl der Bereiche. Ein Klick klappt eine Gruppe auf und die anderen zu. „Anmeldung einrichten“ steht jetzt vor „Teilnehmende“. Am Handy dieselbe Liste mit großen Feldern; „‹ Alle Bereiche“ führt zurück, die zuletzt offene Gruppe bleibt offen. Wer über einen Link direkt in einen Bereich springt, sieht dessen Gruppe aufgeklappt.
+- „Spiele & Flohmarkt“ steht jetzt in der Gruppe Pinnwand, „Alle Cons“ und „Bug melden / Wunsch“ in der Gruppe Admin.
+- **Orga-Hinweise, Anleitung für Veranstalter und README** beschreiben das neue Menü; alle Wege heißen jetzt so wie im Menü (z. B. „Pinnwand › Mitteilungen“, „Admin › Orga-Links“). Korrigiert: Logo und Favicon stehen unter „Con › Name & Aussehen“.
+
+## 0.16.1 – Dezember 2026
+
+- **Aushang passt sich an:** Ist die Pinnwand nur für Angemeldete, erklärt er „Anmelden“ mit Benutzername und Passwort, „Einmal anmelden – angemeldet bleiben“ und hilft bei fehlender Zugangs-Mail, vergessenem Passwort und neuem Handy. Offen bleibt es bei Name + PIN.
+- **Orga-Hinweise** nachgezogen: Konten und Zugangs-Mail, wer auf die Pinnwand darf, Person anlegen, Mitspieler aus der Liste, Textbausteine, Teilnehmer-Konten, Bug melden – weiter auf zwei Seiten.
+- **Anleitung für Veranstalter** (PDF): neuer Abschnitt „Teilnehmende, Konten und Pinnwand“, Textbausteine, Bug melden; die PDF-Vorlagen (druck/build_pdfs.py) mit denselben Texten.
+
+## 0.16.0 – Dezember 2026
+
+- **Pinnwand nur für Angemeldete** (Verwaltung › Personen & PINs › „Wer darf auf die Pinnwand?“): automatisch zu, sobald die Con eine Anmeldung nutzt – oder fest offen/zu. Dann trägt sich niemand mehr selbst mit Name + PIN ein; Teilnehmende melden sich mit ihrem Konto an. Wer noch nicht angemeldet ist, landet beim Tippen auf „Tisch eröffnen“, „Mitspielen“ oder „Spiele eintragen“ gleich bei der Anmeldung.
+- **Person anlegen** für Helfer und Gäste ohne Anmeldung (Name + PIN von der Orga).
+- **Mitspieler aus der Liste:** Beim Eintragen grenzt sich die Liste der Personen beim Tippen ein; bei geschlossener Pinnwand gehen nur Personen aus der Liste. Aus der Liste gewählt = keine Rückfrage „gibt es schon“.
+- **Angemeldete Person vorbelegt:** Beim Tisch-Eröffnen und Mitspielen steht die angemeldete Person schon im Namensfeld (mit Konto zuerst); „Auf die Pinnwand“ aus der Anmeldung läuft bei geschlossener Pinnwand über das Konto.
+- Personen mit Konto erscheinen nicht mehr als „ohne Handy eingetragen“; in Personen & PINs steht „Konto ✓“.
+- **Bug melden / Wunsch** (Verwaltung › Admin, unter „Alle Cons“): geht über den Mailversand an den Entwickler, sonst öffnet sich das Mailprogramm mit fertigem Text; Gerät und Browser sind vorbelegt.
+- Der Knopf unten auf der Pinnwand heißt jetzt einheitlich **„Anmelden & Benachrichtigungen“** (auch in Mails und Aushang).
+- Seitenleiste der Verwaltung: unten mehr Luft.
+
+## 0.15.0 – Dezember 2026
+
+- **Teilnehmer-Konten** mit Benutzername und Passwort – über alle Cons hinweg: Sobald eine Anmeldung **bezahlt** ist (oder kostenlos bestätigt), kommt eine Mail mit Zahlungsbestätigung, Benutzername und Link zum **Passwort-Festlegen** (nie ein Passwort per Mail). Begleitpersonen ohne eigene Adresse stehen in derselben Mail.
+- **Anzeigename** auf der Pinnwand: Vorname + 2 Buchstaben des Nachnamens („Anna Al.“), bei Gleichstand ein Buchstabe mehr; Nickname in Klammern. Lange Namen werden mit „…“ gekürzt.
+- **Anmelden auf der Pinnwand** unter „Konto & Benachrichtigungen“ – das Handy bleibt angemeldet, auch für künftige Cons (dort automatisch, sobald die Anmeldung bezahlt ist). Passwort vergessen per Mail, Passwort ändern, abmelden, **Konto löschen**.
+- **Zwei-Faktor für Teilnehmende** schaltet der Admin: aus, freiwillig oder Pflicht.
+- Verwaltung: je Anmeldung Stand des Zugangs und **„Zugang (erneut) schicken“** (ohne Mailversand: Links zum Weitergeben); **„Zugang an alle schicken“** für bezahlte Anmeldungen von vor den Konten; Admin › **Teilnehmer-Konten** (zurücksetzen, löschen).
+- Storno oder gelöschte Anmeldung beendet den Zugang zu dieser Con; das Konto bleibt. Datenschutz-Vorlage ergänzt.
+- Startseite: „E-Mail-Versand ändern“, wenn er schon eingerichtet ist, mit deutlichem ✓.
+- **Behoben:** Nach „Anmeldedaten löschen“ blieben Anmeldungen und Zimmerplan bei „Lädt …“ hängen. Gelöschte Anmeldungen haben jetzt einen eigenen Status: Sie zählen nirgends mehr als angemeldet (Liste, Plätze, Rundmail, Zugang) und dienen nur noch als Quelle für Einladungen.
+- Die Pinnwand bleibt in dieser Version offen wie bisher (Name + PIN geht weiter).
+
 ## 0.14.0 – Dezember 2026
 
 - **Textbausteine** für Rundmails und Einladungen: speichern, laden, überschreiben, löschen – gelten für alle Cons (praktisch für die nächste Con).
