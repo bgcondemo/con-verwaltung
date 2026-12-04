@@ -10,6 +10,8 @@ Jeder Veranstalter betreibt seine **eigene Instanz im eigenen Cloudflare-Konto**
 
 Ausführlich mit Bildern, Logo und Favicon: **[Anleitung für Veranstalter (PDF)](docs/Anleitung-Veranstalter.pdf)**
 
+Für neue Admins (Bedienung von der ersten Anmeldung bis nach der Con): **[Anleitung für Admins (PDF)](docs/Anleitung-Admins.pdf)**
+
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/floppi77/con-verwaltung)
 
 1. Kostenlose Konten anlegen (falls noch nicht vorhanden): [GitHub](https://github.com/signup) und [Cloudflare](https://dash.cloudflare.com/sign-up).
@@ -54,6 +56,18 @@ npm test                         # Tests im Workers-Laufzeitsystem
 npm run check                    # TypeScript prüfen
 ```
 
+### Testdaten (vor dem Anmeldestart)
+
+Füllt eine Con mit erfundenen Anmeldungen bis ca. 80 % der Plätze (Übernachtung laut Belegung, Tagesgäste je Tag) – mit Geschlecht und Raucherangabe bei Übernachtung, Zimmerwünschen, wenigen Allergien, ca. 10 % vegetarisch, einer Familie mit Kind, Helfern, Warteliste, einer Stornierung – sowie Pinnwand-Personen, Tischen mit Mitspielern und Warteliste, Mitbringspielen und Flohmarkt. Und löscht alles wieder restlos:
+
+```bash
+node tools/testdaten/testdaten.mjs erzeugen <con-kürzel> --remote   # oder --local <persist-ordner>
+node tools/testdaten/testdaten.mjs zaehlen  <con-kürzel> --remote   # was ist da? ändert nichts
+node tools/testdaten/testdaten.mjs loeschen <con-kürzel> --remote
+```
+
+Testdaten erkennt man an IDs, die mit `7e57da7e-0000-` beginnen, und an E-Mails `…@testdaten.invalid`. An `.invalid`-Adressen verschickt die App nie eine Mail (zählt auch nicht zum Tageskontingent) – Zusage, Warteliste, Zugang und Einzelmail lassen sich also gefahrlos durchspielen. Beim Löschen verschwinden auch Pinnwand-Konten, die beim Durchspielen entstanden sind, Mailaufträge an Testpersonen, Plätze echter Personen an Testtischen und Reservierungen von Testpersonen im Flohmarkt. `--remote` nutzt `wrangler.local.jsonc` (eigenes Konto).
+
 ## Veröffentlichen (eigenes Konto)
 
 ```bash
@@ -70,8 +84,9 @@ Danach die angezeigte Adresse öffnen und mit dem Einrichtungscode Benutzername,
 - **Teilnehmer-Konten:** Sobald eine Anmeldung bezahlt ist (oder kostenlos), kommt per Mail ein Benutzername mit Link zum Passwort-Festlegen – nie ein Passwort. Auf der Pinnwand heißt die Person „Vorname + 2 Buchstaben des Nachnamens“ (bei Gleichstand mehr). Das Konto gilt für alle Cons, bis die Person es löscht; Zwei-Faktor für Teilnehmende stellt der Admin auf aus/freiwillig/Pflicht (Verwaltung › Admin › Teilnehmer-Konten).
 - **Pinnwand nur für Angemeldete:** je Con einstellbar (Verwaltung › Pinnwand › Personen & PINs) – automatisch, sobald die Con eine Anmeldung nutzt. Dann melden sich Teilnehmende mit ihrem Konto an, Mitspieler werden aus der Liste gewählt, Helfer legt die Orga mit PIN an.
 - **Namen auf der Pinnwand:** Alle geben Vor- und Nachnamen ein, angezeigt wird „Anna Al.“ (bei Gleichstand „Anna Alb.“), der Nickname freiwillig in Klammern. Je Con umstellbar auf **nur Nicknamen** (Verwaltung › Pinnwand › Personen & PINs) – dann werden Vor- und Nachname auf der Pinnwand nicht abgefragt und in der Anmeldung ist der Nickname Pflicht.
+- **Plätze und Zimmer:** Jede Zimmerart hat eine **Belegung** (so viele Personen kommen normal hinein – das sind die Übernachtungsplätze) und **Betten** (so viele gehen höchstens, z. B. 5-Bett-Zimmer mit Belegung 2). Von Hand kann die Orga im Zimmerplan bis zur Bettenzahl mehr eintragen (mit Hinweis); einzelne Zimmer können eine andere Bettenzahl haben. Eine Gesamt-Höchstzahl gibt es nicht. Alle Preise stehen unter „Verpflegung & Preise“; die Übernachtung wahlweise **je Zimmerart oder ein Preis für alle**. Die Preisfelder richten sich nach der Verpflegung: „immer dabei“ = ein Preis inkl. Verpflegung, „wählbar“ = ein Preis ohne und einer mit Verpflegung (für Übernachtung und Tagesgäste gleich). Tagesgäste haben ein eigenes Limit pro Tag. Bei automatischer Platzvergabe danach Warteliste bis zur eingestellten Zahl (0 = keine), dann „ausgebucht“. Bei Übernachtung geben alle ihr **Geschlecht** an (weiblich/männlich, „divers“ schaltet ein Admin frei) und freiwillig, ob sie **rauchen**; „Automatisch zuordnen“ legt ohne Zimmerwunsch nie verschiedene Geschlechter zusammen und bringt möglichst Nichtraucher zu Nichtrauchern (Geschlecht vor Rauchen; gemeinsame Anmeldungen und Wünsche gehen vor; passt nichts, bleibt die Person offen statt gemischt). Wahlweise ohne Zimmerwahl bei der Anmeldung (nur „Übernachtung“ + Wunsch-Zimmerpartner, Preis pro Nacht). Im Zimmerplan **„Automatisch zuordnen“**: Vorschlag mit gemeinsamen Anmeldungen und Wunschpartnern zusammen – ansehen, ändern, übernehmen.
 - **Schnellauswahl beim Tisch eröffnen** (Verwaltung › Pinnwand › Schnellauswahl, auch für die Orga): Kneipenquiz, Blood on the Clocktower und Fillergames (1 Std., 6 Plätze) einzeln an/aus, dazu eigene Spiele der Con mit Symbol, Dauer, Plätzen, Beschreibung und „Ersteller spielt mit“. Ein Tipp füllt alles vor.
-- **Anmeldung in drei Schritten:** Wer sich anmeldet, bekommt nur eine Eingangsbestätigung (ohne Link, ohne Zahlungsinfos). Unter Teilnehmende › Anmeldungen hakt die Orga an, wer kommen kann – **Zusage mit Zahlungsaufforderung** – und wer auf die **Warteliste** kommt (mit Entschuldigung); beide Texte sind vorausgefüllt und als Textbausteine speicherbar. Wird eine Zahlung als bezahlt markiert, kommt die **Zahlungsbestätigung mit dem Pinnwand-Zugang**. Abschaltbar unter Anmeldung einrichten › „Plätze vergibt die Orga“ (dann wie früher sofort angemeldet bzw. Warteliste). Jede Anmeldung hat außerdem „✉️ Mail schreiben“.
+- **Anmeldung in drei Schritten:** Wer sich anmeldet, bekommt nur eine Eingangsbestätigung (ohne Link, ohne Zahlungsinfos). Unter Teilnehmende › Anmeldungen hakt ein **Admin** an, wer kommen kann (über einen Orga-Link geht das nicht – Helfer pflegen bezahlt, Helfer, Bemerkungen und können stornieren) – **Zusage mit Zahlungsaufforderung** – und wer auf die **Warteliste** kommt (mit Entschuldigung); beide Texte sind vorausgefüllt und als Textbausteine speicherbar. Wird eine Zahlung als bezahlt markiert, kommt die **Zahlungsbestätigung mit dem Pinnwand-Zugang**. Abschaltbar unter Anmeldung einrichten › „Plätze vergibt die Orga“ (dann wie früher sofort angemeldet bzw. Warteliste). Jede Anmeldung hat außerdem „✉️ Mail schreiben“.
 - **Helfer ohne Kosten:** In der Anmeldung „Helfer, ohne Kosten“ anhaken (statt Betrag 0) – oder gleich als Helfer einladen (Einladungen › Von Hand): Die Mail sagt, dass sie nichts zahlen, und die Anmeldung über den Link ist schon kostenlos.
 - **Ankunft und Küche:** Teilnehmende › Ankunft listet alle alphabetisch mit Zimmer zum Abhaken. Die Küche zeigt Allergien, vegan und vegetarisch mit Namen (auch im Ausdruck); in der Anmeldeliste steht „🌾 Allergie!“.
 - **Vergangene Cons:** Nach dem Ende bleibt eine Con eine Woche für alle sichtbar, dann wird sie automatisch archiviert – archivierte Cons sieht nur noch der Admin, alle anderen nur den Hinweis, dass sie vorbei ist.

@@ -18,10 +18,10 @@ it('Anmeldung 9c: Liste mit Summen, Nachrücken durch die Orga (mit Mail), Ghost
     con: { name: 'Winter', slug: 'winter', firstDay: day(30), lastDay: day(32), startTime: '14:00', endTime: '13:00' } })).data.token;
   await call('cons/status', { slug: 'winter', status: 'active' }, { token: admin });
   const C = 'c/winter/', T = { token: admin };
-  const dz = (await call(C + 'orga/anmeldung/zimmerarten', { name: 'Doppelzimmer', short: 'DZ', beds: 2, count: 2, priceNight: 3000, priceNightMeals: 4500 }, T)).data.lodgingTypes[0];
-  await call(C + 'orga/anmeldung/einstellungen', { enabled: true, maxPeople: 3, refPrefix: 'WI', paymentText: 'IBAN …', dayGuests: true, overnight: true,
-    meals: { offered: true, overnight: 'optional', dayGuests: 'optional', veg: true, vegan: true }, prices: { dayGuest: 1000, mealsDay: 1500 } }, T);
-  const night = (first: string, extra: Record<string, unknown> = {}) => ({ firstName: first, lastName: 'X', stay: 'night', days: [day(30), day(31)], lodgingTypeId: dz.id, meals: true, ...extra });
+  const dz = (await call(C + 'orga/anmeldung/zimmerarten', { name: 'Doppelzimmer', short: 'DZ', beds: 1, maxBeds: 2, count: 2, priceNight: 3000, priceNightMeals: 4500 }, T)).data.lodgingTypes[0]; // Belegung 1 je Zimmer (2 Plätze), von Hand bis 2 Betten
+  await call(C + 'orga/anmeldung/einstellungen', { enabled: true, maxDayGuests: 3, refPrefix: 'WI', paymentText: 'IBAN …', dayGuests: true, overnight: true,
+    meals: { offered: true, overnight: 'optional', dayGuests: 'optional', veg: true, vegan: true }, prices: { dayGuest: 1000, dayGuestMeals: 2500 } }, T);
+  const night = (first: string, extra: Record<string, unknown> = {}) => ({ firstName: first, lastName: 'X', stay: 'night', gender: 'w', days: [day(30), day(31)], lodgingTypeId: dz.id, meals: true, ...extra });
   const a = await call(C + 'anmeldung', { email: 'a@example.org', persons: [night('Anna', { diet: 'veg', roommateWish: 'Ben' }), night('Ben', { diet: 'vegan' })] }, { ip: '203.0.113.61' });
   const c = await call(C + 'anmeldung', { email: 'c@example.org', persons: [{ firstName: 'Carl', lastName: 'C', stay: 'day', days: [day(31)], meals: false }] }, { ip: '203.0.113.62' });
   const d = await call(C + 'anmeldung', { email: 'd@example.org', persons: [night('Dora')] }, { ip: '203.0.113.63' });
@@ -49,7 +49,7 @@ it('Anmeldung 9c: Liste mit Summen, Nachrücken durch die Orga (mit Mail), Ghost
   expect((await call(C + 'orga/anmeldung/person/' + carl.id + '/zimmer', { lodgingId: dz1 }, T)).data.error).toMatch(/Tagesgäste/);
   expect((await call(C + 'orga/anmeldung/person/' + dora.id + '/zimmer', { lodgingId: dz1 }, T)).data.error).toMatch(/bestätigte/);
 
-  // Nachrücken wählt die Orga: Emil (später angemeldet) vor Dora; Hinweis wegen Höchstzahl; Mail mit neuem Link
+  // Nachrücken wählt die Orga: Emil (später angemeldet) vor Dora; Hinweis wegen voller Zimmer; Mail mit neuem Link
   await call('admin/mail', { url: 'https://script.google.com/macros/s/ABC_def-123/exec', secret: 'geheim-geheim-geheim' }, T);
   const mails: any[] = [], orig = globalThis.fetch;
   globalThis.fetch = (async (input: RequestInfo, init?: RequestInit) => {
@@ -60,7 +60,7 @@ it('Anmeldung 9c: Liste mit Summen, Nachrücken durch die Orga (mit Mail), Ghost
   try {
     const up = await call(C + 'orga/anmeldung/reg/' + id('WI-0004'), { status: 'confirmed' }, T);
     expect(up.data.mailed).toBe(true);
-    expect(up.data.warnings.join(' ')).toMatch(/Höchstzahl \(3\)/);
+    expect(up.data.warnings.join(' ')).toMatch(/„Doppelzimmer“ ist damit überbucht \(3 von 2 Plätzen/);
     expect(mails[0].to).toBe('e@example.org');
     expect(mails[0].body).toContain('Platz frei');
     expect(mails[0].body).toContain('WI-0004');

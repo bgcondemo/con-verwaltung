@@ -1,6 +1,6 @@
 import type { Env } from './env';
 import { ApiError, json, readBody } from './http';
-import { type ConRow, requireOrga } from './con';
+import { type ConRow, requireDecider, requireOrga } from './con';
 import { line, multiline } from './rules';
 import { EMAIL, mailBudget, mailCfg, mailLeft, sendMail } from './mail';
 import { euro, loadRegSettings } from './registration';
@@ -9,6 +9,7 @@ import { type Kind, checkTexts, conValues, fillText, paymentBlock, personValues 
 import { randomToken, sha256Hex } from './crypto';
 import type { RegSettings } from './registration';
 import { kickAccess } from './accounts';
+import { capacityWarnings } from './regadmin';
 
 /**
  * Rundmail der Orga an angemeldete Teilnehmende einer Con (je Anmeldung eine Mail an die Anmelde-Adresse).
@@ -104,7 +105,7 @@ export async function mailingTest(req: Request, env: Env, con: ConRow) {
  * Ohne Mailversand ändert sich nur der Status. Kostenlose/Helfer bekommen nach der Zusage gleich ihren Pinnwand-Zugang.
  */
 export async function decide(req: Request, env: Env, con: ConRow) {
-  await requireOrga(req, env, con);
+  await requireDecider(req, env, con);
   const b = await readBody(req), decision = String(b.decision ?? '') as keyof typeof DECISIONS;
   if (!(decision in DECISIONS)) fail(400, 'Bitte Zusage oder Warteliste wählen.');
   const ids = Array.isArray(b.ids) ? [...new Set(b.ids.map(String))] : [];
@@ -120,26 +121,26 @@ export async function decide(req: Request, env: Env, con: ConRow) {
   if (mail && !body.trim()) fail(400, 'Bitte einen Text schreiben.');
   const names = await mainNames(env, con);
   if (mail) checkTexts(kind, [subject, body], conValues(con, s, origin), regs.map(r => ({ who: r.email, vals: personValues(valsOf(r, s, names.get(r.id))) })));
-  // Hinweis, wenn die Zusagen die Höchstzahl überschreiten (die Orga darf das bewusst)
-  const warnings: string[] = [];
-  if (decision === 'zusage' && s.maxPeople !== null) {
-    const n = (await env.DB.prepare("SELECT COUNT(*) AS n FROM registrants p JOIN registrations g ON g.id = p.registration_id WHERE p.con_id = ? AND (g.status = 'confirmed' OR g.id IN (SELECT value FROM json_each(?)))")
-      .bind(con.id, JSON.stringify(regs.map(r => r.id))).first<{ n: number }>())?.n || 0;
-    if (n > s.maxPeople) warnings.push('Damit sind es ' + n + ' Teilnehmende – mehr als die Höchstzahl (' + s.maxPeople + ').');
-  }
-  const now = Date.now(), status = decision === 'zusage' ? 'confirmed' : 'waitlist', stmts: D1PreparedStatement[] = [];
-  for (const r of regs) stmts.push(env.DB.prepare('UPDATE registrations SET status = ?, status_ms = ?, updated_ms = ? WHERE id = ?').bind(status, now, now, r.id));
-  let queued = 0;
+  // Hinweis, wenn die Zusagen die Plätze überschreiten (Übernachtung laut Belegung, Tagesgäste je Tag) – die Orga darf das bewusst
+  const warnings = decision === 'zusage' ? await capacityWarnings(env, con, regs.map(r => r.id)) : [];
+  // Statuswechsel und Mailaufträge in EINER Transaktion: entweder alle Ausgewählten bekommen Status und Mail, oder (bei einem Fehler)
+  // ändert sich gar nichts und die Orga kann es einfach noch einmal versuchen. Mengenbasiert, damit es auch bei großen Gruppen ein Schritt bleibt.
+  const now = Date.now(), status = decision === 'zusage' ? 'confirmed' : 'waitlist', idsJson = JSON.stringify(regs.map(r => r.id));
+  const stmts: D1PreparedStatement[] = [env.DB.prepare(`UPDATE registrations SET status = ?1, status_ms = ?2, updated_ms = ?2
+      WHERE con_id = ?3 AND id IN (SELECT value FROM json_each(?4)) AND status IN (SELECT value FROM json_each(?5))`).bind(status, now, con.id, idsJson, JSON.stringify(allowed))];
   if (mail) {
-    const id = crypto.randomUUID(), seen = new Set<string>();
+    const id = crypto.randomUUID();
     stmts.push(env.DB.prepare('INSERT INTO mailings (id, con_id, subject, body, audience, origin, created_ms) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(id, con.id, subject, body, decision, origin, now));
-    regs.forEach((r, i) => { if (seen.has(r.id)) return; seen.add(r.id); queued++;
-      stmts.push(env.DB.prepare('INSERT INTO mailing_recipients (id, mailing_id, con_id, registration_id, email, created_ms) VALUES (?, ?, ?, ?, ?, ?)').bind(crypto.randomUUID(), id, con.id, r.id, r.email, now + i)); });
+    // je Adresse eine Mail (zwei Anmeldungen mit derselben Adresse: eine Mail)
+    stmts.push(env.DB.prepare(`INSERT OR IGNORE INTO mailing_recipients (id, mailing_id, con_id, registration_id, email, created_ms)
+      SELECT lower(hex(randomblob(16))), ?1, ?2, r.id, r.email, ?3 + j.key FROM json_each(?4) j JOIN registrations r ON r.id = j.value
+      WHERE r.con_id = ?2 AND r.status = ?5 AND r.status_ms = ?3`).bind(id, con.id, now, idsJson, status));
   }
-  for (let i = 0; i < stmts.length; i += 80) await env.DB.batch(stmts.slice(i, i + 80));
+  const res = await env.DB.batch(stmts);
+  const changed = res[0].meta.changes, queued = mail ? res[2].meta.changes : 0;
   const sent = mail ? await processMailings(env, MAILING_BATCH) : { sent: 0, left: 0 };
   if (decision === 'zusage') await kickAccess(env, origin); // kostenlos/Helfer: Pinnwand-Zugang gleich
-  return json({ ok: true, changed: regs.length, skipped: ids.length - regs.length, mailed: mail, queued, sent: sent.sent, left: sent.left, warnings });
+  return json({ ok: true, changed, skipped: ids.length - changed, mailed: mail, queued, sent: sent.sent, left: sent.left, warnings });
 }
 
 /** Orga: Mail an eine einzelne Anmeldung (Hauptadresse oder eine eigene Adresse einer Person darin) – sofort, mit Platzhaltern. */

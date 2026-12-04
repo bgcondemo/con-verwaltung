@@ -16,7 +16,7 @@ it('Anmeldung in drei Schritten: Eingang ohne Link → Zusage mit Zahlungsauffor
   const T = { token: admin }, C = 'c/zusage/';
   await call('cons/status', { slug: 'zusage', status: 'active' }, T);
   await call('admin/mail', { url: 'https://script.google.com/macros/s/ABC_def-123/exec', secret: 'geheim-geheim-geheim' }, T);
-  const set = await call(C + 'orga/anmeldung/einstellungen', { enabled: true, maxPeople: 2, refPrefix: 'ZU', dayGuests: true, overnight: false, admission: 'orga',
+  const set = await call(C + 'orga/anmeldung/einstellungen', { enabled: true, refPrefix: 'ZU', dayGuests: true, overnight: false, admission: 'orga',
     paymentText: 'Bitte an IBAN DE00 1234.', prices: { dayGuest: 1500 } }, T);
   expect(set.data.settings.admission).toBe('orga');
 
@@ -38,6 +38,18 @@ it('Anmeldung in drei Schritten: Eingang ohne Link → Zusage mit Zahlungsauffor
     expect((await call(C + 'anmeldung/meine', undefined, { reg: a.data.token })).data.status).toBe('pending');
 
     const list = async () => (await call(C + 'orga/anmeldung/liste', undefined, T)).data;
+    // Über einen Orga-Link: ansehen ja, Zusage/Warteliste nein (nur Admins), stornieren ja
+    const key = (await call(C + 'orga/keys', { label: 'Theke' }, T)).data.key;
+    const O = { token: (await call(C + 'orga/login', { key })).data.token };
+    const regsO = (await call(C + 'orga/anmeldung/liste', undefined, O)).data.registrations;
+    expect(regsO).toHaveLength(3);
+    const hid = regsO.find((r: any) => r.email === 'hugo@example.org').id;
+    const no = await call(C + 'orga/anmeldung/entscheiden', { decision: 'zusage', ids: [hid] }, O);
+    expect(no.status).toBe(403);
+    expect(no.data.error).toMatch(/nur Admins/);
+    expect((await call(C + 'orga/anmeldung/reg/' + hid, { status: 'confirmed', notify: false }, O)).status).toBe(403);
+    expect((await call(C + 'orga/anmeldung/reg/' + hid, { status: 'waitlist' }, O)).status).toBe(403);
+    expect((await call(C + 'orga/anmeldung/reg/' + hid, { orgaNote: 'ruft zurück' }, O)).status).toBe(200);
     let L = await list();
     expect(L.summary.persons.pending).toBe(3);
     const id = (mail: string) => L.registrations.find((r: any) => r.email === mail).id;
@@ -111,5 +123,47 @@ it('Mail an eine einzelne Anmeldung: nur an Adressen dieser Anmeldung, Platzhalt
     expect(mails).toHaveLength(1);
     expect(mails[0]).toMatchObject({ to: 'ben@example.org', subject: 'Zusage-Con: Frage' });
     expect(mails[0].body).toMatch(/^Hallo Ben, kurze Frage zu ZU-0002\./);
+  } finally { globalThis.fetch = orig; }
+});
+
+it('Sammelzusage ist ein Schritt: bricht das Speichern ab, ändert sich nichts – wiederholen klappt dann für alle', async () => {
+  const { env } = await import('cloudflare:workers');
+  const admin = (await call('admin/login', { username: 'admin', password: 'geheim-genug-123' })).data.token, T = { token: admin }, C = 'c/zusage/';
+  const sign = (n: string) => call(C + 'anmeldung', { email: n + '@example.org', persons: [{ firstName: n, lastName: 'Gruppe', stay: 'day', days: [day(31)] }] });
+  for (const n of ['g1', 'g2', 'g3', 'g4', 'g5']) await sign(n);
+  const ids = (await call(C + 'orga/anmeldung/liste', undefined, T)).data.registrations.filter((r: any) => /^g\d@/.test(r.email)).map((r: any) => r.id);
+  expect(ids).toHaveLength(5);
+  const orig = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : (input as Request).url;
+    return url.startsWith('https://script.google.com/') ? new Response('{"ok":true}') : orig(input as any, init);
+  }) as typeof fetch;
+  try {
+    // Fehler beim Einreihen der Mails erzwingen: nichts darf übernommen werden
+    await (env as any).DB.prepare("CREATE TRIGGER test_kaputt BEFORE INSERT ON mailing_recipients BEGIN SELECT RAISE(ABORT, 'kaputt'); END").run();
+    const bad = await call(C + 'orga/anmeldung/entscheiden', { decision: 'zusage', ids, subject: 'Zusage', body: 'Hallo {Vorname}' }, T);
+    expect(bad.status).toBeGreaterThanOrEqual(500);
+    let regs = (await call(C + 'orga/anmeldung/liste', undefined, T)).data.registrations.filter((r: any) => ids.includes(r.id));
+    expect(regs.every((r: any) => r.status === 'pending')).toBe(true);
+    // repariert: noch einmal – alle fünf bekommen Status und Mailauftrag
+    await (env as any).DB.prepare('DROP TRIGGER test_kaputt').run();
+    const ok = await call(C + 'orga/anmeldung/entscheiden', { decision: 'zusage', ids, subject: 'Zusage', body: 'Hallo {Vorname}' }, T);
+    expect(ok.data).toMatchObject({ changed: 5, queued: 5, skipped: 0 });
+    regs = (await call(C + 'orga/anmeldung/liste', undefined, T)).data.registrations.filter((r: any) => ids.includes(r.id));
+    expect(regs.every((r: any) => r.status === 'confirmed')).toBe(true);
+  } finally { globalThis.fetch = orig; }
+});
+
+it('Testadressen (….invalid) bekommen nie eine Mail und verbrauchen kein Tageskontingent', async () => {
+  const { sendMail, mailLeft } = await import('../src/mail');
+  const { env } = await import('cloudflare:workers');
+  const calls: string[] = [], orig = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo) => { calls.push(String(typeof input === 'string' ? input : (input as Request).url)); return new Response('{"ok":true}'); }) as typeof fetch;
+  try {
+    const { mailBudget } = await import('../src/mail');
+    const before = await mailLeft(env as any);
+    await mailBudget(env as any); await sendMail(env as any, 'anna.albers@testdaten.invalid', 'x', 'y');
+    expect(calls).toEqual([]);
+    expect(await mailLeft(env as any)).toBe(before);
   } finally { globalThis.fetch = orig; }
 });

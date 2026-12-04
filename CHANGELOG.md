@@ -2,6 +2,62 @@
 
 Neue Versionen übernehmen: siehe [docs/Update.md](docs/Update.md).
 
+## 0.26.1 – Dezember 2026
+
+- Zimmerplan und Vorschlag: Zeichen statt Buchstaben – ♀️ weiblich, ♂️ männlich, ⚧️ divers (? = keine Angabe), 🚭 Nichtraucher, 🚬 Raucher.
+
+## 0.26.0 – Dezember 2026
+
+- **Geschlecht und Rauchen bei Übernachtung:** Die Anmeldung fragt je Übernachtungsgast das Geschlecht ab (weiblich, männlich; **„divers“ nur, wenn ein Admin es unter Übernachtung & Zimmer anbietet**) und freiwillig, ob jemand raucht. Tagesgäste werden nicht gefragt.
+- **Automatisch zuordnen** berücksichtigt das: gemeinsame Anmeldungen und Wunsch-Zimmerpartner gehen weiter vor; alle anderen kommen nach Geschlecht zusammen (Männer zu Männern, Frauen zu Frauen, divers zu divers) und möglichst Nichtraucher zu Nichtrauchern, Raucher zu Rauchern – das Geschlecht hat Vorrang. Ist kein passendes Zimmer frei, bleibt die Person offen („bitte von Hand entscheiden“) statt gemischt.
+- Verwaltung: Geschlecht und Rauchen stehen bei jeder Person und lassen sich nachtragen (ältere Anmeldungen haben keine Angabe); im Zimmerplan und im Vorschlag als Kürzel (w/m/d, NR, 🚬); Zählung in der Übersicht; in der CSV.
+- Datenschutz: Beides wird nach der Con mit den übrigen Anmeldedaten gelöscht; Datenschutz-Vorlage ergänzt. Testdaten-Skript angepasst (Geschlecht, Rauchen, neues Preismodell).
+- Anleitung für Veranstalter (jetzt 5 Seiten), Anleitung für Admins, Orga-Hinweise und README nachgezogen.
+
+## 0.25.1 – Dezember 2026
+
+- „Zimmerart bei der Anmeldung wählen“: Die Erklärung zeigt immer beide Fälle – „An“ und „Aus“ je in einer eigenen Zeile, der eingestellte ist markiert (✓). Kürzer und ohne Verweise.
+
+## 0.25.0 – Dezember 2026
+
+- **Preisfelder passend zur Verpflegung:** Unter „Verpflegung & Preise“ erscheinen nur die Felder, die gebraucht werden – für Übernachtung und Tagesgäste gleich: Verpflegung „immer dabei“ → **ein Preis inkl. Verpflegung**; „wählbar“ → **Preis ohne und Preis mit Verpflegung**; keine Verpflegung → ein Preis. Die Felder wechseln sofort mit der Auswahl, die Beispiele rechnen mit.
+- Der Aufschlag „Verpflegung pro Tag“ entfällt. Bestehende Preise werden beim Update (Migration 0027) so umgerechnet, dass dieselben Beträge herauskommen.
+- Tagesgäste: „Pflicht“ heißt jetzt „Immer dabei“ (wie bei Übernachtung). Kosten und Anmeldeseite sagen „inkl. Verpflegung“ bzw. „mit Verpflegung“; je Person eine Kostenzeile.
+- Hinweis in der Verwaltung, wenn bei „wählbar“ ein Preis mit Verpflegung fehlt.
+
+## 0.24.0 – Dezember 2026
+
+- **Zusage und Warteliste nur für Admins:** Über einen Orga-Link lassen sich Anmeldungen ansehen, bezahlt/Helfer/Bemerkungen pflegen und stornieren – Zusage, Warteliste, Nachrücken und Ghosten vergeben nur Admins (auch auf dem Server geprüft).
+- **Übernachtung: Preis je Zimmerart oder ein Preis für alle** (Verpflegung & Preise). Bei „je Zimmerart“ gibt es für jede Zimmerart eigene Felder; ohne Zimmerwahl gilt immer ein Preis.
+- **Testdaten:** `tools/testdaten/testdaten.mjs` füllt eine Con zum Ausprobieren bis ca. 80 % (Anmeldungen, Pinnwand, Tische, Mitbringspiele, Flohmarkt) und löscht alles wieder restlos. An Adressen `…@testdaten.invalid` geht nie eine Mail.
+- Anleitung für Admins, Orga-Hinweise und README nachgezogen.
+
+## 0.23.0 – Dezember 2026
+
+- **Belegung und Betten:** Eine Zimmerart hat jetzt eine **Belegung** (so viele Personen kommen normal in ein Zimmer) und **Betten** (so viele gehen höchstens) – z. B. 5-Bett-Zimmer, normal mit 2 belegt. Die Anmeldung und „Automatisch zuordnen“ rechnen mit der Belegung; im Zimmerplan kann die Orga von Hand bis zur Bettenzahl mehr eintragen (mit Hinweis „über der Belegung“). Einzelne Zimmer können eine andere Bettenzahl haben (Übernachtung & Zimmer › „Zimmer ändern“).
+- **Keine Gesamt-Höchstzahl mehr:** Plätze sind Übernachtung (Belegung aller Zimmer) und Tagesgäste pro Tag. Die Warnung vor einer Zusage kommt aus derselben Rechnung wie die Liste.
+- **Alle Preise unter „Verpflegung & Preise“:** Die Preise je Zimmerart stehen nicht mehr beim Zimmer, sondern bei den übrigen Preisen (gespeichert mit der Speichern-Leiste).
+- Behoben: In „Zimmer ändern“ sprang die Bettenzahl beim Pfeil nach oben auf 1, und der Bereich klappte zu. Das Feld zeigt jetzt die echte Bettenzahl, speichert beim Verlassen und bleibt offen.
+- Anleitung für Admins und README nachgezogen.
+
+## 0.22.0 – Dezember 2026
+
+- **Übernachtung und Tagesgäste getrennt:** Die Übernachtungsplätze sind die Betten der Zimmer; für Tagesgäste gibt es eine eigene Höchstzahl **pro Tag** (Anmeldung einrichten › Anmeldung). Die Höchstzahl insgesamt ist jetzt freiwillig.
+- **Betten je Zimmer:** Zimmerarten haben eine Standard-Bettenzahl (z. B. 2); einzelne Zimmer können abweichen – z. B. ein Mehrbettzimmer mit 4 Betten (Übernachtung & Zimmer › „Zimmer ändern“). Alle Zählungen, der Zimmerplan und die Anmeldung rechnen mit den echten Betten.
+- **Warteliste mit Höchstzahl:** Bei automatischer Platzvergabe („Plätze vergibt die Orga“ aus) wird getrennt geprüft, ob Betten bzw. Tagesplätze des Tages frei sind; sonst Warteliste bis zur eingestellten Zahl (0 = keine Warteliste). Ist auch sie voll, ist keine Anmeldung mehr möglich – die Anmeldeseite entschuldigt sich („ausgebucht“). Volle Tage sind beim Tagesgast markiert. Die Orga kann trotzdem eintragen.
+- **Ohne Zimmerwahl** (Schalter „Zimmerart bei der Anmeldung wählen“): Bei der Anmeldung gibt es nur „Übernachtung“ und Wunsch-Zimmerpartner; der Preis pro Nacht (ohne/mit Essen) steht unter Verpflegung & Preise.
+- **Zimmer automatisch zuordnen** (Zimmerplan › „Vorschlag machen“): Personen derselben Anmeldung und Wunsch-Zimmerpartner kommen zusammen, in die gebuchte Zimmerart, zu schon eingeteilten Wunschpartnern; Gruppen, die nicht in ein Zimmer passen, werden entlang der Wünsche aufgeteilt. Der Vorschlag lässt sich ansehen und je Person ändern („zu voll“ wird angezeigt) und wird erst mit „Vorschlag übernehmen“ in einem Schritt gespeichert.
+- Hinweise bei Zusagen über die Plätze hinaus (Betten, Tagesgäste je Tag, Höchstzahl) – in der Liste und vor dem Versand.
+- Anleitungen, Orga-Hinweise und README nachgezogen.
+
+## 0.21.1 – Dezember 2026
+
+- Anmeldungen: Die Knöpfe „Zusage + Zahlungsaufforderung“ und „Warteliste + Entschuldigung“ zeigen jetzt, welcher gewählt ist (grün); nochmal tippen schließt ihn.
+- Sammelzusage und Warteliste werden in **einem** Schritt gespeichert: Status und Mailauftrag für alle Ausgewählten gemeinsam – bricht etwas ab, ändert sich nichts und es lässt sich einfach wiederholen.
+- Überbuchung schon vorher sichtbar: Im Mailfeld steht „Danach sind 42 von 40 Plätzen belegt“, und die Rückfrage vor dem Versand warnt („Trotzdem zusagen?“).
+- Zusage-Text: Der Satz „Sobald deine Zahlung eingegangen ist …“ steckt jetzt in {Zahlung} und erscheint nur bei offenem Betrag; Helfer und kostenlose Plätze lesen „Dein Zugang zur Pinnwand kommt in einer separaten E-Mail.“
+- Anleitung für Admins (PDF) neu in docs/.
+
 ## 0.21.0 – Dezember 2026
 
 - **Schnellauswahl beim Tisch eröffnen** – neuer Bereich Verwaltung › Pinnwand › „Schnellauswahl“ (Admin und Orga):
