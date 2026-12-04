@@ -170,13 +170,13 @@ def build():
     y = heading(y, 'Die Verwaltung: fünf Gruppen', 50 * mm)
     y = table(y, [
         ('Con', '<b>Zeitraum</b> (Beginn, Ende, „Tische eröffnen ab“, Mitspielen nur während der Con) · <b>Name &amp; Aussehen</b> '
-                   '(Farbschema, Logo, Favicon) · <b>Essensplan</b> (welche Mahlzeiten wann, was es gibt).'),
+                   '(Farbschema, Logo, Favicon) · <b>Essensplan</b> (welche Mahlzeiten wann, was es gibt; <b>Essensfrage bei der Anmeldung</b>, z. B. Mittag am letzten Tag; <b>Selbstversorger-Con</b>: je Mahlzeit kochen / bestellen / jeder für sich).'),
         ('Anmeldung einrichten', '<b>Anmeldung</b> (offen von–bis, Plätze, „Plätze vergibt die Orga“, Kürzel für den Verwendungszweck) · '
                                    '<b>Texte</b> (Info, Datenschutz, Zahlung) · <b>Übernachtung &amp; Zimmer</b> · <b>Verpflegung &amp; Preise</b>.'),
-        ('Teilnehmende', '<b>Anmeldungen</b> · <b>Zimmerplan</b> · <b>Ankunft</b> · <b>Export &amp; Druck</b> · <b>Küche</b> · '
+         ('Teilnehmende', '<b>Anmeldungen</b> · <b>Zimmerplan</b> · <b>Ankunft</b> · <b>Export &amp; Druck</b> · <b>Küche</b> · <b>Kochen &amp; Einkaufen</b> · '
                            '<b>Rundmail</b> · <b>Einladungen</b>.'),
         ('Pinnwand', '<b>Spielräume &amp; Tische</b> · <b>Schnellauswahl</b> · <b>Personen &amp; PINs</b> (Namensregel, wer darf auf die Pinnwand, '
-                       'Person anlegen) · <b>Mitteilungen</b> · <b>Essensabfragen</b> · <b>Aushang &amp; Orga-Hinweise</b> · Spiele &amp; Flohmarkt.'),
+                        'Person anlegen) · <b>Mitteilungen</b> · <b>Essensabfragen</b> · <b>Aushang &amp; Orga-Hinweise</b> · Spiele &amp; Flohmarkt.'),
         ('Admin', '<b>Orga-Links</b> · <b>Daten nach der Con</b> · <b>Admin-Zugang</b> · <b>Admins</b> · <b>Teilnehmer-Konten</b> · '
                     'Alle Cons · <b>Bug melden / Wunsch</b>.'),
     ])
@@ -204,7 +204,8 @@ def build():
         '<b>Texte</b>: Infotext, Zahlungsinfo (IBAN, Empfänger) und den <b>Datenschutzhinweis</b> (Vorlage: docs/Datenschutz-Vorlage.md im Projekt).',
         '<b>„Anmeldung ist offen“</b> einschalten und die Adresse <b>…/c/&lt;kürzel&gt;/anmeldung</b> verteilen.',
         '<b>Einladungen</b> (Teilnehmende): an frühere Teilnehmende (nur mit deren Einwilligung) oder von Hand an einzelne Adressen – '
-        'mit dem Haken <b>„Helfer, ohne Kosten“</b>, wenn jemand nichts zahlen soll.',
+        'mit dem Haken <b>„Helfer, ohne Kosten“</b>, wenn jemand nichts zahlen soll. Vor dem Versand zeigt eine <b>Prüfseite</b>, was die Anmeldung abfragt '
+        '(mit „ändern“) und was noch fehlt; erst dort „Jetzt verschicken“.',
     ])
     y = sub(y, 'Anmeldungen bearbeiten – in drei Schritten', 40 * mm)
     y = step(y, 1, 'Eingegangen',
@@ -230,7 +231,7 @@ def build():
         'Vorschlag ansehen, einzelne Zimmer ändern, dann <b>„Vorschlag übernehmen“</b>; erst dann wird gespeichert. Von Hand geht es weiterhin. <b>Küche</b>: Zahlen je Mahlzeit, darüber Allergien, vegan und vegetarisch mit Namen – <b>„Drucken“</b> für die Küche.',
         '<b>Export &amp; Druck</b>: Teilnehmerliste (mit Kästchen für Ankunft und Schlüssel), Namensschilder, CSV für Excel.',
         '<b>Aushang &amp; Orga-Hinweise</b> drucken: Aushang mit QR-Code zur Pinnwand fürs Haus, Orga-Hinweise für Helfer (auf Wunsch mit QR-Code eines Orga-Links).',
-        '<b>Orga-Links</b> (Admin) für Helfer erstellen – mit Bezeichnung, z. B. „Anna“. Wer den Link öffnet, ist auf dem Gerät im Orga-Modus.',
+        '<b>Orga-Links</b> (Admin) für Helfer erstellen – mit Bezeichnung, z. B. „Anna“; später mit „Link anzeigen“ wieder abrufbar. Wer den Link öffnet, ist auf dem Gerät im Orga-Modus.',
     ])
     y = sub(y, 'Während der Con')
     y = bullets(y, [
@@ -239,6 +240,14 @@ def build():
         'beim Kneipenquiz Gruppen auslosen. Alles steht im Verlauf als „von Orga“.',
         '<b>Mitteilungen</b>: Ansage an alle, mit Push aufs Handy für alle, die Benachrichtigungen eingeschaltet haben.',
         '<b>Essensabfragen</b>: z. B. „Wer isst am Sonntag mittag mit?“ – mit Auswertung für die Küche.',
+    ])
+    y = sub(y, 'Wenn ihr euch selbst verpflegt', 52 * mm)
+    y = bullets(y, [
+        '<b>Con › Essensplan</b>: „Selbstversorger-Con“ einschalten und je Mahlzeit wählen: gemeinsam kochen, bestellen oder jeder für sich. '
+        'In den Essensabfragen können Teilnehmende dann angeben, dass sie mitkochen oder was sie mitbestellen.',
+        '<b>Teilnehmende › Kochen &amp; Einkaufen</b>: Kochteams einteilen, Bestellungen ergänzen und Rezepte für 1–4 Personen eintragen. '
+        'Die Einkaufsliste rechnet die Mengen für die jeweilige Zielgruppe hoch (z. B. nur vegan). Allgemeine Einkäufe behalten ihre feste Menge.',
+        '<b>Einkaufsliste und Kochplan</b> lassen sich drucken. Auf der Pinnwand sehen alle, wer kocht; Bestellwünsche mit Namen sieht nur die Orga.',
     ])
     y = sub(y, 'Nach der Con')
     y = bullets(y, [
@@ -249,7 +258,7 @@ def build():
     ])
 
     # ---------- Häufige Fragen ----------
-    y = heading(y, 'Häufige Fragen', 40 * mm)
+    y = heading(y, 'Häufige Fragen', 145 * mm)
     y = table(y, [
         ('Jemand hat keine Zugangs-Mail', 'Teilnehmende › Anmeldungen › Anmeldung öffnen › <b>„Zugang erneut schicken“</b>. Ohne Mailversand zeigt der Knopf '
                                           'die Links zum Weitergeben. Spam-Ordner prüfen lassen.'),

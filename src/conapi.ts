@@ -4,14 +4,15 @@ import { ARCHIVED_MSG, loadCon, orgaOf, type ConRow } from './con';
 import { board, buildBoard } from './board';
 import { changePin, identify, logoutPerson, me, orgaPeople, orgaSetPin, updateMe, peopleList, orgaCreatePerson, resolveName } from './people';
 import { addPlayer, createTable, drawGroups, editTable, join, joinWaitlist, leave, leaveWaitlist, removeSeat, setStatus, updateComment } from './tables';
-import { createOrgaKey, deleteOrgaKey, listOrgaKeys, orgaLogin, saveRooms, saveSettings } from './orga';
+import { createOrgaKey, deleteOrgaKey, listOrgaKeys, orgaLogin, saveRooms, saveSettings, showOrgaKey } from './orga';
 import { dmInbox, dmRead, sendDm } from './dm';
 import { chatUnread, getChat, postChat } from './chat';
 import { subscribe, testPush, unsubscribe } from './push';
 import { confirmReset, requestReset, setEmail } from './mail';
-import { answerMeal, deleteMealPoll, listMeals, mealReport, myMeals, saveMealPoll } from './meals';
+import { cookingAddEntry, cookingDeleteEntry, cookingDeleteRecipe, cookingOverview, cookingSaveRecipe } from './cooking';
+import { answerMeal, deleteMealPoll, listMeals, mealReport, myMeals, saveMealPoll, signupPollsOverview } from './meals';
 import { inviteManual, inviteOptout, inviteOverview, invitePrefill, inviteQueue, inviteSendNow } from './invites';
-import { assignRoom, checkIn, kitchen, linkBoard, regCsv, regDelete, regList, regUpdate, roomApply, roomProposal, capacityPreview, personFacts } from './regadmin';
+import { assignRoom, checkIn, kitchen, linkBoard, regCsv, regDelete, regList, regUpdate, roomApply, roomProposal, capacityPreview, personFacts, deleteAllergy, personMeal } from './regadmin';
 import { purgeBoard, purgeOverview, purgeRegistrations, qrCode } from './purge';
 import { mailingCreate, mailingOverview, mailingSendNow, mailingTest, decide, regMail } from './rundmail';
 import { quickPicksGet, quickPicksSave } from './quickpicks';
@@ -37,6 +38,7 @@ const plain: Record<string, H> = {
   'GET orga/keys': listOrgaKeys,
   'POST orga/keys': createOrgaKey,
   'POST orga/keys/delete': deleteOrgaKey,
+  'POST orga/keys/show': showOrgaKey,
   'POST orga/rooms': saveRooms,
   'POST orga/settings': saveSettings,
   'GET orga/people': orgaPeople,
@@ -69,6 +71,13 @@ const plain: Record<string, H> = {
   'GET orga/anmeldung': getRegAdmin,
   'GET orga/anmeldung/liste': regList,
   'GET orga/kueche': kitchen,
+  'GET orga/essensfragen': signupPollsOverview,
+  'GET orga/kochen': cookingOverview,
+  'POST orga/kochen/eintrag': cookingAddEntry,
+  'POST orga/kochen/eintrag-loeschen': cookingDeleteEntry,
+  'POST orga/kochen/rezept': cookingSaveRecipe,
+  'POST orga/kochen/rezept-loeschen': cookingDeleteRecipe,
+  'POST orga/kueche/allergie-loeschen': deleteAllergy,
   'POST orga/qr': qrCode,
   'GET orga/datenschutz': purgeOverview,
   'POST orga/datenschutz/anmeldungen': purgeRegistrations,
@@ -119,7 +128,7 @@ const tableActions: Record<string, HId> = {
 };
 
 /** POSTs, nach denen sich die Pinnwand nicht ändert (kein Live-Signal nötig). */
-const QUIET = new Set(['identify', 'name', 'me', 'me/pin', 'me/logout', 'seen', 'market/read', 'dm/read', 'push/subscribe', 'push/unsubscribe', 'push/test', 'me/email', 'pin-reset/request', 'pin-reset/confirm', 'orga/login', 'orga/keys', 'orga/keys/delete', 'orga/qr', 'konto/login', 'konto/sitzung', 'konto/einrichten', 'konto/einrichten/pruefen', 'konto/vergessen']);
+const QUIET = new Set(['identify', 'name', 'me', 'me/pin', 'me/logout', 'seen', 'market/read', 'dm/read', 'push/subscribe', 'push/unsubscribe', 'push/test', 'me/email', 'pin-reset/request', 'pin-reset/confirm', 'orga/login', 'orga/keys', 'orga/keys/delete', 'orga/keys/show', 'orga/qr', 'konto/login', 'konto/sitzung', 'konto/einrichten', 'konto/einrichten/pruefen', 'konto/vergessen']);
 
 /** Alles unter /api/c/<kürzel>/… */
 export async function handleConApi(req: Request, env: Env, url: URL, slug: string, rest: string): Promise<Response> {
@@ -188,8 +197,8 @@ async function route(req: Request, env: Env, url: URL, con: ConRow, rest: string
   if (m && req.method === 'POST') return accessReset(req, env, con, m[1]);
   m = rest.match(/^orga\/anmeldung\/reg\/([0-9a-f-]{36})(\/delete)?$/);
   if (m && req.method === 'POST') return (m[2] ? regDelete : regUpdate)(req, env, con, m[1]);
-  m = rest.match(/^orga\/anmeldung\/person\/([0-9a-f-]{36})\/(zimmer|checkin|pinnwand|angaben)$/);
-  if (m && req.method === 'POST') return ({ zimmer: assignRoom, checkin: checkIn, pinnwand: linkBoard, angaben: personFacts } as Record<string, HId>)[m[2]](req, env, con, m[1]);
+  m = rest.match(/^orga\/anmeldung\/person\/([0-9a-f-]{36})\/(zimmer|checkin|pinnwand|angaben|essen)$/);
+  if (m && req.method === 'POST') return ({ zimmer: assignRoom, checkin: checkIn, pinnwand: linkBoard, angaben: personFacts, essen: personMeal } as Record<string, HId>)[m[2]](req, env, con, m[1]);
   m = rest.match(/^orga\/anmeldung\/(zimmerarten|zimmer)\/([0-9a-f-]{36})(\/delete)?$/);
   if (m && req.method === 'POST') {
     if (m[1] === 'zimmerarten' && m[3]) return deleteLodgingType(req, env, con, m[2]);

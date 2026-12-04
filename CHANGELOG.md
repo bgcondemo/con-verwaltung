@@ -2,6 +2,33 @@
 
 Neue Versionen übernehmen: siehe [docs/Update.md](docs/Update.md).
 
+## 0.31.1 – Dezember 2026
+
+- **Essensplan:** Ein Tag pro Karte, auf breiten Bildschirmen eine Zeile pro Mahlzeit. Hinweise und Gerichte lassen sich bei Bedarf aufklappen.
+- **Rezepte und allgemeine Einkaufsliste:** Auf dem Smartphone steht der Name oben, darunter Menge und Einheit nebeneinander. Auf breiten Bildschirmen steht alles in einer Zeile. Neue Rezepte starten mit nur einer leeren Zutatenzeile.
+
+## 0.31.0 – Dezember 2026
+
+- **Selbstversorger-Cons** (Con › Essensplan, Schalter „Selbstversorger-Con“, aus = alles wie bisher): Für jede Mahlzeit stellt die Orga ein, ob **gemeinsam gekocht**, **bestellt** oder **jeder für sich** gegessen wird, mit Hinweis. Die Pinnwand zeigt das unter Infos › Essen.
+- **„Ich koche mit“ / „Ich bestelle mit“** in beiden Essensabfragen: in der Essensabfrage der Pinnwand und in der Essensfrage bei der Anmeldung. Wer mitisst, kann bei „kochen“ ankreuzen, dass er mitkocht (Gericht freiwillig), und bei „bestellen“ seinen Wunsch eintragen. Wer kocht, sehen alle auf der Pinnwand; Bestellwünsche mit Namen nur die Orga. „Meine Anmeldung“ zeigt die Angaben (bei mehreren Mahlzeiten je Frage jetzt mit Mahlzeit und Tag statt nur dem Titel).
+- **Teilnehmende › Kochen & Einkaufen** (Verwaltung): je Mahlzeit Mitessende, wer kocht, **Kochteams einteilen**, **Bestellliste** (auch von Hand ergänzen). **Rezepte** mit Mengen für 1–4 Personen und Zielgruppe (alle / normal / vegetarisch / vegan / vegetarisch und vegan) werden auf die Mitessenden laut Küche hochgerechnet; dazu eine **allgemeine Einkaufsliste** (Öl, Salz …). **Einkaufsliste drucken** (gesamt, allgemein, je Mahlzeit, zum Abhaken) und **Kochplan drucken**.
+- Datenschutz: Koch- und Bestellangaben aus der Anmeldung werden mit den Anmeldedaten gelöscht, die der Pinnwand mit den Pinnwand-Daten.
+- README, Anleitungen, Datenschutz-Vorlage nachgezogen. (Migration 0033)
+
+## 0.30.0 – Dezember 2026
+
+- **Essensfrage bei der Anmeldung** (Con › Essensplan): z. B. „Mittag am letzten Tag abfragen“ – manche reisen früher ab. Die Anmeldung fragt das als Pflicht „ja oder nein“ für jede Person, die an diesem Tag da ist (Übernachtung bis zum Abreisetag oder Tagesgast an dem Tag). „Änderbar bis“ ist freiwillig: bis dahin ändern Teilnehmende ihre Antwort unter „Meine Anmeldung“, sonst nur die Orga. Die Antworten zählen in der Küche (ohne doppelt zu zählen), stehen mit Namen im Essensplan, in der Anmeldeliste (dort von der Orga änderbar) und im CSV. Diese Frage erscheint nicht auf der Pinnwand; die bisherigen Essensabfragen der Pinnwand bleiben, wie sie sind.
+- **Einladungen erst prüfen, dann verschicken:** „Per Mail einladen“ und „Einladungen prüfen und verschicken“ führen zu einer Prüfseite – oben Hinweise (Anmeldung nicht offen, Datenschutz- oder Zahlungstext fehlt, Mailversand, Tagesgrenze, ungespeicherte Änderungen), dann alles, was die Anmeldung abfragt und was nicht (je mit „ändern“), und die Einladung als Beispiel. Erst dort „Jetzt … verschicken“.
+- Behoben: Beim Ändern einer Anmeldung gingen Geschlecht und Rauchen im Formular verloren (Übernachtungsgäste mussten das Geschlecht neu wählen).
+- README, Admin-Anleitung, Datenschutz-Vorlage nachgezogen. (Migration 0032)
+
+## 0.29.0 – Dezember 2026
+
+- **Orga-Links wieder anzeigen:** Unter Admin › Orga-Links zeigt „Link anzeigen“ einen vergebenen Link erneut an (mit „Kopieren“). Gilt für Links, die ab diesem Update angelegt werden; sie werden dafür zusätzlich verschlüsselt gespeichert (Schlüssel aus dem Einrichtungscode). Ältere Links bleiben gültig, lassen sich aber nicht mehr anzeigen – bei Bedarf neu erstellen und den alten sperren.
+- **Allergie-Angaben löschen** (nur Admins): in der Anmeldeliste bei der Person und in der Küche bei jedem Eintrag ein „Löschen“ – für offensichtlich falsche oder Spaß-Einträge. In der Küche auch für Hinweise aus Essensabfragen.
+- **Schnellauswahl beim Tisch eröffnen kürzer:** Knöpfe „Quiz“, „BotC“ und „Filler“ (der volle Name wird weiterhin als Spiel eingetragen). Hinweise entsprechend: „Für mehr bitte „Quiz“ wählen.“
+- **Eigene Spiele in der Schnellauswahl: bis zu 100 Plätze** (bisher 30) – auch beim Tisch eröffnen mit diesem Spielnamen. Normale Spiele bleiben bei 30. Der Hinweis „Höchstens 16“ in der Verwaltung heißt jetzt klar „Bis zu 16 eigene Spiele“.
+
 ## 0.28.2 – Dezember 2026
 
 - Zimmerplan › Vorschlag: Der Grund „gleiche Anmeldung“ nennt jetzt Anmeldenummer und Mitbewohner, z. B. „gleiche Anmeldung VPSCON27-0012 mit Ben Becker, Clara Conrad“ – mehrere Gruppen sind so unterscheidbar. Wird eine Gruppe geteilt, steht dabei, mit wem die Person im Zimmer bleibt.
