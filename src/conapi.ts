@@ -9,7 +9,8 @@ import { dmInbox, dmRead, sendDm } from './dm';
 import { chatUnread, getChat, postChat } from './chat';
 import { subscribe, testPush, unsubscribe } from './push';
 import { confirmReset, requestReset, setEmail } from './mail';
-import { cookingAddEntry, cookingDeleteEntry, cookingDeleteRecipe, cookingOverview, cookingSaveRecipe } from './cooking';
+import { libraryDelete, libraryList, libraryReset, librarySave } from './recipes';
+import { cookingAddEntry, cookingDeleteEntry, cookingDeleteRecipe, cookingOverview, cookingSaveRecipe, cookingTeamPeople } from './cooking';
 import { answerMeal, deleteMealPoll, listMeals, mealReport, myMeals, saveMealPoll, signupPollsOverview } from './meals';
 import { inviteManual, inviteOptout, inviteOverview, invitePrefill, inviteQueue, inviteSendNow } from './invites';
 import { assignRoom, checkIn, kitchen, linkBoard, regCsv, regDelete, regList, regUpdate, roomApply, roomProposal, capacityPreview, personFacts, deleteAllergy, personMeal } from './regadmin';
@@ -73,6 +74,11 @@ const plain: Record<string, H> = {
   'GET orga/kueche': kitchen,
   'GET orga/essensfragen': signupPollsOverview,
   'GET orga/kochen': cookingOverview,
+  'GET orga/kochen/team-personen': cookingTeamPeople,
+  'GET orga/rezeptsammlung': libraryList,
+  'POST orga/rezeptsammlung/speichern': librarySave,
+  'POST orga/rezeptsammlung/loeschen': libraryDelete,
+  'POST orga/rezeptsammlung/zuruecksetzen': libraryReset,
   'POST orga/kochen/eintrag': cookingAddEntry,
   'POST orga/kochen/eintrag-loeschen': cookingDeleteEntry,
   'POST orga/kochen/rezept': cookingSaveRecipe,
@@ -142,7 +148,7 @@ export async function handleConApi(req: Request, env: Env, url: URL, slug: strin
   const res = await route(req, env, url, con, rest);
   if (req.method === 'POST' && res.ok) {
     if (MESSAGE.test(rest)) { const to = res.headers.get('x-notify'); res.headers.delete('x-notify'); if (to) await notifyPersons(env, con.id, to.split(',')); }
-    else if (!QUIET.has(rest) && !/^(orga\/)?(anmeldung|einladung|rundmail|textbausteine)/.test(rest) && !/^konto\//.test(rest)) await notify(env, con.id); // Anmeldung ändert die Pinnwand nicht
+    else if (!QUIET.has(rest) && !/^(orga\/)?(anmeldung|einladung|rundmail|textbausteine|rezeptsammlung)/.test(rest) && !/^konto\//.test(rest)) await notify(env, con.id); // Anmeldung ändert die Pinnwand nicht
   }
   return res;
 }
