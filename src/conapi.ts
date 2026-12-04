@@ -1,8 +1,8 @@
 import type { Env } from './env';
 import { ApiError } from './http';
-import { loadCon, orgaOf, type ConRow } from './con';
+import { ARCHIVED_MSG, loadCon, orgaOf, type ConRow } from './con';
 import { board, buildBoard } from './board';
-import { changePin, identify, logoutPerson, me, orgaPeople, orgaSetPin, updateMe, peopleList, orgaCreatePerson } from './people';
+import { changePin, identify, logoutPerson, me, orgaPeople, orgaSetPin, updateMe, peopleList, orgaCreatePerson, resolveName } from './people';
 import { addPlayer, createTable, drawGroups, editTable, join, joinWaitlist, leave, leaveWaitlist, removeSeat, setStatus, updateComment } from './tables';
 import { createOrgaKey, deleteOrgaKey, listOrgaKeys, orgaLogin, saveRooms, saveSettings } from './orga';
 import { dmInbox, dmRead, sendDm } from './dm';
@@ -13,7 +13,8 @@ import { answerMeal, deleteMealPoll, listMeals, mealReport, myMeals, saveMealPol
 import { inviteManual, inviteOptout, inviteOverview, invitePrefill, inviteQueue, inviteSendNow } from './invites';
 import { assignRoom, checkIn, kitchen, linkBoard, regCsv, regDelete, regList, regUpdate } from './regadmin';
 import { purgeBoard, purgeOverview, purgeRegistrations, qrCode } from './purge';
-import { mailingCreate, mailingOverview, mailingSendNow, mailingTest } from './rundmail';
+import { mailingCreate, mailingOverview, mailingSendNow, mailingTest, decide, regMail } from './rundmail';
+import { quickPicksGet, quickPicksSave } from './quickpicks';
 import { templateDelete, templateSave, templatesOverview } from './textvars';
 import { accessReset, accessSend, accessSendAll, accountForgot, accountLogin, accountSession, accountSetup, accountSetupCheck } from './accounts';
 import { boardAccess, cancelRegistration, deleteRegistration, myRegistration, resendLink, signup, signupForm, updateRegistration } from './signup';
@@ -74,6 +75,9 @@ const plain: Record<string, H> = {
   'POST orga/datenschutz/pinnwand': purgeBoard,
   'GET orga/rundmail': mailingOverview,
   'POST orga/rundmail': mailingCreate,
+  'POST orga/anmeldung/entscheiden': decide,
+  'GET orga/schnellauswahl': quickPicksGet,
+  'POST orga/schnellauswahl': quickPicksSave,
   'POST orga/rundmail/probe': mailingTest,
   'POST orga/rundmail/senden': mailingSendNow,
   'GET orga/textbausteine': templatesOverview,
@@ -95,6 +99,7 @@ const plain: Record<string, H> = {
   'POST anmeldung/link': resendLink,
   'POST anmeldung/pinnwand': boardAccess,
   'GET people': peopleList,
+  'POST name': resolveName,
   'POST orga/people/create': orgaCreatePerson,
   'POST konto/login': accountLogin,
   'POST konto/sitzung': accountSession,
@@ -111,7 +116,7 @@ const tableActions: Record<string, HId> = {
 };
 
 /** POSTs, nach denen sich die Pinnwand nicht ändert (kein Live-Signal nötig). */
-const QUIET = new Set(['identify', 'me', 'me/pin', 'me/logout', 'seen', 'market/read', 'dm/read', 'push/subscribe', 'push/unsubscribe', 'push/test', 'me/email', 'pin-reset/request', 'pin-reset/confirm', 'orga/login', 'orga/keys', 'orga/keys/delete', 'orga/qr', 'konto/login', 'konto/sitzung', 'konto/einrichten', 'konto/einrichten/pruefen', 'konto/vergessen']);
+const QUIET = new Set(['identify', 'name', 'me', 'me/pin', 'me/logout', 'seen', 'market/read', 'dm/read', 'push/subscribe', 'push/unsubscribe', 'push/test', 'me/email', 'pin-reset/request', 'pin-reset/confirm', 'orga/login', 'orga/keys', 'orga/keys/delete', 'orga/qr', 'konto/login', 'konto/sitzung', 'konto/einrichten', 'konto/einrichten/pruefen', 'konto/vergessen']);
 
 /** Alles unter /api/c/<kürzel>/… */
 export async function handleConApi(req: Request, env: Env, url: URL, slug: string, rest: string): Promise<Response> {
@@ -119,6 +124,7 @@ export async function handleConApi(req: Request, env: Env, url: URL, slug: strin
   // Live-Verbindung (WebSocket) zum Durable Object dieser Con
   if (rest === 'live' && req.method === 'GET') {
     if (con.status === 'draft' && !(await orgaOf(req, env, con)).orga) throw new ApiError(404, 'Diese Con gibt es nicht.');
+    if (con.status === 'archived' && !(await orgaOf(req, env, con)).admin) throw new ApiError(410, ARCHIVED_MSG, { archived: true });
     return env.HUB.get(env.HUB.idFromName(con.id)).fetch(req);
   }
   const res = await route(req, env, url, con, rest);
@@ -149,7 +155,12 @@ async function notify(env: Env, conId: string) {
 async function route(req: Request, env: Env, url: URL, con: ConRow, rest: string): Promise<Response> {
   const isOrgaPath = rest.startsWith('orga/');
   if (con.status === 'draft' && rest !== 'orga/login' && rest !== 'board' && !(await orgaOf(req, env, con)).orga) throw new ApiError(404, 'Diese Con gibt es nicht.');
-  if (con.status === 'archived' && req.method === 'POST' && !isOrgaPath && !rest.startsWith('me') && rest !== 'einladung/abmelden') throw new ApiError(403, 'Diese Con ist archiviert – nur noch zum Ansehen.');
+  // Archiviert: nur noch der Admin sieht die Con (nur ansehen); alle anderen bekommen den Hinweis, dass sie vorbei ist.
+  // Abmelden von Einladungen geht immer (Datenschutz).
+  if (con.status === 'archived' && rest !== 'einladung/abmelden') {
+    if (!(await orgaOf(req, env, con)).admin) throw new ApiError(410, ARCHIVED_MSG, { archived: true });
+    if (req.method === 'POST' && !isOrgaPath && !rest.startsWith('me') && rest !== 'seen') throw new ApiError(403, 'Diese Con ist archiviert – nur noch zum Ansehen.');
+  }
   const h = plain[req.method + ' ' + rest];
   if (h) return h(req, env, con, url);
   let m = rest.match(/^tables\/([0-9a-f-]{36})\/chat$/);
@@ -166,6 +177,8 @@ async function route(req: Request, env: Env, url: URL, con: ConRow, rest: string
   if (m && req.method === 'POST') return answerMeal(req, env, con, m[1]);
   m = rest.match(/^orga\/mealpolls\/([0-9a-f-]{36})\/(delete|report)$/);
   if (m) return (m[2] === 'delete' ? deleteMealPoll : mealReport)(req, env, con, m[1]);
+  m = rest.match(/^orga\/anmeldung\/reg\/([0-9a-f-]{36})\/mail$/);
+  if (m && req.method === 'POST') return regMail(req, env, con, m[1]);
   m = rest.match(/^orga\/anmeldung\/reg\/([0-9a-f-]{36})\/zugang$/);
   if (m && req.method === 'POST') return accessSend(req, env, con, m[1]);
   m = rest.match(/^orga\/anmeldung\/person\/([0-9a-f-]{36})\/zugang-zuruecksetzen$/);

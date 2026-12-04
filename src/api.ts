@@ -6,6 +6,7 @@ import { PBKDF2_ITERATIONS, hashPassword, randomToken, safeEqual, sha256Hex, ver
 import { conInput, password, text } from './validate';
 import { checkLock, clearFails, clientIp, recordFail } from './lock';
 import { handleConApi } from './conapi';
+import { archiveAtMs, autoArchive, dueForArchive, type ConRow } from './con';
 import { pushKey } from './push';
 import { getMailCfg, mailBudget, mailCfg, saveMailCfg, sendMail, testMail } from './mail';
 import { base32Encode, groupSecret, newSecret, otpauthUri, verifyCode } from './totp';
@@ -108,7 +109,6 @@ async function startTheme(env: Env): Promise<{ theme: string; auto: boolean }> {
 }
 
 /* ---------- Cons ---------- */
-interface ConRow { id: string; slug: string; name: string; subtitle: string; first_day: string; last_day: string; start_time: string; end_time: string; time_zone: string; status: string; }
 const publicCon = (c: ConRow) => ({
   slug: c.slug, name: c.name, subtitle: c.subtitle, firstDay: c.first_day, lastDay: c.last_day,
   startTime: c.start_time, endTime: c.end_time, timeZone: c.time_zone, status: c.status,
@@ -467,9 +467,11 @@ const routes: Record<string, Handler> = {
   /** Öffentlich: laufende und archivierte Cons; Admin sieht auch Entwürfe. */
   'GET /api/cons': async (req, env) => {
     const admin = await isAdmin(req, env);
+    await autoArchive(env); // eine Woche nach dem Ende: archiviert
+    // Entwürfe und archivierte Cons sieht nur der Admin
     const { results } = await env.DB.prepare(
-      `SELECT * FROM cons ${admin ? '' : "WHERE status != 'draft'"} ORDER BY first_day DESC, name`).all<ConRow>();
-    return json({ cons: results.map(publicCon) });
+      `SELECT * FROM cons ${admin ? '' : "WHERE status = 'active'"} ORDER BY first_day DESC, name`).all<ConRow>();
+    return json({ cons: results.map(c => ({ ...publicCon(c), ...(admin ? { archiveAtMs: archiveAtMs(c) } : {}) })) });
   },
 
   /** Neue Con; mit copyFrom (Kürzel einer bestehenden Con) werden Räume, Aussehen und Einstellungen übernommen. */
@@ -487,7 +489,8 @@ const routes: Record<string, Handler> = {
     if (src) {
       let s: Record<string, unknown> = {};
       try { s = JSON.parse(src.settings || '{}'); } catch { /* leer */ }
-      const keep = { signupOnlyDuring: s.signupOnlyDuring, logoUrl: s.logoUrl, faviconUrl: s.faviconUrl, theme: s.theme, tableFields: s.tableFields }; // Zeitangaben und Essenszeiten gehören zur alten Con
+      // Zeitangaben, Essenszeiten und Personen gehören zur alten Con; Aussehen, Tischfelder und Namensregel werden übernommen
+      const keep = { signupOnlyDuring: s.signupOnlyDuring, logoUrl: s.logoUrl, faviconUrl: s.faviconUrl, theme: s.theme, tableFields: s.tableFields, ...(s.nameMode === 'nick' ? { nameMode: 'nick' } : {}), ...(s.quickPicks ? { quickPicks: s.quickPicks } : {}) };
       stmts.push(env.DB.prepare('UPDATE cons SET settings = ?, subtitle = CASE WHEN subtitle = \'\' THEN ? ELSE subtitle END WHERE id = ?').bind(JSON.stringify(keep), src.subtitle, id));
       stmts.push(env.DB.prepare('INSERT INTO rooms (id, con_id, name, name_key, hint, sort) SELECT lower(hex(randomblob(16))), ?, name, name_key, hint, sort FROM rooms WHERE con_id = ?').bind(id, src.id));
       stmts.push(...await copyRegistrationSetup(env, src.id, id, c.slug));
@@ -502,8 +505,12 @@ const routes: Record<string, Handler> = {
     await requireAdmin(req, env);
     const b = await readBody(req), status = String(b.status);
     if (!['draft', 'active', 'archived'].includes(status)) throw new ApiError(400, 'Ungültiger Status.');
-    const r = await env.DB.prepare('UPDATE cons SET status = ?, rev = rev + 1 WHERE slug = ?').bind(status, String(b.slug ?? '')).run();
-    if (!r.meta.changes) throw new ApiError(404, 'Diese Con gibt es nicht.');
+    const c = await env.DB.prepare('SELECT * FROM cons WHERE slug = ?').bind(String(b.slug ?? '')).first<ConRow>();
+    if (!c) throw new ApiError(404, 'Diese Con gibt es nicht.');
+    // Wieder aktiv nach dem automatischen Archivieren: bewusst sichtbar lassen (sonst gleich wieder archiviert)
+    const keep = status === 'active' && dueForArchive({ ...c, status: 'active', settings: JSON.stringify({ ...JSON.parse(c.settings || '{}'), keepActive: false }) } as ConRow);
+    await env.DB.prepare(`UPDATE cons SET status = ?, rev = rev + 1, settings = ${keep ? "json_set(COALESCE(NULLIF(settings, ''), '{}'), '$.keepActive', json('true'))" : "json_remove(COALESCE(NULLIF(settings, ''), '{}'), '$.keepActive')"} WHERE id = ?`)
+      .bind(status, c.id).run();
     return json({ ok: true, status });
   },
 
@@ -547,7 +554,7 @@ async function copyRegistrationSetup(env: Env, fromId: string, toId: string, slu
     let d: Record<string, unknown> = {};
     try { d = JSON.parse(rs.data); } catch { /* leer */ }
     const copy = { ...d, enabled: false, opensAt: '', closesAt: '', editUntil: '', refPrefix: defaultRegSettings({ slug }).refPrefix };
-    out.push(env.DB.prepare('INSERT INTO reg_settings (con_id, data, updated_ms) VALUES (?, ?, ?)').bind(toId, JSON.stringify(copy), Date.now()));
+    out.push(env.DB.prepare('INSERT OR REPLACE INTO reg_settings (con_id, data, updated_ms) VALUES (?, ?, ?)').bind(toId, JSON.stringify(copy), Date.now()));
   }
   const types = (await env.DB.prepare('SELECT * FROM lodging_types WHERE con_id = ?').bind(fromId).all<Record<string, any>>()).results;
   const rooms = (await env.DB.prepare('SELECT type_id, label, label_key, sort FROM lodgings WHERE con_id = ?').bind(fromId).all<Record<string, any>>()).results;

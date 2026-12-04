@@ -2,6 +2,45 @@
 
 Neue Versionen übernehmen: siehe [docs/Update.md](docs/Update.md).
 
+## 0.21.0 – Dezember 2026
+
+- **Schnellauswahl beim Tisch eröffnen** – neuer Bereich Verwaltung › Pinnwand › „Schnellauswahl“ (Admin und Orga):
+  - Neu eingebaut: **🃏 Fillergames** – 1 Std., 6 Plätze, „Kleine Spiele, während auf andere Mitspieler gewartet wird.“
+  - Kneipenquiz, Blood on the Clocktower und Fillergames lassen sich je Con einzeln ein- und ausblenden.
+  - **Eigene Spiele** für die Con (bis 16): Symbol aus einer Auswahl, Titel, Dauer, Plätze, Beschreibung und ob der Ersteller mitspielt. Ein Tipp beim „Tisch eröffnen“ füllt alles vor; danach lässt sich alles ändern.
+  - „Neue Con aus Vorlage“ übernimmt die Schnellauswahl.
+- Orga-Hinweise, Anleitung für Veranstalter und README nachgezogen.
+
+## 0.20.0 – Dezember 2026
+
+- **Anmeldung in drei Schritten** (Standard, abschaltbar unter Anmeldung einrichten › „Plätze vergibt die Orga“):
+  1. Wer sich anmeldet, bekommt nur eine **Eingangsbestätigung** – ohne Link, ohne Zahlungsinfos. Die Anmeldung steht auf „Eingegangen“.
+  2. Unter Teilnehmende › Anmeldungen hakst du an, wer kommen kann: **Zusage + Zahlungsaufforderung** (Betrag, Verwendungszweck und euer Zahlungstext über den Platzhalter {Zahlung}; Helfer und kostenlose Anmeldungen bekommen „nichts zu überweisen“ und gleich ihren Zugang), oder wer auf die **Warteliste** kommt (mit Entschuldigung). Beide Texte sind vorausgefüllt, als Textbausteine speicherbar und werden vor dem Versand geprüft; verschickt wird über die Warteschlange. Jede dieser Mails enthält den persönlichen Link zur Anmeldung.
+  3. Setzt du „Bezahlt“, kommt automatisch die **Zahlungsbestätigung mit dem Pinnwand-Zugang**.
+- **„✉️ Mail schreiben“** bei jeder Anmeldung: Mail an genau diese Person (oder eine Begleitperson mit eigener Adresse), mit Platzhaltern und Textbausteinen. Ohne Mailversand öffnet sich das Mailprogramm.
+- Der Link auf dem Gerät der Anmeldung bleibt gültig, auch wenn die Orga eine Mail mit neuem Link schickt (z. B. beim Nachrücken).
+- **Unbekannte Con-Adresse** (z. B. Tippfehler): nur noch der Hinweis „Diese Con gibt es nicht“ mit Knopf zur Startseite – keine leere Pinnwand und keine Eingabefelder mehr (Befund aus der QA-Prüfung).
+- „Neue Con aus Vorlage“ übernimmt auch die Einstellung „nur Nicknamen“. Namen und PINs gehören weiterhin nur zu ihrer Con.
+- Orga-Hinweise, Anleitung für Veranstalter und README nachgezogen.
+
+## 0.19.0 – Dezember 2026
+
+- **Namen nach einem Schema:** Überall, wo man sich auf der Pinnwand einträgt (Tisch eröffnen, Mitspielen, Wiedererkennen, Spiele, Flohmarkt, Mitspieler ohne Handy, Person anlegen), gibt es Vorname und Nachname. Angezeigt wird „Anna Al.“, bei Gleichstand „Anna Alb.“, der Nickname freiwillig in Klammern. Wieder anmelden geht mit Vor- und Nachnamen und PIN.
+- **Nur Nicknamen** (Pinnwand › Personen & PINs): Dann ist der Nickname der Name, Vor- und Nachname werden auf der Pinnwand nicht abgefragt; in der Anmeldung ist der Nickname Pflicht. Bestehende Namen bleiben, ändern geht je Person.
+- **Helfer, ohne Kosten:** eigener Haken je Anmeldung statt Betrag 0 (bisher mit 0 € eingetragene Anmeldungen gelten als Helfer). Schon beim Einladen anhakbar: Die Einladungsmail sagt, dass sie nichts zahlen, die Anmeldeseite zeigt es, und die Anmeldung ist gleich kostenlos.
+- **Ankunft** (Teilnehmende): alle bestätigten Personen alphabetisch, „angekommen“ zum Abhaken, daneben das zugewiesene Zimmer. In der Anmeldeliste gibt es den Haken nicht mehr.
+- **Allergien, vegan, vegetarisch:** „🌾 Allergie!“ hinter dem Namen in der Anmeldeliste (Filter „Mit Allergie“); in Küche und Essensplan oben deutlich mit Namen, auch im Küchen-Ausdruck – ebenso, wer vegan oder vegetarisch isst.
+- **Vergangene Cons:** Die Startseite hat vier Bereiche: laufende und kommende, Entwürfe, vergangene (eine Woche nach dem Ende für alle sichtbar), archivierte (nur Admins). Archiviert wird automatisch; alle anderen sehen bei einer archivierten Con nur „Diese Con ist vorbei“.
+- Einladungen zeigen den aktuellen Stand der Anmeldung (vorher blieb nach dem Öffnen der Anmeldung im selben Fenster „noch nicht offen“ stehen).
+- Datenschutz-Vorlage, Aushang, Orga-Hinweise, Anleitung für Veranstalter und README nachgezogen.
+
+## 0.18.0 – Dezember 2026
+
+- **Startseite in drei Bereichen:** „Laufende und kommende Cons“, „Entwürfe“ (nur Admins) und „Archivierte Cons“ (neueste zuerst). Archivierte Cons tragen das Abzeichen „Archiviert“, vorbei, aber noch nicht archiviert: „Vorbei“. Admins sehen alle drei Bereiche immer, leere mit kurzem Hinweis.
+- **Admin-/Orga-Balken auf der Pinnwand:** kurz „🛡️ Admin“ bzw. „🛡️ Orga“; als Admin neuer Knopf **„🏠 Startseite“**; der Knopf zum Beenden heißt jetzt **„Admin-Modus beenden“** bzw. **„Orga-Modus beenden“**.
+- **Zimmernamen** (Anmeldung einrichten › Übernachtung & Zimmer) sind deutlich als aufklappbar zu erkennen: „✏️ Zimmernamen ändern“ mit Pfeil und kurzer Anleitung.
+- Archivierte Cons: Die Pinnwand meldet beim Öffnen keinen Fehler mehr.
+
 ## 0.17.0 – Dezember 2026
 
 - **Übersichtlicheres Menü in der Verwaltung:** Links stehen nur noch die fünf Gruppen **Con**, **Anmeldung einrichten**, **Teilnehmende**, **Pinnwand** und **Admin**, jede mit einer kurzen Zeile, was drin ist, und der Zahl der Bereiche. Ein Klick klappt eine Gruppe auf und die anderen zu. „Anmeldung einrichten“ steht jetzt vor „Teilnehmende“. Am Handy dieselbe Liste mit großen Feldern; „‹ Alle Bereiche“ führt zurück, die zuletzt offene Gruppe bleibt offen. Wer über einen Link direkt in einen Bereich springt, sieht dessen Gruppe aufgeklappt.

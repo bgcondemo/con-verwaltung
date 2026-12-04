@@ -239,7 +239,8 @@ export function pinSections(k) {
   function secPeople() {
     if (!people) { if (peopleErr) return failed(peopleErr, loadPeople); loadPeople(); return el('p', { class: 'help', text: 'Lädt …' }); }
     if (!board) { if (boardErr) return failed(boardErr, () => loadBoard(true)); loadBoard(); return el('p', { class: 'help', text: 'Lädt …' }); }
-    const q = peopleQ.trim().toLowerCase(), shown = people.filter(p => !q || (p.name + ' ' + (p.nickname || '')).toLowerCase().includes(q));
+    const nmode = (board && board.con && board.con.nameMode) || 'voll', full = nmode === 'voll';
+    const q = peopleQ.trim().toLowerCase(), shown = people.filter(p => !q || (p.name + ' ' + (p.nickname || '') + ' ' + (p.firstName || '') + ' ' + (p.lastName || '')).toLowerCase().includes(q));
     const search = el('input', { type: 'search', placeholder: 'Name suchen', value: peopleQ, 'aria-label': 'Name suchen', id: 'people-q',
       oninput: e => { peopleQ = e.target.value; rerender(); } });
     const rows = shown.map(p => {
@@ -250,13 +251,23 @@ export function pinSections(k) {
       if (p.hasEmail) facts.push('E-Mail hinterlegt');
       const head = el('div', { class: 'type-h' },
         el('button', { class: 'linkish grow', type: 'button', 'aria-expanded': String(open), onclick: () => { personOpen = open ? '' : p.id; rerender(); } },
-          el('b', { text: p.name + (p.nickname ? ' (' + p.nickname + ')' : '') }), el('small', { text: facts.join(' · ') })),
+          el('b', { text: p.name + (p.nickname ? ' (' + p.nickname + ')' : '') }), el('small', { text: (p.firstName ? p.firstName + ' ' + p.lastName + ' · ' : '') + facts.join(' · ') })),
         el('span', { class: 'badge ' + (p.account || p.hasPin ? 'active' : 'draft'), text: p.account ? 'Konto ✓' : p.hasPin ? 'PIN ✓' : 'keine PIN' }));
       if (!open) return el('div', { class: 'type' }, head);
-      const nm = input({ max: 50, value: p.name, label: 'Name' }), nk = input({ max: 30, value: p.nickname || '', label: 'Nickname' });
+      // Vor- + Nachname (Name wird daraus gebildet) bzw. nur der Nickname – je nach Namensregel der Con
+      const fn = input({ max: 20, value: p.firstName || '', label: 'Vorname' }), ln = input({ max: 30, value: p.lastName || '', label: 'Nachname' });
+      const nm = input({ max: 50, value: p.name, label: full ? 'Pinnwand-Name' : nmode === 'nick' ? 'Nickname' : 'Name' }), nk = input({ max: 8, value: p.nickname || '', label: 'Nickname' });
+      if (full) nm.disabled = true;
       const ren = btn('Name ändern', 'btn-soft btn-sm', () => busy(ren, async () => {
-        const to = nm.value.trim().replace(/\s+/g, ' '); if (!to) throw new Error('Bitte einen Namen eintragen.');
-        const r = await api('orga/people/' + p.id + '/rename', { name: to, nickname: nk.value.trim() });
+        let body;
+        if (full) {
+          if (!fn.value.trim() || !ln.value.trim()) throw new Error('Bitte Vor- und Nachnamen eintragen – daraus wird der Name auf der Pinnwand („Anna Al.“).');
+          body = { firstName: fn.value.trim(), lastName: ln.value.trim(), nickname: nk.value.trim() };
+        } else {
+          const to = nm.value.trim().replace(/\s+/g, ' '); if (!to) throw new Error('Bitte einen Namen eintragen.');
+          body = nmode === 'nick' ? { nickname: to } : { name: to, nickname: nk.value.trim() };
+        }
+        const r = await api('orga/people/' + p.id + '/rename', body);
         await afterPeople('Gespeichert: „' + r.name + '“.');
       }));
       const pin = el('input', { type: 'text', inputmode: 'numeric', maxlength: 4, placeholder: 'Neue PIN', autocomplete: 'off', 'aria-label': 'Neue PIN für ' + p.name, class: 'pin-input' });
@@ -279,7 +290,8 @@ export function pinSections(k) {
         await api('orga/people/' + p.id + '/delete', {}); personOpen = ''; await afterPeople('„' + p.name + '“ gelöscht.');
       }));
       return el('div', { class: 'type' }, head, el('div', { class: 'type-f' },
-        el('div', { class: 'cols' }, field('Name', nm), field('Nickname', nk, null, 'freiwillig')), el('div', { class: 'actions' }, ren),
+        full ? el('div', { class: 'cols' }, field('Vorname', fn), field('Nachname', ln)) : null,
+        el('div', { class: 'cols' }, field(full ? 'Pinnwand-Name (wird gebildet)' : nmode === 'nick' ? 'Nickname' : 'Name', nm), nmode === 'nick' ? null : field('Nickname', nk, null, 'freiwillig')), el('div', { class: 'actions' }, ren),
         field('Neue PIN vergeben (z. B. PIN vergessen)', el('div', { class: 'linkrow' }, pin, setPin), 'Die alte PIN wird nicht gebraucht und gilt danach nicht mehr. Sag die neue PIN der Person persönlich.'),
         el('div', { class: 'actions' }, rmPin, del)));
     });
@@ -295,27 +307,105 @@ export function pinSections(k) {
       el('option', { value: 'zu', selected: cur === true ? true : null, text: 'Nur angemeldete Teilnehmende (und von der Orga angelegte Personen)' }),
       el('option', { value: 'offen', selected: cur === false ? true : null, text: 'Für alle offen (Name + PIN wie früher)' }));
     const nowClosed = board && board.con && board.con.boardClosed;
-    const nn = input({ max: 30, ph: 'z. B. Helga (Helferin)', label: 'Name' }), nnk = input({ max: 8, ph: 'freiwillig', label: 'Nickname' });
+    const nn = input({ max: full ? 20 : nmode === 'nick' ? 12 : 30, ph: full ? 'z. B. Helga' : nmode === 'nick' ? 'z. B. Helferlein' : 'z. B. Helga (Helferin)', label: full ? 'Vorname' : nmode === 'nick' ? 'Nickname' : 'Name' }),
+      nnl = input({ max: 30, ph: 'z. B. Hansen', label: 'Nachname' }), nnk = input({ max: 8, ph: 'freiwillig', label: 'Nickname' });
     const npin = el('input', { type: 'text', inputmode: 'numeric', maxlength: 4, placeholder: 'PIN', autocomplete: 'off', 'aria-label': 'PIN', class: 'pin-input' });
     const create = btn('Person anlegen', 'btn-primary', () => busy(create, async () => {
       const v = npin.value.trim();
-      if (!nn.value.trim()) { nn.focus(); throw new Error('Bitte einen Namen eintragen.'); }
+      if (!nn.value.trim()) { nn.focus(); throw new Error(full ? 'Bitte den Vornamen eintragen.' : 'Bitte einen Namen eintragen.'); }
+      if (full && !nnl.value.trim()) { nnl.focus(); throw new Error('Bitte auch den Nachnamen eintragen – daraus wird der Name auf der Pinnwand („Helga Ha.“).'); }
       if (!/^\d{4}$/.test(v)) { npin.focus(); throw new Error('Die PIN hat genau 4 Ziffern.'); }
       if (weak(v)) throw new Error('Diese PIN ist zu leicht zu erraten (z. B. 1234, 0000, 1212). Bitte eine andere wählen.');
-      const r = await api('orga/people/create', { name: nn.value.trim(), nickname: nnk.value.trim(), pin: v });
-      nn.value = nnk.value = npin.value = ''; await afterPeople('„' + r.person.name + '“ angelegt – Name und PIN der Person persönlich sagen.');
+      const body = full ? { firstName: nn.value.trim(), lastName: nnl.value.trim(), nickname: nnk.value.trim(), pin: v } : nmode === 'nick' ? { nickname: nn.value.trim(), pin: v } : { name: nn.value.trim(), nickname: nnk.value.trim(), pin: v };
+      const r = await api('orga/people/create', body);
+      nn.value = nnl.value = nnk.value = npin.value = '';
+      await afterPeople('„' + r.person.name + '“ angelegt – ' + (full ? 'Vor- und Nachname' : 'Name') + ' und PIN der Person persönlich sagen.');
     }));
+    // Namen auf der Pinnwand: Vor- + Nachname („Anna Al.“) oder nur Nicknamen
+    const nameSel = el('select', { 'aria-label': 'Namen auf der Pinnwand', onchange: async e => {
+      if (e.target.value === 'nick' && !confirm('Auf der Pinnwand nur noch Nicknamen verwenden?\n\nNeue Personen geben dann nur einen Nickname ein (Vor- und Nachname gesperrt), die Anmeldung fragt den Nickname als Pflichtfeld ab. Wer schon eingetragen ist, behält seinen Namen – ändern geht unten je Person.')) { rerender(); return; }
+      try { const r = await api('orga/settings', { ...conOf(board.con), nameMode: e.target.value }); board.con = r.con; toast('Gespeichert.'); rerender(); }
+      catch (err) { toast(err.message, 6000); rerender(); }
+    } },
+      el('option', { value: 'voll', selected: nmode !== 'nick' ? true : null, text: 'Vor- und Nachname – angezeigt als „Anna Al.“ (Nickname freiwillig in Klammern)' }),
+      el('option', { value: 'nick', selected: nmode === 'nick' ? true : null, text: 'Nur Nicknamen – Vor- und Nachname werden nicht abgefragt' }));
     return el('div', { class: 'vw-sec' },
+      el('div', { class: 'card vw-sec' }, el('h3', { text: 'Namen auf der Pinnwand' }), nameSel,
+        help(nmode === 'nick' ? 'Gerade: nur Nicknamen. Wer sich einträgt, gibt nur einen Nickname (bis 12 Zeichen) ein; in der Anmeldung ist der Nickname Pflicht. Vor- und Nachname stehen nirgends auf der Pinnwand.'
+          : 'Gerade: Vor- und Nachname. Auf der Pinnwand steht der Vorname mit den ersten zwei Buchstaben des Nachnamens („Anna Al.“), bei Gleichstand drei („Anna Alb.“). Wieder anmelden geht mit Vor- und Nachnamen und der PIN.')),
       el('div', { class: 'card vw-sec' }, el('h3', { text: 'Wer darf auf die Pinnwand?' }), mode,
         help(nowClosed ? 'Gerade: nur Angemeldete. Teilnehmende melden sich mit Benutzername und Passwort an (kommt per Mail, sobald bezahlt); Mitspieler werden aus der Liste gewählt. Helfer ohne Anmeldung legst du unten an.'
           : 'Gerade: für alle offen – jede Person trägt sich mit Name und PIN selbst ein.')),
       el('div', { class: 'card vw-sec' }, el('h3', { text: 'Person anlegen' }),
-        help('Für Helfer, Gäste oder Leute ohne Anmeldung. Sie melden sich mit diesem Namen und der PIN an – sag ihnen beides persönlich.'),
-        el('div', { class: 'cols' }, field('Name', nn), field('Nickname', nnk, null, 'freiwillig')),
+        help(full ? 'Für Helfer, Gäste oder Leute ohne Anmeldung. Auf der Pinnwand steht dann z. B. „Helga Ha.“. Sie melden sich mit Vor- und Nachnamen und der PIN an – sag ihnen die PIN persönlich.'
+          : 'Für Helfer, Gäste oder Leute ohne Anmeldung. Sie melden sich mit diesem ' + (nmode === 'nick' ? 'Nickname' : 'Namen') + ' und der PIN an – sag ihnen beides persönlich.'),
+        full ? el('div', { class: 'cols' }, field('Vorname', nn), field('Nachname', nnl)) : null,
+        full ? field('Nickname', nnk, 'Steht in Klammern hinter dem Namen.', 'freiwillig') : el('div', { class: 'cols' }, field(nmode === 'nick' ? 'Nickname' : 'Name', nn), nmode === 'nick' ? null : field('Nickname', nnk, null, 'freiwillig')),
         field('PIN', el('div', { class: 'linkrow' }, npin, create), '4 Ziffern, nicht zu leicht zu erraten.')),
       el('div', { class: 'reg-tools' }, search, btn('Neu laden', 'btn-ghost btn-sm', () => { people = null; rerender(); })),
       el('div', { class: 'stat' }, el('span', { text: plural(people.length, 'Name', 'Namen') }), el('span', { text: withAcc + ' mit Konto' }), el('span', { text: withPin + ' mit PIN' })),
       el('div', { class: 'types' }, rows.length ? rows : help(people.length ? 'Kein Name passt zur Suche.' : 'Noch niemand auf der Pinnwand eingetragen.')));
+  }
+
+  /* ---------- Schnellauswahl beim Tisch eröffnen (Orga und Admin) ---------- */
+  let qp = null, qpReq = null, qpErr = '', qpEdit = null; // qpEdit: Entwurf eines eigenen Titels (index -1 = neu)
+  function loadQp(force) {
+    if (qpReq || (qp && !force)) return;
+    qpErr = '';
+    qpReq = api('orga/schnellauswahl').then(r => { qp = r; }).catch(e => { qpErr = e.message; }).finally(() => { qpReq = null; rerender(); });
+  }
+  async function saveQp(next, msg) {
+    const r = await api('orga/schnellauswahl', { builtins: next.builtins, custom: next.custom });
+    qp = { ...qp, builtins: r.builtins, custom: r.custom }; toast(msg || 'Gespeichert – die Pinnwand zeigt es sofort.'); rerender();
+  }
+  const durName = m => m % 60 ? (m >= 60 ? Math.floor(m / 60) + ',5 Std.' : '30 Min.') : (m / 60) + (m === 60 ? ' Std.' : ' Std.');
+  function secQuick() {
+    if (!qp) { if (qpErr) return failed(qpErr, () => loadQp(true)); loadQp(); return el('p', { class: 'help', text: 'Lädt …' }); }
+    const toggle = (key) => { const i = el('input', { type: 'checkbox', role: 'switch', 'aria-label': qp.builtinInfo[key].title, checked: qp.builtins[key] ? true : null,
+      onchange: async () => { try { await saveQp({ builtins: { ...qp.builtins, [key]: i.checked }, custom: qp.custom }, i.checked ? '„' + qp.builtinInfo[key].title + '“ steht in der Schnellauswahl.' : '„' + qp.builtinInfo[key].title + '“ ausgeblendet.'); } catch (e) { toast(e.message, 6000); rerender(); } } });
+      const b = qp.builtinInfo[key];
+      return el('label', { class: 'switch' }, el('span', null, el('b', { text: b.icon + ' ' + b.title }), el('small', { text: b.hint + (b.description ? ' – „' + b.description + '“' : '') })), i); };
+    const rows = qp.custom.map((p, i) => el('div', { class: 'type' },
+      el('div', { class: 'type-h' },
+        el('div', { class: 'grow' }, el('b', { text: p.icon + ' ' + p.title }), el('small', { text: durName(p.durationMin) + ' · ' + plural(p.maxPlayers, 'Platz', 'Plätze') + ' · ' + (p.hostPlays ? 'Ersteller spielt mit' : 'Ersteller spielt nicht mit') + (p.description ? ' · „' + p.description + '“' : '') })),
+        el('div', { class: 'actions' },
+          i > 0 ? btn('↑', 'btn-ghost btn-sm', () => { const c = qp.custom.slice(); [c[i - 1], c[i]] = [c[i], c[i - 1]]; saveQp({ builtins: qp.builtins, custom: c }, 'Reihenfolge gespeichert.').catch(e => toast(e.message, 6000)); }, { 'aria-label': 'Nach oben' }) : null,
+          btn('Bearbeiten', 'btn-ghost btn-sm', () => { qpEdit = { index: i, ...JSON.parse(JSON.stringify(p)) }; rerender(); }),
+          btn('Löschen', 'btn-ghost btn-sm danger-link', () => { if (!confirm('„' + p.title + '“ aus der Schnellauswahl löschen? Schon eröffnete Tische bleiben.')) return;
+            saveQp({ builtins: qp.builtins, custom: qp.custom.filter((_, j) => j !== i) }, 'Gelöscht.').catch(e => toast(e.message, 6000)); }))),
+      qpEdit && qpEdit.index === i ? qpForm() : null));
+    return el('div', { class: 'vw-sec' },
+      el('div', { class: 'card vw-sec' }, el('h3', { text: 'Eingebaute Spiele' }),
+        help('Beim „Tisch eröffnen“ stehen diese Knöpfe über dem Spielnamen. Ein Tipp füllt Titel und Standardwerte aus; alles lässt sich danach noch ändern.'),
+        toggle('quiz'), toggle('botc'), toggle('filler')),
+      el('div', { class: 'card vw-sec' }, el('h3', { text: 'Eigene Spiele für diese Con' }),
+        help('Z. B. ein Turnier, eine feste Demo-Runde oder ein Lieblingsspiel der Con: mit Symbol, Dauer, Plätzen, Beschreibung und ob der Ersteller mitspielt. Höchstens ' + qp.maxCustom + '. Gilt nur für diese Con – „Neue Con aus Vorlage“ übernimmt die Liste.'),
+        el('div', { class: 'types' }, rows.length ? rows : help('Noch keine eigenen Spiele.')),
+        qpEdit && qpEdit.index === -1 ? qpForm() : qp.custom.length < qp.maxCustom ? el('div', { class: 'actions' }, btn('+ Eigenes Spiel hinzufügen', 'btn-soft', () => { qpEdit = { index: -1, title: '', icon: '🎲', durationMin: 120, maxPlayers: 4, description: '', hostPlays: true }; rerender(); })) : null));
+  }
+  function qpForm() {
+    const d = qpEdit;
+    const title = el('input', { type: 'text', maxlength: 60, value: d.title, placeholder: 'z. B. Turnier: Carcassonne', 'aria-label': 'Titel', oninput: e => { d.title = e.target.value; } });
+    const icons = el('div', { class: 'icon-pick', role: 'radiogroup', 'aria-label': 'Symbol' }, qp.icons.map(ic => el('button', { type: 'button', class: 'icon-btn', role: 'radio', 'aria-checked': String(ic === d.icon), 'aria-label': 'Symbol ' + ic,
+      onclick: e => { d.icon = ic; e.currentTarget.parentElement.querySelectorAll('.icon-btn').forEach(b => b.setAttribute('aria-checked', String(b === e.currentTarget))); } }, ic)));
+    const dur = el('select', { 'aria-label': 'Dauer', onchange: e => { d.durationMin = Number(e.target.value); } },
+      Array.from({ length: 10 }, (_, i) => (i + 1) * 30).map(m => el('option', { value: m, selected: m === d.durationMin ? true : null, text: durName(m) })));
+    const max = el('input', { type: 'number', min: 1, max: qp.maxPlayers, value: d.maxPlayers, inputmode: 'numeric', 'aria-label': 'Plätze', oninput: e => { d.maxPlayers = Number(e.target.value); } });
+    const desc = el('textarea', { maxlength: 400, rows: 2, placeholder: 'z. B. Regeln werden erklärt, Einsteiger willkommen.', 'aria-label': 'Beschreibung', oninput: e => { d.description = e.target.value; } });
+    desc.value = d.description || '';
+    const host = el('input', { type: 'checkbox', role: 'switch', 'aria-label': 'Ersteller spielt mit', checked: d.hostPlays ? true : null, onchange: e => { d.hostPlays = e.target.checked; } });
+    const save = btn('Speichern', 'btn-primary', () => busy(save, async () => {
+      if (!d.title.trim()) { title.focus(); throw new Error('Bitte einen Titel eintragen.'); }
+      const item = { id: d.id, title: d.title.trim(), icon: d.icon, durationMin: d.durationMin, maxPlayers: d.maxPlayers, description: d.description.trim(), hostPlays: d.hostPlays };
+      const c = qp.custom.slice(); if (d.index === -1) c.push(item); else c[d.index] = item;
+      await saveQp({ builtins: qp.builtins, custom: c }, '„' + item.title + '“ steht in der Schnellauswahl.'); qpEdit = null; rerender();
+    }));
+    return el('div', { class: 'type-f' },
+      field('Symbol', icons),
+      el('div', { class: 'cols' }, field('Titel', title, 'Steht so als Spielname am Tisch.'), field('Plätze', max, 'Inklusive Ersteller, höchstens ' + qp.maxPlayers + '.')),
+      el('div', { class: 'cols' }, field('Dauer', dur), el('label', { class: 'switch' }, el('span', null, el('b', { text: 'Ersteller spielt mit' }), el('small', { text: 'Belegt dann gleich einen Platz.' })), host)),
+      field('Beschreibung', desc, 'Wird als „Hinweise zur Partie“ vorgeschlagen.', 'freiwillig'),
+      el('div', { class: 'actions' }, save, btn('Abbrechen', 'btn-ghost', () => { qpEdit = null; rerender(); })));
   }
 
   /* ---------- Mitteilungen & Essenszeiten ---------- */
@@ -376,6 +466,8 @@ export function pinSections(k) {
         on(d, m) ? k.text(() => (ed[d] || {})[m] || '', v => { (ed[d] = ed[d] || {})[m] = v; }, { max: 60, ph: 'Uhrzeit' }) : null,
         on(d, m) ? menuRows(d, m) : null))));
     return el('div', { class: 'vw-sec' },
+      allergyBox(true),
+      dietBox(),
       el('div', { class: 'card vw-sec' },
         el('h3', { text: 'Essen: Mahlzeiten und Zeiten' }),
         help('Anhaken, welche Mahlzeiten es an welchem Tag gibt – nur diese stehen auf der Pinnwand unter „Infos“ und zählen in der Küchenübersicht. Daneben die Zeit (leer = „noch offen“). Darunter, was es gibt – nur Ausgefülltes erscheint auf der Pinnwand' + (diets.length > 1 ? ', getrennt nach Ernährungsform.' : '.')),
@@ -391,6 +483,23 @@ export function pinSections(k) {
     kitchenReq = api('orga/kueche').then(r => { kitchenData = r; }).catch(e => { kitchenErr = e.message; }).finally(() => { kitchenReq = null; rerender(); });
   }
   const KNAMES = { fruehstueck: 'Frühstück', mittag: 'Mittagessen', abend: 'Abendessen' };
+  /** Allergien gut sichtbar (Küche und Essensplan). */
+  function allergyBox(withLink) {
+    if (!kitchenData) { if (!kitchenErr) loadKitchen(); return null; }
+    const a = kitchenData.allergies || [];
+    if (!a.length) return el('p', { class: 'help', text: '🌾 Keine Allergien angegeben (Anmeldung und Essensabfragen).' });
+    return el('div', { class: 'allergy-list', role: 'note' },
+      el('h3', { text: '🌾 Allergien – ' + a.length + (a.length === 1 ? ' Person' : ' Personen') }),
+      el('ul', null, a.map(x => el('li', null, el('b', { text: x.name + ': ' }), x.text, x.info ? el('small', { text: ' – ' + x.info }) : null))),
+      withLink ? el('a', { href: '#kueche', text: 'Zur Küche (mit Ausdruck)' }) : null);
+  }
+  /** Vegetarisch / vegan mit Namen – gleich sichtbar wie die Allergien. */
+  function dietBox() {
+    const ds = (kitchenData && kitchenData.diets) || [];
+    if (!kitchenData || !ds.length) return null;
+    const part = (k, t) => { const l = ds.filter(x => x.diet === k); return l.length ? [el('h3', { text: t + ' – ' + l.length + (l.length === 1 ? ' Person' : ' Personen') }), el('ul', null, l.map(x => el('li', null, el('b', { text: x.name }), x.info ? el('small', { text: ' – ' + x.info }) : null)))] : []; };
+    return el('div', { class: 'allergy-list diet-list', role: 'note' }, ...part('vegan', '🌱 Vegan'), ...part('veg', '🥕 Vegetarisch'));
+  }
   const cellTxt = c => !c.offered && !c.total ? '–' : c.total + (c.veg || c.vegan ? ' (' + [c.veg ? c.veg + ' veg.' : '', c.vegan ? c.vegan + ' vegan' : ''].filter(Boolean).join(', ') + ')' : '');
   function printKitchen() {
     const w = window.open('', '_blank'); if (!w) { toast('Bitte Pop-ups für diese Seite erlauben.', 6000); return; }
@@ -401,7 +510,10 @@ export function pinSections(k) {
       '<div class="noprint"><button onclick="print()">Drucken / als PDF sichern</button> <span style="font-size:12px;color:#555">A4 quer. Zeigt der Druckdialog hochkant (z. B. Safari am iPad), dort „Querformat“ wählen.</span></div><h1>Küche: Essen je Mahlzeit</h1><p>' + esc(board.con.name) + ' · Stand ' + esc(stamp) + ' · normal + vegetarisch + vegan = gesamt</p>' +
       '<table><thead><tr><th>Tag</th>' + Object.values(KNAMES).map(n => '<th>' + n + '</th>').join('') + '</tr></thead><tbody>' +
       kitchenData.days.map(d => '<tr><th>' + esc(dayLong(d.date)) + '</th>' + d.meals.map(c => cellTxt(c) === '–' ? '<td class="na">–</td>' : '<td><b>' + c.total + '</b>' + (c.total ? '<br><small>' + c.normal + ' normal · ' + c.veg + ' veg. · ' + c.vegan + ' vegan</small>' : '') + '</td>').join('') + '</tr>').join('') +
-      '</tbody></table></body></html>');
+      '</tbody></table>' + ((kitchenData.allergies || []).length ? '<h2 style="font-size:14pt;margin:16px 0 6px;color:#7a3e00">🌾 Allergien</h2><table><thead><tr><th>Name</th><th>Allergie</th><th>Wann / Essen</th></tr></thead><tbody>' +
+        kitchenData.allergies.map(x => '<tr><td><b>' + esc(x.name) + '</b></td><td style="background:#fff3e0"><b>' + esc(x.text) + '</b></td><td>' + esc(x.info) + '</td></tr>').join('') + '</tbody></table>' : '<p>Keine Allergien angegeben.</p>') +
+      ((kitchenData.diets || []).length ? '<h2 style="font-size:14pt;margin:16px 0 6px;color:#2e6b1f">🌱 Vegan und 🥕 vegetarisch</h2><table><thead><tr><th>Name</th><th>Essen</th><th>Wann</th></tr></thead><tbody>' +
+        kitchenData.diets.map(x => '<tr><td><b>' + esc(x.name) + '</b></td><td style="background:#eaf5e4"><b>' + (x.diet === 'vegan' ? 'vegan' : 'vegetarisch') + '</b></td><td>' + esc(x.info) + '</td></tr>').join('') + '</tbody></table>' : '') + '</body></html>');
     w.document.close(); w.focus(); setTimeout(() => { try { w.print(); } catch { /* Knopf */ } }, 300);
   }
   function secKitchen() {
@@ -416,6 +528,8 @@ export function pinSections(k) {
           c.poll ? el('small', { text: 'davon ' + c.poll + ' aus Abfrage' }) : null,
           !c.offered && c.total ? el('small', { text: 'nicht im Essensplan' }) : null))))));
     return el('div', { class: 'vw-sec' },
+      allergyBox(false),
+      dietBox(),
       el('div', { class: 'card vw-sec' },
         el('div', { class: 'kitchen-wrap' }, table),
         el('div', { class: 'actions' }, btn('Drucken', 'btn-primary', printKitchen), btn('Neu laden', 'btn-ghost', () => { kitchenData = null; rerender(); }),
@@ -464,7 +578,7 @@ export function pinSections(k) {
       }) : null;
       return el('div', { class: 'type' }, el('div', { class: 'type-h' },
         el('span', { class: 'grow' }, el('b', { text: m.subject }),
-          el('small', { text: new Date(m.createdMs).toLocaleString('de-DE', { timeZone: tz(), day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' · ' + (rm.audiences[m.audience] || m.audience) }),
+          el('small', { text: new Date(m.createdMs).toLocaleString('de-DE', { timeZone: tz(), day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' · ' + ((rm.audiences || {})[m.audience] || (rm.decisions || {})[m.audience] || m.audience) }),
           el('small', { text: m.sent + ' von ' + m.total + ' verschickt' + (m.waiting ? ' · ' + m.waiting + ' warten' : '') + (m.skipped ? ' · ' + m.skipped + ' übersprungen' : '') + (m.failed ? ' · ' + m.failed + ' fehlgeschlagen' : '') })),
         more));
     });
@@ -871,6 +985,7 @@ export function pinSections(k) {
       { id: 'kueche', group: 'people', ic: '🍳', title: 'Küche', sub: 'Wie viele essen wann mit – zum Drucken', render: secKitchen },
       { id: 'rundmail', group: 'people', ic: '📨', title: 'Rundmail', sub: 'Mail an alle Angemeldeten, z. B. Zahlungserinnerung', render: secMailing },
       { id: 'raeume', group: 'pin', ic: '🚪', title: 'Spielräume & Tische', sub: 'Räume, Tisch-Nr. und Felder beim Tisch-Eröffnen', render: secRooms },
+      { id: 'schnellauswahl', group: 'pin', ic: '⚡', title: 'Schnellauswahl', sub: 'Kneipenquiz, Clocktower, Fillergames und eigene Spiele mit Standardwerten', render: secQuick },
       { id: 'personen', group: 'pin', ic: '🙋', title: 'Personen & PINs', sub: 'Wer darf auf die Pinnwand, Person anlegen, PINs', render: secPeople },
       { id: 'infos', group: 'pin', ic: '📣', title: 'Mitteilungen', sub: 'Mitteilungen an alle – mit Push-Nachricht', render: secInfos },
       { id: 'essensabfragen', group: 'pin', ic: '🥗', title: 'Essensabfragen', sub: 'Wer isst wann mit? Auswertung für die Küche', render: secPolls },

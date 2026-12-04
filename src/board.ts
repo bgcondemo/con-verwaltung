@@ -1,10 +1,12 @@
 import type { Env } from './env';
+import { nameModeOf } from './names';
 import { json } from './http';
 import { type ConRow, orgaOf, range, boardClosed, settingsOf } from './con';
 import { ApiError } from './http';
 import type { TableRow } from './tables';
 import { infosOf } from './extras';
 import { pollsOf } from './meals';
+import { quickButtons } from './quickpicks';
 
 /** Aktivitäten, die auf den Karten erscheinen (das volle Protokoll bleibt in der Datenbank). */
 const SHOWN = ['beigetreten', 'abgemeldet', 'hinzugefuegt', 'entfernt', 'nachgerueckt', 'warteliste', 'warteliste-entfernt', 'uebernommen', 'eroeffnet', 'bearbeitet', 'geschlossen', 'wieder-geoeffnet'];
@@ -16,6 +18,7 @@ export function publicCon(c: ConRow) {
     timeZone: c.time_zone, status: c.status, days: r.days, startMs: r.startMs, endMs: r.endMs, overMs: r.overMs, fromMs: r.fromMs, toMs: r.toMs,
     tablesFromMs: r.tablesFromMs, signupOnlyDuring: r.settings.signupOnlyDuring, tablesFrom: r.settings.tablesFrom,
     logoUrl: r.settings.logoUrl, faviconUrl: r.settings.faviconUrl, theme: r.settings.theme, tableFields: r.settings.tableFields,
+    quickPicks: quickButtons(c),
   };
 }
 
@@ -61,7 +64,7 @@ export async function buildBoard(env: Env, con: ConRow) {
   }
   const seat = (s: Seat) => ({ id: s.id, personId: s.person_id, name: s.name, nickname: s.nickname, comment: s.comment, manual: !!s.manual, viaHost: s.via === 'host' });
   return {
-    rev: con.rev, now: Date.now(), con: { ...publicCon(con), boardClosed: await boardClosed(env, con), boardClosedSetting: settingsOf(con).boardClosed ?? null }, rooms: rooms.results, infos: await infosOf(env, con),
+    rev: con.rev, now: Date.now(), con: { ...publicCon(con), boardClosed: await boardClosed(env, con), boardClosedSetting: settingsOf(con).boardClosed ?? null, nameMode: nameModeOf(con) }, rooms: rooms.results, infos: await infosOf(env, con),
     meals: await pollsOf(env, con, false, false), // aktive Essensabfragen ohne Summen (die sieht nur die Orga)
     marketStamp: (ms?.n || 0) + ':' + (ms?.last || 0),
     tables: (tables.results as TableRow[]).map(t => {

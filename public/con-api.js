@@ -15,7 +15,7 @@ window.createConBackend = function (slug, opts) {
   try {
     const KEY_HANDOFF = 'cv.' + slug + '.handoff', h = JSON.parse(ls.get(KEY_HANDOFF) || '[]');
     if (Array.isArray(h) && h.length) {
-      for (const x of h) if (x && x.token && x.person) people[nameKey(x.person.name)] = { token: x.token, id: x.person.id, name: x.person.name, nickname: x.person.nickname || '' };
+      for (const x of h) if (x && x.token && x.person) keep(x.token, x.person);
       ls.set(KEY_HANDOFF, null); ls.set(KEY_PEOPLE, JSON.stringify(people));
     }
   } catch { /* kaputte Übergabe ignorieren */ }
@@ -38,6 +38,10 @@ window.createConBackend = function (slug, opts) {
     catch { throw new Error('Keine Verbindung zum Server. Bitte gleich noch einmal versuchen.'); }
     let data = {};
     try { data = await res.json(); } catch { /* leer */ }
+    if (res.status === 410 && data.archived) showArchived(data.error);
+    // Con gibt es nicht (mehr) oder ist ein Entwurf: statt leerer Pinnwand nur ein Hinweis (Orga-Link: erst anmelden lassen)
+    if (res.status === 404 && method === 'GET' && path === 'board' && !orgaAuth() && !/[?&]admin=/.test(location.search))
+      showGone('Diese Con gibt es nicht', 'Vielleicht ist die Adresse vertippt, oder die Con wurde gelöscht. Auf der Startseite stehen alle aktuellen Cons.', '🔍');
     if (!res.ok) {
       const e = new Error(data.error || 'Fehler ' + res.status);
       e.status = res.status; e.data = data;
@@ -50,16 +54,35 @@ window.createConBackend = function (slug, opts) {
     return data;
   }
   const get = (p, o) => req('GET', p, undefined, o), post = (p, b, o) => req('POST', p, b || {}, o);
+  /** Archivierte Con (nur noch für Admins): statt der Pinnwand nur ein Hinweis – einmal, ohne Live-Verbindung. */
+  let archivedShown = false;
+  function showArchived() { showGone('Diese Con ist vorbei', 'Ihre Daten sind nicht mehr einsehbar. Danke fürs Mitspielen!', '🗄️'); }
+  function showGone(title, text, icon) {
+    if (archivedShown) return;
+    archivedShown = true; onLive = null; try { if (ws) ws.close(); } catch { /* egal */ }
+    const box = document.createElement('main');
+    box.setAttribute('style', 'max-width:520px;margin:12vh auto;padding:28px 20px;text-align:center;display:grid;gap:14px;font-family:inherit');
+    const big = document.createElement('div'); big.textContent = icon; big.setAttribute('style', 'font-size:48px');
+    const h = document.createElement('h1'); h.textContent = title; h.setAttribute('style', 'margin:0;font-size:24px');
+    const p = document.createElement('p'); p.textContent = text; p.setAttribute('style', 'margin:0;color:var(--muted,#666)');
+    const a = document.createElement('a'); a.href = '/'; a.textContent = 'Zur Startseite'; a.className = 'btn btn-primary'; a.setAttribute('style', 'justify-self:center');
+    box.append(big, h, p, a);
+    document.body.replaceChildren(box);
+  }
   function forgetToken(token) { for (const k of Object.keys(people)) if (people[k].token === token) delete people[k]; savePeople(); }
   const myIds = () => new Set(Object.values(people).map(p => p.id));
 
   /* ---------- Personen ---------- */
   /** Token für einen Namen: schon auf diesem Gerät, sonst anmelden bzw. neu eintragen (Name + PIN [+ Nickname]). */
+  // Vor- und Nachname zu einem Pinnwand-Namen („Anna Al.“), solange die Person noch nicht auf diesem Gerät ist
+  const fullOf = {};
+  function keep(token, p, extra) { people[nameKey(p.name)] = { token, id: p.id, name: p.name, nickname: p.nickname || '', firstName: p.firstName || '', lastName: p.lastName || '', ...(extra || {}) }; }
   async function tokenFor(name, pin, nickname, claim) {
     const k = nameKey(name);
     if (people[k] && !claim) return people[k].token;
-    const r = await post('identify', { name, pin, nickname: nickname || undefined, claim: claim || undefined }, { bearer: '' });
-    people[nameKey(r.person.name)] = { token: r.token, id: r.person.id, name: r.person.name, nickname: r.person.nickname };
+    const full = fullOf[k];
+    const r = await post('identify', { name, ...(full || {}), pin, nickname: nickname || undefined, claim: claim || undefined }, { bearer: '' });
+    keep(r.token, r.person);
     savePeople();
     return r.token;
   }
@@ -82,7 +105,7 @@ window.createConBackend = function (slug, opts) {
     const r = await post('me', { tokens: list.map(p => p.token) }, { bearer: '' });
     const ok = new Set(r.people.map(x => x.index));
     people = {};
-    list.forEach((p, i) => { if (ok.has(i)) { const fresh = r.people.find(x => x.index === i).person; people[nameKey(fresh.name)] = { ...p, name: fresh.name, nickname: fresh.nickname, id: fresh.id }; } });
+    list.forEach((p, i) => { if (ok.has(i)) { const fresh = r.people.find(x => x.index === i).person; people[nameKey(fresh.name)] = { ...p, name: fresh.name, nickname: fresh.nickname, id: fresh.id, firstName: fresh.firstName || '', lastName: fresh.lastName || '' }; } });
     savePeople();
   }
   let meSynced = 0;
@@ -145,7 +168,7 @@ window.createConBackend = function (slug, opts) {
     },
     editTable(id, d) { return post('tables/' + id + '/edit', { day: d.tag, clock: d.uhrzeit, durationMin: d.dauerMin, game: d.spiel, room: d.raum, extra: d.extra, maxPlayers: d.maxSpieler, description: d.beschreibung, coLead: d.mitleitung }, { person: hostToken(id) }); },
     setTableStatus(id, action) { return post('tables/' + id + '/status', { status: { offen: 'open', geschlossen: 'closed', geloescht: 'deleted' }[action] || action }, { person: hostToken(id) }); },
-    addParticipant(id, name, kommentar, _auth, same) { return post('tables/' + id + '/add', { name, comment: kommentar, same: same === true }, { person: hostToken(id) }); },
+    addParticipant(id, name, kommentar, _auth, same) { const full = !same && fullOf[nameKey(name)]; return post('tables/' + id + '/add', { ...(full || { name }), comment: kommentar, same: same === true }, { person: hostToken(id) }); },
     removeParticipant(id, seatId) { return post('tables/' + id + '/remove', { seatId }, { person: hostToken(id) }); },
     drawGroups(id) { return post('tables/' + id + '/groups', {}, { person: hostToken(id) }); },
   };
@@ -158,6 +181,7 @@ window.createConBackend = function (slug, opts) {
   async function checkInbox() { try { await api.inbox(); await api.dmInbox(); await api.chatUnread(); onInbox(); } catch { /* egal */ } }
   function connectLive() {
     if (!onLive || (ws && ws.readyState <= 1) || document.visibilityState === 'hidden') return;
+    if (last && last.con && last.con.status === 'archived') return; // archiviert: nichts ändert sich mehr
     try { ws = new WebSocket(location.origin.replace(/^http/, 'ws') + API + 'live?rev=' + (lastRev ?? 0)); } catch { return; }
     ws.onopen = () => { wsOk = true; backoff = 1000; registerPersons(); clearInterval(pingTimer); pingTimer = setInterval(() => { try { ws && ws.readyState === 1 && ws.send('ping'); } catch { /* egal */ } }, 240e3); };
     ws.onmessage = e => {
@@ -184,7 +208,7 @@ window.createConBackend = function (slug, opts) {
         fromMs: c.fromMs, toMs: c.toMs, overMs: c.overMs, now: Date.now(), url: location.origin + '/c/' + slug,
         rooms: b.rooms, days: c.days.map(d => ({ key: d.date, date: d.date, wd: DAY_WD[d.wd] })),
         startMs: c.startMs, endMs: c.endMs, tablesFromMs: c.tablesFromMs, nurCon: c.signupOnlyDuring, boardClosed: !!c.boardClosed,
-        look: { name: c.name, untertitel: c.subtitle, logoUrl: c.logoUrl, faviconUrl: c.faviconUrl, theme: c.theme, felder: c.tableFields }, infos: b.infos, status: c.status,
+        look: { name: c.name, untertitel: c.subtitle, logoUrl: c.logoUrl, faviconUrl: c.faviconUrl, theme: c.theme, felder: c.tableFields, quick: c.quickPicks }, infos: b.infos, status: c.status,
       };
     },
     async getBoard() {
@@ -220,6 +244,16 @@ window.createConBackend = function (slug, opts) {
     async myPinNames(names) { return names.filter(n => people[nameKey(n)]); },
     pinNameForToken: async () => null,
     knowsName: n => !!people[nameKey(n)],
+    /** Namensregel dieser Con: 'voll' (Vor- + Nachname → „Anna Al.“), 'nick' (nur Nicknamen) oder 'frei' (früher). */
+    nameMode: () => (last && last.con && last.con.nameMode) || 'voll',
+    /** Pinnwand-Name zu Vor- und Nachnamen (vorhandene Person oder nächster freier) – merkt sich beide fürs Anmelden. */
+    async resolveName(firstName, lastName) {
+      const mine = Object.values(people).find(p => p.firstName && nameKey(p.firstName) === nameKey(firstName) && nameKey(p.lastName) === nameKey(lastName));
+      if (mine) return mine.name;
+      const r = await post('name', { firstName, lastName }, { bearer: '' });
+      fullOf[nameKey(r.name)] = { firstName, lastName };
+      return r.name;
+    },
     async ensurePerson(name, pin, nickname) { await tokenFor(name, pin, nickname); return people[nameKey(name)]; },
     /** Personen dieser Con (zum Auswählen beim Mitspieler-Eintragen). */
     async peopleList() { const p = Object.values(people)[0]; return get('people', p ? { person: p.token } : {}); },
@@ -232,7 +266,7 @@ window.createConBackend = function (slug, opts) {
     takeAccount(r) {
       if (r.account) ls.set('cv.account', JSON.stringify({ token: r.account.token, username: r.account.username, pending: !!r.account.pending }));
       const p = r.person;
-      if (p && p.token) { people[nameKey(p.person.name)] = { token: p.token, id: p.person.id, name: p.person.name, nickname: p.person.nickname, account: true }; savePeople(); }
+      if (p && p.token) { keep(p.token, p.person, { account: true }); savePeople(); }
       return r;
     },
     async accountLogin(username, password, code) { return this.takeAccount(await post('konto/login', { username, password, code: code || undefined }, { bearer: '' })); },
@@ -358,7 +392,7 @@ window.createConBackend = function (slug, opts) {
     async requestReset(name) { return post('pin-reset/request', { name }, { bearer: '' }); },
     async confirmReset(token, pin) {
       const r = await post('pin-reset/confirm', { token, pin }, { bearer: '' });
-      people[nameKey(r.person.name)] = { token: r.token, id: r.person.id, name: r.person.name, nickname: r.person.nickname }; savePeople();
+      keep(r.token, r.person); savePeople();
       return r.person;
     },
     /* Push */

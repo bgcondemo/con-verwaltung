@@ -66,6 +66,7 @@ let F = null;        // Formulardaten der Con (GET anmeldung)
 let mine = null;     // eigene Anmeldung (GET anmeldung/meine)
 let form = null;     // bearbeitete Eingaben
 let invite = null;   // Vorbelegung aus einem Einladungslink
+let inviteTok = '';  // Schlüssel dieses Links (Helfer-Einladung: kostenlos)
 const token = () => store.get();
 const blankPerson = () => ({ firstName: '', lastName: '', nickname: '', email: '', stay: F.overnight ? 'night' : 'day', days: null, lodgingTypeId: '', meals: true, diet: 'normal', allergies: '', roommateWish: '', minor: false, guardian: '' });
 const rule = stay => F.meals[stay === 'night' ? 'night' : 'day'];
@@ -109,7 +110,7 @@ async function start() {
   const IK = 'cv.' + SLUG + '.invite', it = mi ? mi[1] : (() => { try { return sessionStorage.getItem(IK) || ''; } catch { return ''; } })();
   if (mi) { try { sessionStorage.setItem(IK, mi[1]); } catch { /* privat */ } }
   if (it && !token()) {
-    try { invite = await api('einladung', undefined, null, it); } catch (e) { if (mi) toast(e.message, 6000); try { sessionStorage.removeItem(IK); } catch { /* egal */ } }
+    try { invite = await api('einladung', undefined, null, it); inviteTok = it; } catch (e) { if (mi) toast(e.message, 6000); try { sessionStorage.removeItem(IK); } catch { /* egal */ } }
   }
   if (token()) {
     try { mine = await api('anmeldung/meine', undefined, token()); return showMine(); }
@@ -160,7 +161,7 @@ function formEl(edit) {
     try {
       if (edit) { mine = await api('anmeldung/meine', body, token()); toast('Änderungen gespeichert.'); showMine(); }
       else {
-        const r = await api('anmeldung', body);
+        const r = await api('anmeldung', body, null, inviteTok || undefined);
         store.set(r.token); mine = await api('anmeldung/meine', undefined, r.token);
         showMine({ fresh: true, mailReady: r.mailReady, token: r.token });
       }
@@ -202,7 +203,8 @@ function personEl(p, i) {
       field('Vorname', inp(() => p.firstName, v => { p.firstName = v; }, { max: 40, ac: i ? 'off' : 'given-name' })),
       field('Nachname', inp(() => p.lastName, v => { p.lastName = v; }, { max: 40, ac: i ? 'off' : 'family-name' }))),
     el('div', { class: 'cols' },
-      field('Nickname', inp(() => p.nickname, v => { p.nickname = v; }, { max: 8, ph: 'höchstens 8 Zeichen' }), 'So heißt du auf der Pinnwand in Klammern.', 'freiwillig'),
+      F.nameMode === 'nick' ? field('Nickname', inp(() => p.nickname, v => { p.nickname = v; }, { max: 8, ph: 'höchstens 8 Zeichen' }), 'Auf der Pinnwand dieser Con steht nur der Nickname – Vor- und Nachname sieht nur die Orga.')
+        : field('Nickname', inp(() => p.nickname, v => { p.nickname = v; }, { max: 8, ph: 'höchstens 8 Zeichen' }), 'Auf der Pinnwand stehst du als Vorname mit den ersten Buchstaben des Nachnamens (z. B. „Anna Al.“), der Nickname in Klammern dahinter.', 'freiwillig'),
       i > 0 ? field('E-Mail', inp(() => p.email, v => { p.email = v.trim(); }, { type: 'email', max: 254, mode: 'email' }), null, 'freiwillig') : null),
     both ? el('div', { class: 'f' }, el('span', { class: 'lbl', text: 'Wie kommst du?' }),
       el('div', { class: 'seg', role: 'radiogroup' }, [['night', 'Mit Übernachtung'], ['day', 'Als Tagesgast']].map(([v, t]) =>
@@ -245,6 +247,8 @@ function costEl() {
     if (!all[i].length) rows.push(el('div', { class: 'cost-row' }, el('span', { class: 'help', text: p.stay === 'night' ? 'Bitte Zimmer und Nächte wählen.' : 'Bitte Tage wählen.' }), el('span')));
     all[i].forEach(([t, c]) => { total += c; rows.push(el('div', { class: 'cost-row' }, el('span', { text: t }), el('span', { text: euro(c) }))); });
   });
+  if (invite && invite.helper) return [el('h3', { text: 'Kosten' }), el('div', { class: 'banner ok' }, el('b', { text: 'Du bist als Helfer eingeladen – für dich ist die Teilnahme kostenlos.' })),
+    el('p', { class: 'help', text: 'Du musst nichts überweisen. Das ist mit deinem Einladungslink schon vermerkt.' })];
   return [el('h3', { text: 'Kosten' }), el('div', { class: 'cost' }, rows, el('div', { class: 'cost-row sum' }, el('span', { text: 'Gesamt' }), el('span', { text: euro(total) }))),
     el('p', { class: 'help', text: 'Zahlungsinfo und Verwendungszweck bekommst du mit der Bestätigung.' })];
 }
@@ -279,17 +283,19 @@ function showOptout(tok) {
 }
 
 /* ---------- Meine Anmeldung ---------- */
-const STATUS = { confirmed: ['Angemeldet', '✓'], waitlist: ['Auf der Warteliste', '⏳'], cancelled: ['Storniert', '✕'] };
+const STATUS = { pending: ['Eingegangen', '📨'], confirmed: ['Angemeldet', '✓'], waitlist: ['Auf der Warteliste', '⏳'], cancelled: ['Storniert', '✕'] };
 function showMine(o = {}) {
   const m = mine, [stTxt, stIc] = STATUS[m.status] || [m.status, ''];
   const link = location.origin + '/c/' + SLUG + '/anmeldung#t=' + token();
   const linkIn = el('input', { type: 'text', readonly: true, value: link, 'aria-label': 'Persönlicher Link' });
   $('main').replaceChildren(...[
-    o.fresh ? el('div', { class: 'banner ok', role: 'status' }, el('b', { text: m.status === 'confirmed' ? 'Danke – du bist angemeldet!' : 'Danke – du stehst auf der Warteliste.' }),
-      o.mailReady ? 'Eine Bestätigung mit deinem persönlichen Link geht an ' + m.email + '.' : 'Bitte speichere den Link unten – damit kannst du deine Anmeldung später ansehen und ändern.') : null,
+    o.fresh ? el('div', { class: 'banner ok', role: 'status' }, el('b', { text: m.status === 'pending' ? 'Danke – deine Anmeldung ist eingegangen!' : m.status === 'confirmed' ? 'Danke – du bist angemeldet!' : 'Danke – du stehst auf der Warteliste.' }),
+      m.status === 'pending' ? (o.mailReady ? 'Eine Eingangsbestätigung geht an ' + m.email + '. ' : '') + 'Die Orga meldet sich per Mail mit einer Zusage und den Infos zur Zahlung – oder mit einem Platz auf der Warteliste.'
+        : o.mailReady ? 'Eine Bestätigung mit deinem persönlichen Link geht an ' + m.email + '.' : 'Bitte speichere den Link unten – damit kannst du deine Anmeldung später ansehen und ändern.') : null,
     el('div', { class: 'card vw-sec' },
       el('div', { class: 'person-h' }, el('h2', { text: 'Meine Anmeldung' }), el('span', { class: 'status ' + m.status, text: stIc + ' ' + stTxt })),
       m.status === 'waitlist' ? el('p', { class: 'help', text: 'Sobald ein Platz frei wird, meldet sich die Orga bei dir.' }) : null,
+      m.status === 'pending' ? el('p', { class: 'help', text: 'Deine Anmeldung ist eingegangen. Die Orga sichtet alle Anmeldungen und meldet sich per Mail – mit einer Zusage und den Infos zur Zahlung oder mit einem Platz auf der Warteliste.' }) : null,
       el('dl', { class: 'kv' }, el('dt', { text: 'Nummer' }), el('dd', { text: m.ref }), el('dt', { text: 'E-Mail' }), el('dd', { text: m.email }),
         m.note ? [el('dt', { text: 'Bemerkung' }), el('dd', { text: m.note })] : null)),
     ...m.persons.map(p => el('div', { class: 'card vw-sec' },
@@ -303,11 +309,11 @@ function showMine(o = {}) {
     m.boardOk ? boardCard(m) : null,
     m.status !== 'cancelled' ? el('div', { class: 'card vw-sec' },
       el('h3', { text: 'Kosten' }),
-      el('div', { class: 'cost' },
+      m.helper ? el('div', { class: 'banner ok' }, el('b', { text: 'Du bist als Helfer dabei – kostenlos, du musst nichts überweisen.' })) : el('div', { class: 'cost' },
         m.linesMatch ? m.persons.flatMap(p => p.cost.map(l => el('div', { class: 'cost-row' }, el('span', { text: p.firstName + ': ' + l.label.replace(' pro Nacht', '').replace(' pro Tag', '') + ' × ' + l.qty }), el('span', { text: euro(l.sum) })))) : null,
         el('div', { class: 'cost-row sum' }, el('span', { text: 'Gesamt' }), el('span', { text: m.amountText }))),
       m.paid ? el('div', { class: 'banner ok' }, el('b', { text: 'Zahlung ist eingegangen. Danke!' }))
-        : m.status === 'confirmed' && m.amount > 0 ? [el('p', { class: 'pay', text: (m.paymentText ? m.paymentText + '\n\n' : '') + 'Verwendungszweck: ' + m.ref })] : null) : null,
+        : !m.helper && m.status === 'confirmed' && m.amount > 0 ? [el('p', { class: 'pay', text: (m.paymentText ? m.paymentText + '\n\n' : '') + 'Verwendungszweck: ' + m.ref })] : null) : null,
     el('div', { class: 'card vw-sec' },
       el('h3', { text: 'Dein persönlicher Link' }),
       el('p', { class: 'help', text: 'Damit siehst und änderst du deine Anmeldung auf jedem Gerät. Nicht weitergeben.' }),
@@ -380,19 +386,23 @@ function boardCard(m) {
     }
     if (!boardOpen.has(p.id)) return el('div', { class: 'board-row' }, el('div', null, el('b', { text: who }), el('small', { text: 'Noch nicht auf der Pinnwand' })),
       el('button', { class: 'btn btn-primary btn-sm', type: 'button', text: 'Auf die Pinnwand', onclick: () => { boardOpen.add(p.id); showMine(); } }));
-    const name = el('input', { type: 'text', maxlength: 12, value: p.boardSuggest.name, autocomplete: 'off' });
+    // Name auf der Pinnwand nach der Regel der Con: aus Vor- + Nachname („Anna Al.“), nur Nickname oder (früher) frei
+    const mode = F.nameMode || 'voll';
+    const name = el('input', { type: 'text', maxlength: 12, value: mode === 'nick' ? (p.nickname || '') : p.boardSuggest.name, autocomplete: 'off' });
     const nick = el('input', { type: 'text', maxlength: 8, value: p.boardSuggest.nickname, autocomplete: 'off' });
     const pin = el('input', { type: 'password', inputmode: 'numeric', maxlength: 4, autocomplete: 'new-password', placeholder: '4 Ziffern' });
     const go = el('button', { class: 'btn btn-primary', type: 'button', text: 'Auf die Pinnwand', onclick: () => {
-      if (!name.value.trim()) { name.focus(); return toast('Bitte einen Namen für die Pinnwand eingeben.'); }
+      if (mode !== 'voll' && !name.value.trim()) { name.focus(); return toast(mode === 'nick' ? 'Bitte einen Nickname für die Pinnwand eingeben.' : 'Bitte einen Namen für die Pinnwand eingeben.'); }
       if (!/^\d{4}$/.test(pin.value)) { pin.focus(); return toast('Die PIN hat genau 4 Ziffern.'); }
-      boardGo(p, { name: name.value.trim(), nickname: nick.value.trim(), pin: pin.value }, go);
+      boardGo(p, mode === 'voll' ? { nickname: nick.value.trim(), pin: pin.value } : { name: name.value.trim(), nickname: mode === 'nick' ? '' : nick.value.trim(), pin: pin.value }, go);
     } });
     pin.addEventListener('keydown', e => { if (e.key === 'Enter') go.click(); });
     return el('div', { class: 'board-form' }, el('b', { text: who }),
-      el('div', { class: 'cols' }, field('Name auf der Pinnwand', name, 'Höchstens 12 Zeichen, so sehen ihn alle.'), field('Nickname', nick, null, 'freiwillig')),
+      mode === 'voll' ? [el('p', { class: 'help', text: 'Auf der Pinnwand stehst du mit Vornamen und den ersten Buchstaben des Nachnamens aus deiner Anmeldung (z. B. „Anna Al.“).' }), field('Nickname', nick, 'Steht in Klammern dahinter.', 'freiwillig')]
+        : mode === 'nick' ? field('Nickname auf der Pinnwand', name, 'Höchstens 12 Zeichen – auf dieser Pinnwand steht nur der Nickname.')
+        : el('div', { class: 'cols' }, field('Name auf der Pinnwand', name, 'Höchstens 12 Zeichen, so sehen ihn alle.'), field('Nickname', nick, null, 'freiwillig')),
       field('PIN', pin, 'Selbst gewählt, 4 Ziffern. Damit meldest du dich auf anderen Geräten an.'),
-      el('p', { class: 'help', text: 'Schon auf der Pinnwand? Dann genau diesen Namen und deine bisherige PIN eingeben – dann wird beides verknüpft.' }),
+      el('p', { class: 'help', text: mode === 'voll' ? 'Schon auf der Pinnwand (mit demselben Vor- und Nachnamen)? Dann deine bisherige PIN eingeben – dann wird beides verknüpft.' : 'Schon auf der Pinnwand? Dann genau diesen Namen und deine bisherige PIN eingeben – dann wird beides verknüpft.' }),
       el('div', { class: 'actions' }, el('button', { class: 'btn btn-ghost', type: 'button', text: 'Abbrechen', onclick: () => { boardOpen.delete(p.id); showMine(); } }), go));
   });
   return el('div', { class: 'card vw-sec' },

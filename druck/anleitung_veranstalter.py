@@ -164,13 +164,16 @@ def build():
              'fertigen Code kopieren, in <b>Google Apps Script</b> einfügen, als Web-App bereitstellen, Adresse eintragen, Testmail schicken.')
     y = step(y, 7, 'Con einrichten',
              'In der Verwaltung unter <b>Con</b>: <b>Zeitraum</b>, <b>Name &amp; Aussehen</b> (Farbschema, Logo, Favicon) und <b>Essensplan</b>; '
-             'unter <b>Pinnwand</b>: <b>Spielräume &amp; Tische</b> (auch Tisch-Nr. statt Räumen). Für Helfer unter <b>Admin</b>: <b>Orga-Links</b> (ohne Passwort). '
-             'Auf der Startseite den Status setzen: <b>Entwurf</b> sehen nur Admin und Orga, <b>aktiv</b> alle.')
+             'unter <b>Pinnwand</b>: <b>Spielräume &amp; Tische</b> (auch Tisch-Nr. statt Räumen) und <b>Schnellauswahl</b> (Kneipenquiz, Clocktower, Fillergames, eigene Spiele). Für Helfer unter <b>Admin</b>: <b>Orga-Links</b> (ohne Passwort). '
+             'Auf der Startseite den Status setzen: <b>Entwurf</b> sehen nur Admin und Orga, <b>aktiv</b> alle; nach der Con <b>„Archivieren“</b> – '
+             'dann steht sie unter <b>„Archivierte Cons“</b> zum Nachlesen. Auf der Pinnwand führt der Admin-Balken mit <b>„Startseite“</b> zurück.')
     y = step(y, 8, 'Anmeldung öffnen (wenn ihr sie nutzt)',
              'Unter <b>Anmeldung einrichten</b>: Zeitraum, Plätze, Zimmerarten, Verpflegung und Preise, Texte. Den '
              '<b>Datenschutzhinweis</b> aus der Vorlage ' + link(REPO + '/blob/main/docs/Datenschutz-Vorlage.md', 'docs/Datenschutz-Vorlage.md')
              + ' ausfüllen und einfügen. Dann <b>„Anmeldung ist offen“</b> einschalten und die Adresse <b>…/c/&lt;kürzel&gt;/anmeldung</b> verschicken. '
-             'Sobald du eine Anmeldung als <b>bezahlt</b> markierst, bekommt sie automatisch ihren <b>Pinnwand-Zugang</b> (Benutzername + Link zum Passwort-Festlegen) – gültig auch für künftige Cons.')
+             'Wer sich anmeldet, bekommt nur eine <b>Eingangsbestätigung</b>. Unter <b>Teilnehmende › Anmeldungen</b> hakst du an, wer kommen kann (<b>Zusage</b> mit '
+             'Zahlungsaufforderung) und wer auf die <b>Warteliste</b> kommt – Texte als Bausteine speicherbar. Markierst du eine Anmeldung als <b>bezahlt</b>, '
+             'kommt automatisch die Zahlungsbestätigung mit dem <b>Pinnwand-Zugang</b> (gilt auch für künftige Cons).')
     y = step(y, 9, 'Bekannt machen',
              'Unter <b>Pinnwand › Aushang &amp; Orga-Hinweise</b> den <b>Aushang</b> mit QR-Code zur Pinnwand und die <b>Orga-Hinweise</b> für Helfer '
              'öffnen – drucken oder als PDF sichern (geht auch am Handy). Unter <b>Teilnehmende</b> für frühere Teilnehmende: <b>Einladungen</b>; '
@@ -185,6 +188,10 @@ def build():
         '<b>Wer darf auf die Pinnwand?</b> Unter <b>Pinnwand › Personen &amp; PINs</b>: automatisch nur Angemeldete, sobald die Con eine Anmeldung nutzt '
         '(oder fest offen/zu). Helfer und Gäste ohne Anmeldung legst du dort mit <b>„Person anlegen“</b> und PIN an. Mitspieler werden dann aus '
         'der Liste gewählt.',
+        '<b>Namen:</b> Alle geben Vor- und Nachnamen ein, auf der Pinnwand steht „Anna Al.“ (bei Gleichstand „Anna Alb.“), Nickname '
+        'freiwillig in Klammern. Oder unter <b>Personen &amp; PINs</b> „nur Nicknamen“ – dann ist der Nickname der Name.',
+        '<b>Helfer ohne Kosten:</b> in der Anmeldung <b>„Helfer, ohne Kosten“</b> anhaken – oder gleich so einladen (Einladungen › Von Hand). '
+        '<b>Bei Ankunft:</b> Teilnehmende › <b>Ankunft</b> abhaken. <b>Küche</b> zeigt Allergien, vegan und vegetarisch mit Namen.',
         '<b>Konten</b> gelten für alle Cons, bis die Person sie löscht oder du unter <b>Admin › Teilnehmer-Konten</b>. Dort auch: Zugang '
         'zurücksetzen und die <b>Zwei-Faktor-Anmeldung</b> für Teilnehmende (aus, freiwillig oder Pflicht).',
         '<b>Benachrichtigungen</b> prüft man unten unter <b>„Anmelden &amp; Benachrichtigungen“</b> › <b>Test senden</b> (iPhone: nur als App auf dem Home-Bildschirm).',
@@ -228,12 +235,11 @@ def build():
         '<b>Passwort vergessen?</b> Startseite › Admin › <b>„Passwort vergessen?“</b> mit dem <b>Einrichtungscode</b> (setzt den Haupt-Admin zurück, '
         'Zwei-Faktor danach aus). Weitere Admins bekommen vom Haupt-Admin einen neuen Einladungslink.',
         '<b>Nächste Con:</b> auf der Startseite <b>„Neue Con“</b> und bei <b>„Einstellungen übernehmen von“</b> die alte wählen – '
-        'Räume, Untertitel, Logo und Favicon werden übernommen. Alte Cons archivieren oder löschen.',
+        'Räume, Untertitel, Logo und Favicon werden übernommen. Eine Woche nach dem Ende wird eine Con automatisch <b>archiviert</b> – '
+        'dann sieht sie nur noch der Admin.',
         '<b>Daten und Datenschutz:</b> Alles liegt in deinem Cloudflare-Konto; ihr seid dafür verantwortlich. PINs und Passwörter nur als Prüfwert. '
         'Nach der Con unter <b>Admin › Daten nach der Con</b> Anmelde- und Pinnwand-Daten löschen (Name und E-Mail bleiben nur bei '
-        'Einwilligung für Einladungen; Teilnehmer-Konten bleiben, bis sie jemand löscht). Den Standort der Datenbank wählt Cloudflare nach Nähe – fest in der EU nur, wenn sie vorher '
-        'von Hand angelegt wird (siehe README).',
-        '<b>Neue Versionen:</b> siehe nächster Abschnitt.',
+        'Einwilligung für Einladungen; Teilnehmer-Konten bleiben, bis sie jemand löscht). Datenbank fest in der EU: vorher von Hand anlegen (siehe README).',
         '<b>Fehler oder Wünsche:</b> In der Verwaltung unter <b>Admin › „Bug melden / Wunsch“</b> – geht direkt an den Entwickler '
         '(mit Gerät und Browser). Oder: ' + link(REPO + '/issues', 'github.com/floppi77/con-verwaltung/issues') + '.',
     ])

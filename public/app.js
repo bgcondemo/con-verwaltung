@@ -124,12 +124,13 @@ function renderSetup(main) {
 /* ---------- Startseite: Cons ---------- */
 
 function conCard(c) {
-  const st = c.status === 'draft' ? ['draft', 'Entwurf'] : c.status === 'archived' || c.lastDay < today() ? ['', 'Vorbei'] : ['active', c.firstDay <= today() ? 'Läuft' : 'Kommt'];
+  const st = c.status === 'draft' ? ['draft', 'Entwurf'] : c.status === 'archived' ? ['', 'Archiviert'] : c.lastDay < today() ? ['', 'Vorbei'] : ['active', c.firstDay <= today() ? 'Läuft' : 'Kommt'];
   return el('a', { class: 'card con', href: '/c/' + c.slug },
     el('span', { class: 'badge ' + st[0], text: st[1] }), el('h2', { text: c.name }),
     c.subtitle ? el('p', { class: 'help', text: c.subtitle }) : null,
     el('span', { class: 'when', text: rangeTxt(c) + ' · ' + c.startTime + ' bis ' + c.endTime + ' Uhr' }),
     el('span', { class: 'slug', text: '/c/' + c.slug }),
+    adminToken && c.archiveAtMs && c.lastDay < today() ? el('span', { class: 'help', text: 'Wird am ' + new Date(c.archiveAtMs).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' }) + ' archiviert – danach sieht sie nur noch der Admin.' }) : null,
     adminToken ? adminActions(c) : null);
 }
 /* Admin-Knöpfe je Con: Verwaltung (dort auch Orga-Links), Status, Löschen */
@@ -139,8 +140,8 @@ function adminActions(c) {
   const row = el('div', { class: 'row', style: 'justify-content:flex-start;margin-top:6px;gap:6px' });
   row.append(b('Verwaltung', () => { location.href = '/c/' + c.slug + '/verwaltung'; }, 'btn-soft'));
   if (c.status === 'draft') row.append(b('Veröffentlichen', () => setStatus('active', 'Für alle sichtbar.'), 'btn-soft'));
-  if (c.status === 'active') row.append(b('Als Entwurf', () => setStatus('draft', 'Nur noch für Admin und Orga sichtbar.')), b('Archivieren', () => setStatus('archived', 'Archiviert – nur noch zum Ansehen.')));
-  if (c.status === 'archived') row.append(b('Wieder aktiv', () => setStatus('active', 'Wieder aktiv.')));
+  if (c.status === 'active') row.append(b('Als Entwurf', () => setStatus('draft', 'Nur noch für Admin und Orga sichtbar.')), b('Archivieren', () => setStatus('archived', 'Archiviert – nur noch für Admins sichtbar.')));
+  if (c.status === 'archived') row.append(b('Wieder aktiv', () => { if (c.lastDay < today() && !confirm('„' + c.name + '“ wieder für alle sichtbar machen? Sie wird dann nicht mehr automatisch archiviert – das machst du später selbst.')) return; setStatus('active', 'Wieder aktiv – für alle sichtbar.'); }));
   row.append(b('Löschen', async () => {
     const typed = prompt('„' + c.name + '“ endgültig löschen – mit allen Tischen, Personen, Nachrichten, Spielen und Flohmarkt-Angeboten? Das lässt sich nicht rückgängig machen.\n\nZur Bestätigung das Kürzel eintippen: ' + c.slug);
     if (typed == null) return;
@@ -152,13 +153,19 @@ function renderHome(main) {
   const admin = !!adminToken;
   const drafts = cons.filter(c => c.status === 'draft');
   const live = cons.filter(c => c.status === 'active' && c.lastDay >= today()).sort((a, b) => a.firstDay.localeCompare(b.firstDay));
-  const past = cons.filter(c => c.status !== 'draft' && !live.includes(c));
-  const sec = (title, list, extra) => list.length || extra ? [el('div', { class: 'section-h' }, el('h2', { text: title }), extra || null), list.length ? el('div', { class: 'cons' }, list.map(conCard)) : null] : [];
+  // Vergangen: vorbei, aber noch nicht archiviert (eine Woche lang für alle sichtbar); archiviert: nur für Admins
+  const byNewest = (a, b) => b.firstDay.localeCompare(a.firstDay);
+  const past = cons.filter(c => c.status === 'active' && !live.includes(c)).sort(byNewest);
+  const archived = cons.filter(c => c.status === 'archived').sort(byNewest);
+  // Admins sehen alle drei Bereiche immer (leer mit kurzem Hinweis), alle anderen nur Bereiche mit Cons.
+  const sec = (title, list, extra, empty) => list.length || extra || (admin && empty) ? [el('div', { class: 'section-h' }, el('h2', { text: title }), extra || null),
+    list.length ? el('div', { class: 'cons' }, list.map(conCard)) : empty && admin ? el('p', { class: 'help', text: empty }) : null] : [];
   const nodes = [
     ...sec('Laufende und kommende Cons', live, admin ? el('a', { class: 'btn btn-primary btn-sm', href: '#/neu', text: '+ Neue Con' }) : null),
     ...(live.length ? [] : [el('div', { class: 'card empty' }, el('div', { class: 'big', text: '🎲' }), el('p', { text: 'Gerade ist keine Con geplant.' }))]),
-    ...(admin ? sec('Entwürfe (nur für Admins sichtbar)', drafts) : []),
-    ...sec('Vergangene Cons', past),
+    ...(admin ? sec('Entwürfe (nur für Admins sichtbar)', drafts, null, 'Keine Entwürfe. Eine neue Con ist zuerst ein Entwurf – nur Admin und Orga sehen sie, bis du sie veröffentlichst.') : []),
+    ...sec('Vergangene Cons', past, null, 'Gerade keine. Nach dem Ende bleibt eine Con hier noch eine Woche für alle sichtbar, dann wird sie archiviert.'),
+    ...(admin ? sec('Archivierte Cons (nur für Admins sichtbar)', archived, null, 'Noch keine. Eine Woche nach dem Ende wird eine Con automatisch archiviert – oder vorher hier mit „Archivieren“. Alle anderen sehen dann nur noch, dass sie vorbei ist.') : []),
     admin ? updateCard() : null,
     admin ? mailCard() : null,
     admin ? themeCard() : null,
