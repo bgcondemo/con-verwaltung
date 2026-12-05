@@ -121,7 +121,7 @@ def build():
                              'Damit legst du das Admin-Passwort fest – und setzt es neu, falls du es vergisst. '
                              '<b>Dauerhaft sicher aufbewahren</b> (z. B. im Passwort-Manager): Er ist dein Notfall-Schlüssel.'),
         ('Logo (empfohlen)', 'Quadratisches Bild, PNG oder JPG, mindestens 512 × 512 Pixel. Details unten bei „Bilder“.'),
-        ('Favicon (freiwillig)', 'Kleines quadratisches Symbol für den Browser-Tab, PNG, 192 × 192 Pixel.'),
+        ('Favicon (optional)', 'Kleines quadratisches Symbol für den Browser-Tab, PNG, 192 × 192 Pixel.'),
         ('E-Mail-Postfach (empfohlen)', 'Für Anmeldebestätigungen, <b>Pinnwand-Zugänge</b>, Rundmails, Einladungen, „Passwort/PIN vergessen“: '
                                         'ein Postfach (z. B. GMX, WEB.DE, Gmail), ein Versanddienst (Brevo, Mailjet, Mailgun) oder ein Google-Konto. Ohne E-Mail geht vieles nur per Link zum Weitergeben.'),
     ])
@@ -177,7 +177,7 @@ def build():
              'kommt automatisch die Zahlungsbestätigung mit dem <b>Pinnwand-Zugang</b> (gilt auch für künftige Cons).')
     y = step(y, 9, 'Bekannt machen',
              'Unter <b>Pinnwand › Aushang &amp; Orga-Hinweise</b> den <b>Aushang</b> mit QR-Code zur Pinnwand und die <b>Orga-Hinweise</b> für Helfer '
-             'öffnen – drucken oder als PDF sichern (geht auch am Handy). Unter <b>Teilnehmende</b> für frühere Teilnehmende: <b>Einladungen</b>; '
+             'öffnen – drucken oder als PDF sichern (geht auch am Handy). Unter <b>Teilnehmende</b> für frühere Teilnehmende: <b>Einladungen</b> (bei einer Einladungscon unter Anmeldung „Wer darf sich anmelden?“ einstellen); '
              'für alle Angemeldeten: <b>Rundmail</b> – beide mit <b>Textbausteinen</b> zum Wiederverwenden und Platzhaltern wie {Vorname} oder {Con-Datum}.')
 
     # ---------- Teilnehmende, Konten, Pinnwand ----------

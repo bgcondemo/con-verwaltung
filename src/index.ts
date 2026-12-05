@@ -1,13 +1,33 @@
 import type { Env } from './env';
 import { handleApi } from './api';
 import { errorResponse } from './http';
-import { processInvites } from './invites';
+import { processInvites, processReminders } from './invites';
+import { scheduledModules } from './modules';
+import { logSystem } from './protokoll';
 import { processMailings } from './rundmail';
 import { processAccess } from './accounts';
 import { autoArchive, autoDeleteArchived } from './con';
 import { iconSvg, palette, themeCss, themeOf } from './theme';
 
 export { ConHub } from './hub';
+
+/**
+ * Sicherheits-Header für alles, was der Worker ausliefert (statische Dateien: public/_headers, gleiche Werte).
+ * Kein Einbetten in fremde Seiten (Clickjacking), kein Raten des Dateityps, keine Adresse (mit Orga-Link-Schlüssel) an fremde Seiten.
+ */
+export const SECURITY_HEADERS: Record<string, string> = {
+  'x-content-type-options': 'nosniff',
+  'x-frame-options': 'DENY',
+  'content-security-policy': "frame-ancestors 'none'; base-uri 'self'; object-src 'none'",
+  'referrer-policy': 'same-origin',
+  'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+};
+function secured(res: Response): Response {
+  if (res.status === 101 || res.webSocket) return res; // Live-Verbindung unverändert durchreichen
+  const out = new Response(res.body, res);
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) if (!out.headers.has(k)) out.headers.set(k, v);
+  return out;
+}
 
 /** Seite für eine Con-Adresse, die es nicht gibt (Tippfehler, gelöschte Con). */
 function notFoundPage(): Response {
@@ -36,8 +56,7 @@ function themeFrom(settings?: string | null): string {
 const conTheme = async (env: Env, slug: string) =>
   themeFrom((await env.DB.prepare('SELECT settings FROM cons WHERE slug = ?').bind(slug).first<{ settings: string }>())?.settings);
 
-export default {
-  async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
     if (url.pathname.startsWith('/api/')) {
       try { return await handleApi(req, { ...env, CTX: ctx, ORIGIN: url.origin }); }
@@ -75,15 +94,24 @@ export default {
     }
     // Normalerweise liefert Cloudflare die Dateien direkt aus; das hier ist nur die Rückfallebene.
     return env.ASSETS.fetch(req);
+}
+
+export default {
+  async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    return secured(await handle(req, env, ctx));
   },
   /** Zeitgesteuert (alle 20 Minuten): wartende Rundmails, dann Einladungen in kleinen Portionen verschicken. */
   async scheduled(_ev: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil((async () => {
-      try { const r = await processMailings(env); if (r.sent || r.failed) console.log('Rundmail', JSON.stringify(r)); } catch (e) { console.error('Rundmail', e); }
-      try { const r = await processInvites(env); if (r.sent || r.failed) console.log('Einladungen', JSON.stringify(r)); } catch (e) { console.error('Einladungen', e); }
-      try { const r = await processAccess(env); if (r.sent || r.failed) console.log('Zugang', JSON.stringify(r)); } catch (e) { console.error('Zugang', e); }
-      try { const n = await autoArchive(env); if (n) console.log('Archiviert', n); } catch (e) { console.error('Archiv', e); }
-      try { const gone = await autoDeleteArchived(env); if (gone.length) console.log('Archiv gelöscht', gone.join(', ')); } catch (e) { console.error('Archiv löschen', e); }
+      // Ergebnisse auch ins Protokoll (als „System“) – nur wenn etwas passiert ist
+      const sys = (area: string, what: string, r: { sent: number; failed: number }) => (r.sent || r.failed) ? logSystem(env, area, what + ': ' + r.sent + ' verschickt' + (r.failed ? ', ' + r.failed + ' fehlgeschlagen' : '')) : undefined;
+      try { const r = await processMailings(env); if (r.sent || r.failed) console.log('Rundmail', JSON.stringify(r)); await sys('Rundmail', 'Rundmail (zeitgesteuert)', r); } catch (e) { console.error('Rundmail', e); }
+      try { const r = await processInvites(env); if (r.sent || r.failed) console.log('Einladungen', JSON.stringify(r)); await sys('Einladungen', 'Einladungen (zeitgesteuert)', r); } catch (e) { console.error('Einladungen', e); }
+      try { const r = await processReminders(env); if (r.sent || r.failed) console.log('Erinnerungen', JSON.stringify(r)); } catch (e) { console.error('Erinnerungen', e); } // je Con im Protokoll (invites.ts)
+      try { const r = await processAccess(env); if (r.sent || r.failed) console.log('Zugang', JSON.stringify(r)); await sys('Anmeldung', 'Pinnwand-Zugänge (zeitgesteuert)', r); } catch (e) { console.error('Zugang', e); }
+      try { const n = await autoArchive(env); if (n) { console.log('Archiviert', n); await logSystem(env, 'Cons', n + (n === 1 ? ' Con' : ' Cons') + ' automatisch archiviert (eine Woche nach dem Ende)'); } } catch (e) { console.error('Archiv', e); }
+      try { const gone = await autoDeleteArchived(env); if (gone.length) { console.log('Archiv gelöscht', gone.join(', ')); await logSystem(env, 'Cons', 'Archivierte Cons automatisch gelöscht: ' + gone.join(', ')); } } catch (e) { console.error('Archiv löschen', e); }
+      await scheduledModules(env); // z. B. Protokoll: alte Einträge löschen
       // Datensparsamkeit: Sperr-Einträge (enthalten IP-Adressen) und alte Tageszähler nach 24 Stunden löschen
       try { await env.DB.prepare('DELETE FROM lockouts WHERE locked_until < ?1 AND last_ms < ?1').bind(Date.now() - 864e5).run(); } catch (e) { console.error('Aufräumen', e); }
     })());

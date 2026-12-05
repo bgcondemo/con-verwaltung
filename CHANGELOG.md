@@ -2,6 +2,42 @@
 
 Neue Versionen übernehmen: siehe [docs/Update.md](docs/Update.md).
 
+## 0.34.0 – Dezember 2026
+
+- **Protokoll** (Verwaltung › Admin › Protokoll, nur Admins): Jede Änderung von Admins und Orga-Links steht mit Zeit, Person (Benutzername bzw. Name des Orga-Links) und Bereich darin – bei Einstellungen mit der Änderung im Einzelnen, z. B. „Anmeldeschluss: leer → 25.12.2026, 18:00 Uhr“. Dazu Einträge des Systems: zeitgesteuerte Rundmails, Einladungen, Erinnerungen, Pinnwand-Zugänge, automatisches Archivieren und Löschen. Nie gespeichert: Passwörter, Codes, Zugangsdaten. Filter nach Con, Bereich, Person, Suche; alte Einträge werden nach 12 Monaten gelöscht (einstellbar: 3, 6, 12, 24 Monate).
+- **Modul-Schnittstelle:** Ein Modul meldet Adressen, eine Hülle um Anfragen und zeitgesteuerte Arbeit an einer Stelle an (`src/module.ts`, `src/modules.ts`). Das Protokoll ist das erste Modul.
+- **Teilnehmer-Konten:** mehrere Konten anhaken und zusammen zurücksetzen oder löschen; neue Links ohne Mailversand gesammelt zum Weitergeben. Aufklappbare Erklärung, was „Zugang zurücksetzen“ und „Löschen“ wirklich tun. Korrigiert: Die Rückfrage beim Löschen behauptete, die Anmeldung verschwinde mit – Anmeldungen und Zahlungen bleiben.
+- **Bug melden / Wunsch äußern:** neues Pflichtfeld „Absender / Con“ (vorausgefüllt mit dem Namen der Instanz), steht im Betreff und in der Mail.
+- Texte: „(optional)“ statt „(freiwillig)“ an Feldern; „freiwillig“ bleibt nur, wo es um freiwillige Angaben im Sinne des Datenschutzes geht (Allergien, Rauchen). „Jede Anmeldung bekommt eine fortlaufende Nummer für die Überweisung“.
+- Datenbank: Migration `0036_protokoll.sql` (rein ergänzend).
+
+## 0.33.0 – Dezember 2026
+
+- **Einladungscon:** Unter Anmeldung einrichten › Anmeldung gibt es **„Wer darf sich anmelden?“** – *Alle*, *Nur mit Einladung* oder *Erst Einladung, dann alle*. Bei der dritten Stufe öffnet sich die Anmeldung zum Termin „Für alle offen ab“ von selbst, um restliche Plätze aufzufüllen. Ohne persönlichen Einladungslink zeigt die Anmeldeseite nur einen Hinweis (mit dem Termin) – die Prüfung macht der Server, nicht nur die Seite.
+- **Eine Einladung = eine Anmeldung** (Begleitpersonen eingeschlossen): Ein weitergeleiteter Link bringt keine zweite Anmeldung; nach einer Stornierung ist die Einladung wieder frei. Helfer-Einladungen sind ebenfalls nur einmal kostenlos.
+- **Erinnerung vor „für alle offen“:** Bei *Erst Einladung, dann alle* bekommen Eingeladene, die sich noch nicht angemeldet haben, 1 Tag bis 1 Woche vorher (Standard 2 Tage, abschaltbar) eine Mail: Bis zum Termin ist die Anmeldung nur für Eingeladene offen, danach für alle. Mit eigenem Link (der aus der Einladung gilt weiter), jede Person nur einmal, zeitgesteuert und innerhalb der Tagesgrenze. Die Verwaltung zeigt, wann sie rausgeht und wie viele erinnert sind; die Einladungsliste zeigt „erinnert“.
+- **„Einladung verloren?“** auf der Anmeldeseite: Wer eingeladen ist, bekommt den Einladungslink neu – nur an die eingeladene Adresse; die Antwort verrät nicht, ob eine Adresse eingeladen ist.
+- **Anmeldungen:** „mit Einladung“ in der Liste, Filter „Mit Einladung“ / „Ohne Einladung“. Die Übersicht der Einladungen erkennt Anmeldungen auch, wenn jemand eine andere Adresse angegeben hat. Die Prüfseite vor dem Versand zeigt, wer sich anmelden darf.
+- Neu Eingeladene (von Hand, nicht aus einer früheren Con) werden nicht mehr mit „wieder dabei … von letztem Mal“ begrüßt.
+- **Stornoregel:** „Kostenlos stornieren bis“ (Datum, Uhrzeit) und „Danach gilt“ unter Anmeldung einrichten › Anmeldung. Der Satz („Stornierung bis … kostenfrei. Danach ist eine Rückzahlung nicht garantiert.“) steht auf der Anmeldeseite, bei „Meine Anmeldung“, in Zusage, Zahlungsbestätigung und Anmeldebestätigung; neuer Platzhalter `{Storno-Frist}`. Die Rückfrage beim Stornieren sagt, was mit dem Geld passiert, und es kommt eine Bestätigung per Mail.
+- **Rückzahlung:** Wird eine bezahlte Anmeldung storniert, zeigt die Verwaltung „Rückzahlung fällig“ (vor der Frist), „nach der Frist“ (nicht garantiert) oder „klären“ (keine Regel) – festgehalten beim Stornieren, auch wenn die Orga storniert. „Zurückgezahlt“ mit Betrag (auch Teilbetrag) vermerken, Filter „Rückzahlung offen“. Teilnehmende sehen den Stand bei „Meine Anmeldung“.
+- **„Plätze vergibt die Orga“** erklärt An und Aus jetzt je in einer eigenen Zeile, die aktuelle Stellung ist markiert. Texte ohne „wie früher“/„wie bisher“ – wer neu einsteigt, weiß nicht, was früher war.
+- Datenbank: Migration `0035_einladung_anmeldung.sql` (rein ergänzend).
+
+## 0.32.3 – Dezember 2026
+
+- **Sicherheits-Header** für alle Seiten: Die Verwaltung lässt sich nicht mehr in fremde Seiten einbetten (Schutz vor Clickjacking), Browser raten keine Dateitypen, und Adressen – z. B. mit Orga-Link-Schlüssel – gehen nicht an fremde Seiten (Referrer-Policy `same-origin`). Kamera, Mikrofon und Standort sind gesperrt (die App braucht sie nicht).
+- **Unbekannte Adressen** zeigen „Diese Seite gibt es nicht“ statt der Startseite.
+- **Barrierefreiheit:** Im Anmeldeformular sind „Wie kommst du?“, „Zimmer“ und „Ernährung“ für Screenreader mit ihrer Frage verbunden (bei Begleitpersonen mit Namen). „Alle hier auswählen“ in den Anmeldungen ist auf dem Handy leichter zu treffen.
+- **Sicherheit melden:** neue `SECURITY.md` – Lücken bitte privat über GitHub melden.
+- Planungsdokumente vom Dezember liegen jetzt unter `docs/archiv/`.
+
+## 0.32.2 – Dezember 2026
+
+- **Automatische Prüfung auf GitHub** (Workflow „Prüfen“): bei jedem Push und Pull Request TypeScript, Syntax aller Browser-Skripte (auch der Skripte in den HTML-Seiten) und alle Tests. Läuft nur im Original-Projekt. Neu dafür: `npm run check:js`.
+- **Dependabot** schlägt Updates der npm-Pakete (wöchentlich, gebündelt) und der GitHub Actions (monatlich) vor.
+- An der App selbst ändert sich nichts.
+
 ## 0.32.1 – Dezember 2026
 
 - **Rezepte: „Ergibt ca. …“ wird mitgerechnet.** Steht im Hinweis eines Rezepts z. B. „Ergibt ca. 8 Stück“ (Eierkuchen), passt sich die Zahl jetzt der Personenzahl an – in der Rezeptsammlung, beim Drucken, in Kochen & Einkaufen und im Kochplan. Andere Zahlen im Hinweis („Pro Person 2 Eier“) bleiben, wie sie sind. In Kochen & Einkaufen ist der Hinweis auch ohne Zubereitungsschritte aufklappbar.
