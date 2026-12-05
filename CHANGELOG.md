@@ -2,6 +2,20 @@
 
 Neue Versionen übernehmen: siehe [docs/Update.md](docs/Update.md).
 
+## 0.37.0 – Dezember 2026
+
+- **Pinnwand-Module mit fester Schnittstelle:** Tisch-Chat, Statistik, Essen und Spiele & Flohmarkt (samt Nachrichten) sind eigene Dateien (`public/pinnwand-<modul>.js`). Jedes Modul meldet sich beim Kern an und sieht nur ein festes Kontextobjekt – Werkzeuge, Zugang zur Schnittstelle, lesender Zustand (Tische, Infos, Con vorbei) und Aktionen (neu zeichnen, neu laden). Der Kern ruft Module nur über deren gemeldete Funktionen auf; fehlt ein Modul, passiert dort nichts.
+- **Nur eingeschaltete Module werden geladen** – und erst, wenn der Server den Zugang bestätigt hat. Ohne Anmeldung kommt bei einer geschlossenen Pinnwand kein Modul-Code aufs Gerät; ausgeschaltete Module (z. B. Chat, Statistik) werden gar nicht geladen.
+- Gemeinsame Helfer (Namensfelder, „Wer handelt?“, Meldungen) liegen jetzt im Kern.
+- **Neue Prüfung:** `npm run check:js` (auch im GitHub-Prüflauf) findet unbekannte Namen in Kern und Modulen – z. B. wenn ein Modul etwas aus dem Kern benutzt, das nicht über die Schnittstelle kommt.
+- Für die Bedienung ändert sich nichts.
+
+## 0.36.1 – Dezember 2026
+
+- **Kein Aufblitzen mehr bei geschlossener Pinnwand:** Der Server liefert die Seite einer Pinnwand „nur für Angemeldete“ verborgen aus („Zugang wird geprüft …“); sichtbar wird sie erst, wenn der Server den Zugang bestätigt hat – sonst kommt gleich die Zugangsseite. Der Zwischenspeicher im Browser (Tische vom letzten Besuch) wird dabei erst nach der Bestätigung gezeigt und auf der Zugangsseite gelöscht.
+- **Module: Schalter folgen den Abhängigkeiten.** Wer ein Modul ausschaltet, schaltet die Module, die es brauchen, sichtbar mit aus (z. B. Anmeldung aus → Zimmer, Konten, Einladungen, Rundmail aus). Wer ein Modul einschaltet, schaltet mit ein, was es braucht (z. B. Konten an → Anmeldung und Pinnwand an). Vorher sagt eine Rückfrage, was mitgeht.
+- Die Pinnwand-Seite wird nicht mehr im Browser zwischengespeichert (`no-store`, ohne ETag): Sie hängt vom Stand der Con ab, und ein „unverändert“ hätte eine alte Fassung gezeigt.
+
 ## 0.36.0 – Dezember 2026
 
 - **Pinnwand nur für Teilnehmende:** Ist die Pinnwand „nur für Angemeldete“ (automatisch, sobald die Con die Anmeldung nutzt), sehen ihre Inhalte – Tische, Infos, Spiele & Flohmarkt, Statistik, Personen, Essen, auch die Live-Verbindung – nur noch angemeldete Teilnehmende, von der Orga eingetragene Personen, die Orga und Admins. Alle anderen sehen eine **Zugangsseite**: „Einloggen“ (Benutzername und Passwort bzw. Name und PIN) und „Teilnehmen“, wenn die Anmeldung offen ist – sonst den Hinweis, dass sie noch nicht geöffnet ist, und ab wann. Der Server liefert ohne Anmeldung keine Inhalte mehr (vorher war nur das Eintragen gesperrt).
