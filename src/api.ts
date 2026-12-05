@@ -1,4 +1,4 @@
-import { defaultRegSettings } from './registration';
+import { defaultRegSettings } from './module/anmeldung/registration';
 import pkg from '../package.json';
 import type { Env } from './env';
 import { moduleRoute, withModules } from './modules';
@@ -9,12 +9,12 @@ import { conInput, password, text } from './validate';
 import { checkLock, clearFails, clientIp, recordFail } from './lock';
 import { handleConApi } from './conapi';
 import { archiveAtMs, archiveDeleteMonths, autoArchive, deleteAtMs, deleteConStmts, dueForArchive, type ConRow } from './con';
-import { pushKey } from './push';
+import { pushKey } from './module/pinnwand/push';
 import { getMailCfg, mailBudget, mailCfg, saveMailCfg, sendMail, testMail } from './mail';
 import { base32Encode, groupSecret, newSecret, otpauthUri, verifyCode } from './totp';
 import { qrSvg } from './qr';
 import { themeCss, themeOf, validTheme } from './theme';
-import { accountDelete, accountInfo, accountLogout, accountPassword, accountTfaDisable, accountTfaEnable, accountTfaStart, adminAccountDelete, adminAccountMode, adminAccountReset, adminAccounts } from './accounts';
+import { accountDelete, accountInfo, accountLogout, accountPassword, accountTfaDisable, accountTfaEnable, accountTfaStart, adminAccountDelete, adminAccountMode, adminAccountReset, adminAccounts } from './module/konten/accounts';
 
 export const VERSION: string = pkg.version;
 /** Bugs und Wünsche gehen an den Entwickler der Con-Verwaltung. */
@@ -136,7 +136,18 @@ const routes: Record<string, Handler> = {
   'GET /api/admin/github': async (req, env) => {
     await requireAdmin(req, env);
     const r = await env.DB.prepare("SELECT value FROM settings WHERE key = 'github_repo'").first<{ value: string }>();
-    return json({ repo: r ? JSON.parse(r.value) : '' });
+    const d = await env.DB.prepare("SELECT value FROM settings WHERE key = 'update_dismissed'").first<{ value: string }>();
+    // dismissed: Version, für die der Update-Hinweis ausgeblendet ist (erscheint wieder bei einer neueren)
+    return json({ repo: r ? JSON.parse(r.value) : '', dismissed: d ? JSON.parse(d.value) : '' });
+  },
+  /** Update-Hinweis für diese Version ausblenden (gilt für alle Admins); leer = wieder zeigen. */
+  'POST /api/admin/update-ausblenden': async (req, env) => {
+    await requireAdmin(req, env);
+    const v = String((await readBody(req)).version ?? '').trim();
+    if (v && !/^\d+\.\d+\.\d+$/.test(v)) throw new ApiError(400, 'Ungültige Version.');
+    if (!v) await env.DB.prepare("DELETE FROM settings WHERE key = 'update_dismissed'").run();
+    else await env.DB.prepare("INSERT INTO settings (key, value) VALUES ('update_dismissed', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(JSON.stringify(v)).run();
+    return json({ ok: true, dismissed: v });
   },
   'POST /api/admin/github': async (req, env) => {
     await requireAdmin(req, env);

@@ -1,31 +1,38 @@
 import type { Env } from './env';
 import { withModules } from './modules';
+import { CLOSED_VIEW_MSG, viewerOk } from './con';
+import { loadRegSettings } from './module/anmeldung/registration';
+import { inviteOnly, stateOf, windowOf } from './module/anmeldung/signup';
+import { whenText, zonedMs } from './tz';
 import { MODULE_OFF_MSG, modulesOf, routeModule } from './modulkatalog';
 import { modulesGet, modulesSave } from './modulverwaltung';
 import { ApiError } from './http';
 import { ARCHIVED_MSG, loadCon, orgaOf, type ConRow } from './con';
-import { board, buildBoard } from './board';
-import { changePin, identify, logoutPerson, me, orgaPeople, orgaSetPin, updateMe, peopleList, orgaCreatePerson, resolveName } from './people';
-import { addPlayer, createTable, drawGroups, editTable, join, joinWaitlist, leave, leaveWaitlist, removeSeat, setStatus, updateComment } from './tables';
+import { board, buildBoard } from './module/pinnwand/board';
+import { changePin, identify, logoutPerson, me, orgaPeople, orgaSetPin, updateMe, peopleList, orgaCreatePerson, resolveName } from './module/pinnwand/people';
+import { addPlayer, createTable, drawGroups, editTable, join, joinWaitlist, leave, leaveWaitlist, removeSeat, setStatus, updateComment } from './module/pinnwand/tables';
 import { createOrgaKey, deleteOrgaKey, listOrgaKeys, orgaLogin, saveRooms, saveSettings, showOrgaKey } from './orga';
-import { dmInbox, dmRead, sendDm } from './dm';
-import { chatUnread, getChat, postChat } from './chat';
-import { subscribe, testPush, unsubscribe } from './push';
+import { dmInbox, dmRead, sendDm } from './module/pinnwand/dm';
+import { chatUnread, getChat, postChat } from './module/chat/chat';
+import { subscribe, testPush, unsubscribe } from './module/pinnwand/push';
 import { confirmReset, requestReset, setEmail } from './mail';
-import { libraryDelete, libraryList, libraryReset, librarySave } from './recipes';
-import { cookingAddEntry, cookingDeleteEntry, cookingDeleteRecipe, cookingOverview, cookingSaveRecipe, cookingTeamPeople } from './cooking';
-import { answerMeal, deleteMealPoll, listMeals, mealReport, myMeals, saveMealPoll, signupPollsOverview } from './meals';
-import { inviteManual, inviteOptout, inviteOverview, invitePrefill, inviteQueue, inviteResend, inviteSendNow } from './invites';
-import { assignRoom, checkIn, kitchen, linkBoard, regCsv, regDelete, regList, regUpdate, roomApply, roomProposal, capacityPreview, personFacts, deleteAllergy, personMeal } from './regadmin';
+import { libraryDelete, libraryList, libraryReset, librarySave } from './module/rezepte/recipes';
+import { cookingAddEntry, cookingDeleteEntry, cookingDeleteRecipe, cookingOverview, cookingSaveRecipe, cookingTeamPeople } from './module/selbstversorger/cooking';
+import { answerMeal, deleteMealPoll, listMeals, mealReport, myMeals, saveMealPoll, signupPollsOverview } from './module/essen/meals';
+import { inviteManual, inviteOptout, inviteOverview, invitePrefill, inviteQueue, inviteResend, inviteSendNow } from './module/einladungen/invites';
+import { assignRoom, checkIn, kitchen, linkBoard, regCsv, regDelete, regList, regUpdate, roomApply, roomProposal, capacityPreview, personFacts, deleteAllergy, personMeal } from './module/anmeldung/regadmin';
 import { purgeBoard, purgeOverview, purgeRegistrations, qrCode } from './purge';
-import { mailingCreate, mailingOverview, mailingSendNow, mailingTest, decide, regMail } from './rundmail';
-import { quickPicksGet, quickPicksSave } from './quickpicks';
+import { mailingCreate, mailingOverview, mailingSendNow, mailingTest, decide, regMail } from './module/rundmail/rundmail';
+import { quickPicksGet, quickPicksSave } from './module/pinnwand/quickpicks';
 import { templateDelete, templateSave, templatesOverview } from './textvars';
-import { accessReset, accessSend, accessSendAll, accountForgot, accountLogin, accountSession, accountSetup, accountSetupCheck } from './accounts';
-import { boardAccess, cancelRegistration, deleteRegistration, myRegistration, resendLink, signup, signupForm, updateRegistration } from './signup';
-import { deleteLodgingType, getRegAdmin, renameLodging, saveLodgingType, saveRegSettings } from './registration';
-import { addItem, deleteItem, inbox, listMarket, markRead, sendMessage, updateItem } from './market';
-import { addBroughtGame, myGameInterest, setGameInterest, addMessage, broughtGames, deleteBroughtGame, deleteMessage, ics, orgaDelete, orgaRemovePin, orgaRename, saveMeals, seen, stats, updateBroughtGame } from './extras';
+import { accessReset, accessSend, accessSendAll, accountForgot, accountLogin, accountSession, accountSetup, accountSetupCheck } from './module/konten/accounts';
+import { boardAccess, cancelRegistration, deleteRegistration, myRegistration, resendLink, signup, signupForm, updateRegistration } from './module/anmeldung/signup';
+import { deleteLodgingType, getRegAdmin, renameLodging, saveLodgingType, saveRegSettings } from './module/anmeldung/registration';
+import { addItem, deleteItem, inbox, listMarket, markRead, sendMessage, updateItem } from './module/flohmarkt/market';
+import { addMessage, deleteMessage, ics, orgaDelete, orgaRemovePin, orgaRename, seen } from './module/pinnwand/extras';
+import { stats } from './module/statistik/statistik';
+import { addBroughtGame, myGameInterest, setGameInterest, broughtGames, deleteBroughtGame, updateBroughtGame } from './module/spiele/spiele';
+import { saveMeals } from './module/essen/essensplan';
 
 type H = (req: Request, env: Env, con: ConRow, url: URL) => Promise<Response>;
 type HId = (req: Request, env: Env, con: ConRow, id: string) => Promise<Response>;
@@ -148,6 +155,9 @@ export async function handleConApi(req: Request, env: Env, url: URL, slug: strin
   // Ausgeschaltetes Modul: Adressen antworten nicht (Daten bleiben erhalten)
   const mod = routeModule(rest);
   if (mod && !modulesOf(con)[mod]) throw new ApiError(404, MODULE_OFF_MSG(mod), { moduleOff: mod });
+  // Geschlossene Pinnwand: Inhalte nur für Angemeldete, Orga und Admins – alle anderen bekommen die Zugangsseite
+  if (req.method === 'GET' && VIEW.test(rest) && !(await viewerOk(req, env, con, url)))
+    throw new ApiError(401, CLOSED_VIEW_MSG, { closed: true, gate: await gateInfo(env, con) });
   // Live-Verbindung (WebSocket) zum Durable Object dieser Con
   if (rest === 'live' && req.method === 'GET') {
     if (con.status === 'draft' && !(await orgaOf(req, env, con)).orga) throw new ApiError(404, 'Diese Con gibt es nicht.');
@@ -160,6 +170,17 @@ export async function handleConApi(req: Request, env: Env, url: URL, slug: strin
     else if (!QUIET.has(rest) && !/^(orga\/)?(anmeldung|einladung|rundmail|textbausteine|rezeptsammlung)/.test(rest) && !/^konto\//.test(rest)) await notify(env, con.id); // Anmeldung ändert die Pinnwand nicht
   }
   return res;
+}
+/** Lesende Adressen mit Inhalten der Pinnwand (bei geschlossener Pinnwand nur für Angemeldete). */
+const VIEW = /^(board|live|stats|games|market|people|meals|ics\/|chat\/unread|dm\/inbox)(\/|$|\?)/;
+/** Für die Zugangsseite: Name der Con, ob und wann man sich anmelden kann, ob Einloggen mit Benutzername geht. */
+async function gateInfo(env: Env, con: ConRow) {
+  const mods = modulesOf(con), s = await loadRegSettings(env, con), w = windowOf(s, con), st = stateOf(s, con);
+  return {
+    name: con.name, registration: mods.anmeldung, regState: st, accounts: mods.konten,
+    opensText: st === 'before' && w.opens ? whenText(w.opens, con.time_zone) : '',
+    inviteOnly: mods.anmeldung && inviteOnly(s, con), publicFromText: s.access === 'phase' && s.publicFrom ? whenText(zonedMs(s.publicFrom.slice(0, 10), s.publicFrom.slice(11), con.time_zone), con.time_zone) : '',
+  };
 }
 /** Nachrichten ändern die Pinnwand nicht: nur die Empfänger bekommen ein Signal. */
 const MESSAGE = /^(dm|market\/[0-9a-f-]{36}\/message|tables\/[0-9a-f-]{36}\/chat)$/;
