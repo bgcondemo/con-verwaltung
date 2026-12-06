@@ -14,7 +14,7 @@ import { getMailCfg, mailBudget, mailCfg, saveMailCfg, sendMail, testMail } from
 import { base32Encode, groupSecret, newSecret, otpauthUri, verifyCode } from './totp';
 import { qrSvg } from './qr';
 import { themeCss, themeOf, validTheme } from './theme';
-import { accountDelete, accountInfo, accountLogout, accountPassword, accountTfaDisable, accountTfaEnable, accountTfaStart, adminAccountDelete, adminAccountMode, adminAccountReset, adminAccounts } from './module/konten/accounts';
+import { accountDelete, accountInfo, accountLogout, accountPassword, accountUsername, accountTfaDisable, accountTfaEnable, accountTfaStart, adminAccountDelete, adminAccountMode, adminAccountReset, adminAccounts } from './module/konten/accounts';
 
 export const VERSION: string = pkg.version;
 /** Bugs und Wünsche gehen an den Entwickler der Con-Verwaltung. */
@@ -462,6 +462,7 @@ const routes: Record<string, Handler> = {
   /* ---------- Teilnehmer-Konto (Kopfzeile x-account) ---------- */
   'GET /api/konto': async (req, env) => accountInfo(req, env),
   'POST /api/konto/passwort': async (req, env) => accountPassword(req, env),
+  'POST /api/konto/benutzername': async (req, env) => accountUsername(req, env),
   'POST /api/konto/abmelden': async (req, env) => accountLogout(req, env),
   'POST /api/konto/loeschen': async (req, env) => accountDelete(req, env),
   'POST /api/konto/2fa/start': async (req, env) => accountTfaStart(req, env),
@@ -516,8 +517,8 @@ const routes: Record<string, Handler> = {
     if (src) {
       let s: Record<string, unknown> = {};
       try { s = JSON.parse(src.settings || '{}'); } catch { /* leer */ }
-      // Zeitangaben, Essenszeiten und Personen gehören zur alten Con; Aussehen, Tischfelder und Namensregel werden übernommen
-      const keep = { signupOnlyDuring: s.signupOnlyDuring, logoUrl: s.logoUrl, faviconUrl: s.faviconUrl, theme: s.theme, tableFields: s.tableFields, ...(s.nameMode === 'nick' ? { nameMode: 'nick' } : {}), ...(s.quickPicks ? { quickPicks: s.quickPicks } : {}) };
+      // Zeitangaben, Essenszeiten und Personen gehören zur alten Con; Aussehen, Tischfelder, Namensregel und Module werden übernommen
+      const keep = { signupOnlyDuring: s.signupOnlyDuring, logoUrl: s.logoUrl, faviconUrl: s.faviconUrl, theme: s.theme, tableFields: s.tableFields, ...(s.nameMode === 'nick' ? { nameMode: 'nick' } : {}), ...(s.quickPicks ? { quickPicks: s.quickPicks } : {}), ...(s.modules && typeof s.modules === 'object' ? { modules: s.modules } : {}) };
       stmts.push(env.DB.prepare('UPDATE cons SET settings = ?, subtitle = CASE WHEN subtitle = \'\' THEN ? ELSE subtitle END WHERE id = ?').bind(JSON.stringify(keep), src.subtitle, id));
       stmts.push(env.DB.prepare('INSERT INTO rooms (id, con_id, name, name_key, hint, sort) SELECT lower(hex(randomblob(16))), ?, name, name_key, hint, sort FROM rooms WHERE con_id = ?').bind(id, src.id));
       stmts.push(...await copyRegistrationSetup(env, src.id, id, c.slug));
@@ -561,7 +562,7 @@ async function copyRegistrationSetup(env: Env, fromId: string, toId: string, slu
   if (rs) {
     let d: Record<string, unknown> = {};
     try { d = JSON.parse(rs.data); } catch { /* leer */ }
-    const copy = { ...d, enabled: false, opensAt: '', closesAt: '', editUntil: '', publicFrom: '', access: d.access === 'phase' ? 'invite' : d.access, refPrefix: defaultRegSettings({ slug }).refPrefix };
+    const copy = { ...d, enabled: false, opensAt: '', closesAt: '', editUntil: '', publicFrom: '', freeCancelUntil: '', access: d.access === 'phase' ? 'invite' : d.access, refPrefix: defaultRegSettings({ slug }).refPrefix };
     out.push(env.DB.prepare('INSERT OR REPLACE INTO reg_settings (con_id, data, updated_ms) VALUES (?, ?, ?)').bind(toId, JSON.stringify(copy), Date.now()));
   }
   const types = (await env.DB.prepare('SELECT * FROM lodging_types WHERE con_id = ?').bind(fromId).all<Record<string, any>>()).results;

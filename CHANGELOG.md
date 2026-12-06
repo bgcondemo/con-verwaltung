@@ -2,6 +2,38 @@
 
 Neue Versionen übernehmen: siehe [docs/Update.md](docs/Update.md).
 
+## 0.38.2 – Dezember 2026
+
+- **Neue Con aus Vorlage** übernimmt jetzt auch die **Module** der alten Con (z. B. Flohmarkt oder Statistik aus). Vorher startete die neue Con immer mit allen Modulen.
+- Entwicklung: Tests laufen mit vitest 5. Vier Tests warten jetzt auf genau die Mail, die sie prüfen – Mails aus dem Hintergrund kommen mit vitest 5 etwas später an. Der Worker selbst ist dadurch unverändert.
+
+## 0.38.1 – Dezember 2026
+
+Korrekturen aus einem QA-Lauf über das Zusammenspiel von Modulen und Einstellungen:
+
+- **Live-Verbindung bei geschlossener Pinnwand:** Geräte ohne Zugang, die sich noch verbunden hatten, als die Pinnwand offen war, bekommen nach dem Schließen keine Inhalte mehr – nur noch „es gibt Neues“ und damit die Zugangsseite. Verliert jemand den Zugang (Anmeldung storniert oder gelöscht, PIN entfernt, Person oder Konto gelöscht, Konto zurückgesetzt), werden die Live-Verbindungen der Con neu geprüft.
+- **Kalender-Link einer Partie** geht wieder ohne Anmeldung (Kalender-Apps können sich nicht einloggen). Er enthält nur diese eine Partie.
+- **Entwurf und Archiv vor der Zugangsseite:** Eine Con im Entwurf „gibt es nicht“ (die Zugangsseite verriet vorher ihren Namen), eine archivierte Con zeigt „vorbei“ statt der Zugangsseite. Die Orga bekommt im Entwurf jetzt auch die Live-Verbindung.
+- **Neue Con aus Vorlage** übernimmt die Frist „Kostenlos stornieren bis“ nicht mehr – sie gehörte zur alten Con.
+- **Modul Essen aus:** Die Anmeldung stellt keine Essensfragen mehr.
+- **Modul Teilnehmer-Konten aus:** Kein „Zugang schicken“ und kein Hinweis auf den Pinnwand-Zugang mehr in den Anmeldungen.
+- **Modul Einladungen aus:** Statt der Auswahl „Wer darf sich anmelden?“ steht ein Hinweis (alle mit der Adresse; ein gespeichertes „Nur mit Einladung“ gilt wieder, sobald das Modul an ist).
+- **Übernachtung nicht mehr angeboten** (ausgeschaltet oder Modul „Übernachtung & Zimmer“ aus): Anmeldungen mit Übernachtung lassen sich weiter ändern – die Übernachtung bleibt, wie sie ist (Nächte und Zimmer ändert die Orga). Vorher ging dann gar keine Änderung mehr.
+- **„Stand“ unter „Anmeldung ist offen“:** zeigt, was Teilnehmende gerade sehen – offen bis …, öffnet am …, nur mit Einladung, geschlossen oder „noch Entwurf“.
+- **Preiswarnung:** Hat eine Zimmerart keinen Preis pro Nacht, während andere etwas kosten, steht das unter „Hinweise“.
+- **Zahlen in den Anmeldungen** sind jetzt als Personen beschriftet („2 Personen angemeldet“) – die Liste darunter zählt Anmeldungen.
+- **Anmeldeseite:** „Zur Pinnwand“ erscheint bei geschlossener Pinnwand erst mit Zugang (nach der Zahlung bzw. bei kostenloser Teilnahme mit der Zusage); vorher steht dort, wann der Zugang kommt.
+- Texte: „Aus: Automatisch: …“ bei „Plätze vergibt die Orga“ geglättet; der Hinweis zum Mailversand auf der Anmeldeseite spricht nicht mehr von „dieser Con“ (der Versand gilt für die ganze Instanz).
+- Entwicklungswerkzeuge aktualisiert (Sicherheitslücke in `ws` über wrangler/miniflare; betrifft nur die Entwicklung).
+
+## 0.38.0 – Dezember 2026
+
+- **Benutzername selbst wählen:** Im Anmeldeformular gibt es je Person das Feld „Benutzername zum Einloggen“ (optional, nur mit Teilnehmer-Konten). Beim Tippen prüft die Seite, ob er noch frei ist. Vergeben wird er, wenn das Konto entsteht (bezahlt bzw. kostenlos) – ist er bis dahin vergeben, gibt es den Vorschlag vorname.nachname, und die Zugangs-Mail sagt das. Wer schon ein Konto hat, behält seinen Benutzernamen.
+- **Benutzername ändern** im eigenen Konto auf der Pinnwand („Anmelden & Benachrichtigungen“), mit dem Passwort bestätigt.
+- Der Benutzername dient nur zum Einloggen: Auf der Pinnwand steht weiter der Name nach der Namensregel der Con, ein Nickname in Klammern. So bleiben z. B. mehrere Sebastians unterscheidbar.
+- Die Zugangs-Mail kennzeichnet den Benutzernamen als „nur zum Einloggen“.
+- Datenbank: Migration `0037_benutzername_wunsch.sql` (rein ergänzend).
+
 ## 0.37.0 – Dezember 2026
 
 - **Pinnwand-Module mit fester Schnittstelle:** Tisch-Chat, Statistik, Essen und Spiele & Flohmarkt (samt Nachrichten) sind eigene Dateien (`public/pinnwand-<modul>.js`). Jedes Modul meldet sich beim Kern an und sieht nur ein festes Kontextobjekt – Werkzeuge, Zugang zur Schnittstelle, lesender Zustand (Tische, Infos, Con vorbei) und Aktionen (neu zeichnen, neu laden). Der Kern ruft Module nur über deren gemeldete Funktionen auf; fehlt ein Modul, passiert dort nichts.
