@@ -165,6 +165,13 @@ const routes: Record<string, Handler> = {
     await env.DB.prepare("INSERT INTO settings (key, value) VALUES ('github_repo', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(JSON.stringify(repo)).run();
     return json({ repo });
   },
+  /** Admin: Namen der Con-Verwaltung ändern (Kopfzeile der Startseite, Browser-Titel, Zwei-Faktor-App, Bug-Meldungen). */
+  'POST /api/admin/name': async (req, env) => {
+    await requireAdmin(req, env);
+    const name = text((await readBody(req)).instanceName, 60, 'einen Namen für eure Con-Verwaltung');
+    await env.DB.prepare("INSERT INTO settings (key, value) VALUES ('instance_name', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(JSON.stringify(name)).run();
+    return json({ instanceName: name });
+  },
   /** Admin: Farbschema der Startseite festlegen (null = automatisch wie die aktuelle Con). */
   'POST /api/admin/theme': async (req, env) => {
     await requireAdmin(req, env);
@@ -562,7 +569,7 @@ async function copyRegistrationSetup(env: Env, fromId: string, toId: string, slu
   if (rs) {
     let d: Record<string, unknown> = {};
     try { d = JSON.parse(rs.data); } catch { /* leer */ }
-    const copy = { ...d, enabled: false, opensAt: '', closesAt: '', editUntil: '', publicFrom: '', freeCancelUntil: '', access: d.access === 'phase' ? 'invite' : d.access, refPrefix: defaultRegSettings({ slug }).refPrefix };
+    const copy = { ...d, enabled: false, opensAt: '', closesAt: '', editUntil: '', publicFrom: '', freeCancelUntil: '', access: d.access === 'phase' ? 'invite' : d.access, refPrefix: defaultRegSettings({ slug }).refPrefix, purgedMs: undefined };
     out.push(env.DB.prepare('INSERT OR REPLACE INTO reg_settings (con_id, data, updated_ms) VALUES (?, ?, ?)').bind(toId, JSON.stringify(copy), Date.now()));
   }
   const types = (await env.DB.prepare('SELECT * FROM lodging_types WHERE con_id = ?').bind(fromId).all<Record<string, any>>()).results;

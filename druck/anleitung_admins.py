@@ -161,7 +161,7 @@ def build():
                              'Auf Wunsch (Startseite) werden archivierte Cons <b>nach 3 Monaten</b> gelöscht; Einwilligungen für Einladungen bleiben in der Einladungsliste.'),
         ('Knöpfe je Con', '<b>Verwaltung</b> · <b>Veröffentlichen</b> / <b>Als Entwurf</b> · <b>Archivieren</b> / <b>Wieder aktiv</b> · '
                           '<b>Löschen</b> (nur mit Eingabe des Kürzels – löscht alles endgültig).'),
-        ('Darunter', 'E-Mail-Versand (einrichten/ändern), Hinweise zu Updates und das Farbschema der Startseite.'),
+        ('Darunter', 'E-Mail-Versand (einrichten/ändern), Hinweise zu Updates, der <b>Name der Con-Verwaltung</b> (Kopfzeile, Browser-Tab) und das Farbschema der Startseite.'),
     ])
     y = text(y, '<b>Neue Con:</b> „+ Neue Con“, Name, Kürzel für die Adresse (z. B. sommertreffen-2027), Zeitraum. Unter <b>„Einstellungen übernehmen von“</b> '
                 'eine frühere Con wählen – dann kommen Räume, Aussehen, Schnellauswahl, Module und Anmelde-Einstellungen mit (keine Personen, keine Anmeldungen).')
@@ -192,25 +192,28 @@ def build():
         'Unter <b>Con › Module</b> festlegen, was die Con nutzt (Standard: alles): Pinnwand, Tisch-Chat, Spiele, Flohmarkt, Statistik, Anmeldung, Zimmer, Konten, '
         'Einladungen, Rundmail, Essen, Kochen &amp; Einkaufen, Rezepte, Protokoll – jedes mit kurzer Beschreibung, „Schnell wählen“: Alles / Nur Pinnwand / Nur Anmeldung. '
         'Ausgeschaltetes verschwindet aus Verwaltung, Pinnwand und Anmeldung; die Daten bleiben. Umschalten darf nur ein Admin.',
-        'Unter <b>Pinnwand</b>: <b>Spielräume &amp; Tische</b> (oder Tisch-Nummern), <b>Schnellauswahl</b> (Kneipenquiz, Clocktower, Fillergames, '
-        'eigene Spiele mit Symbol und Standardwerten), <b>Personen &amp; PINs › Namen auf der Pinnwand</b>: Vor- und Nachname („Anna Al.“) oder nur Nicknamen.',
+        'Unter <b>Pinnwand</b>: <b>Spielräume &amp; Tische</b> (oder Tisch-Nummern; bis zu drei <b>eigene Felder</b> beim Tisch eröffnen, z. B. „Sprache“ oder „Level“), <b>Schnellauswahl</b> (Kneipenquiz, Clocktower, Fillergames, '
+        'eigene Spiele mit Symbol und Standardwerten), <b>Personen &amp; PINs › Namen auf der Pinnwand</b>: Vor- und Nachname („Anna Al.“) oder nur Nicknamen; den <b>Pinnwand-Namen</b> einer Person kann die Orga dort auch selbst ändern.',
         'Auf der Startseite <b>„Veröffentlichen“</b>, sobald die Con für alle sichtbar sein soll.',
     ])
     y = sub(y, 'Anmeldung öffnen')
     y = bullets(y, [
         'Unter <b>Anmeldung einrichten</b>: <b>Übernachtung &amp; Zimmer</b> – Zimmerarten mit <b>Belegung</b> (Personen pro Zimmer = Übernachtungsplätze) '
         'und <b>Betten</b> (höchstens, z. B. 5-Bett-Zimmer mit Belegung 2: im Zimmerplan von Hand bis 5). Schalter <b>„Zimmerart bei der Anmeldung wählen“</b>: '
-        'aus = nur „Übernachtung“ und Wunsch-Zimmerpartner, ein Preis pro Nacht, die Zimmer ordnest du zu.',
+        'aus = nur „Übernachtung“ und Wunsch-Zimmerpartner, ein Preis pro Nacht, die Zimmer ordnest du zu. Den <b>Wunsch-Zimmerpartner</b> kann ein Admin abschalten.',
         '<b>Anmeldung</b>: <b>Tagesgäste pro Tag</b> (getrennt von der Übernachtung), <b>„Plätze vergibt die Orga“</b> (Standard) – oder aus: dann automatisch '
         'angemeldet, solange Plätze laut Belegung bzw. Tagesplätze frei sind, danach <b>Warteliste</b> bis zur eingestellten Zahl (0 = keine); ist auch sie voll, '
         'zeigt die Anmeldeseite „ausgebucht“. <b>Verpflegung &amp; Preise</b>: alle Preise – Übernachtung je Zimmerart oder einer für alle; Verpflegung „immer dabei“ = ein Preis inkl., „wählbar“ = ohne und mit, „keine“ = ohne (für Übernachtung und Tagesgäste getrennt). Dazu das Kürzel für den Verwendungszweck.',
-        '<b>Texte</b>: Infotext, Zahlungsinfo (IBAN, Empfänger) und den <b>Datenschutzhinweis</b> (Vorlage: docs/Datenschutz-Vorlage.md im Projekt).',
+        '<b>Texte</b>: Infotext, Zahlungsinfo (IBAN, Empfänger) und den <b>Datenschutzhinweis</b> (Vorlage: docs/Datenschutz-Vorlage.md im Projekt). '
+        '<b>„Datenschutz-Vorlage einfügen“</b> setzt die Vorlage ins Feld; danach alles in [eckigen Klammern] ausfüllen oder streichen. '
+        'Platzhalter wie <b>{Con}</b>, <b>{Startdatum}</b>, <b>{Enddatum}</b>, <b>{Preise}</b> oder <b>{Ändern-bis}</b> setzt die App beim Anzeigen ein. So passen die Texte auch nach „Neue Con aus Vorlage“. '
+        'Die Knöpfe unter <b>„Platzhalter“</b> fügen sie ein, und <b>„Vorschau“</b> zeigt die Texte so, wie Teilnehmende sie sehen.',
         '<b>„Wer darf sich anmelden?“</b>: <b>Alle</b> (wer die Adresse kennt), <b>Nur mit Einladung</b> oder <b>Erst Einladung, dann alle</b> – ab „Für alle offen ab“ '
-        'öffnet sich die Anmeldung von selbst für die restlichen Plätze; ein paar Tage vorher bekommen Eingeladene ohne Anmeldung eine <b>Erinnerung</b>. Ohne Einladungslink sieht man nur einen Hinweis (mit „Einladung verloren?“); '
+        'öffnet sich die Anmeldung von selbst für die restlichen Plätze; vorher bekommen Eingeladene ohne Anmeldung eine <b>Erinnerung</b> (eine oder mehrere: 1 Woche, 3 Tage, 2 Tage, 1 Tag). Ohne Einladungslink sieht man nur einen Hinweis (mit „Einladung verloren?“); '
         'eine Einladung gilt für eine Anmeldung. Die Orga kann immer selbst eintragen.',
         '<b>„Anmeldung ist offen“</b> einschalten und die Adresse <b>…/c/&lt;kürzel&gt;/anmeldung</b> verteilen (bei „Nur mit Einladung“: Einladungen verschicken). '
         'Darunter zeigt <b>„Stand“</b>, was Teilnehmende gerade sehen – offen bis …, öffnet am …, nur mit Einladung oder „noch Entwurf“.',
-        '<b>Einladungen</b> (Teilnehmende): an frühere Teilnehmende (nur mit deren Einwilligung) oder von Hand an einzelne Adressen – '
+        '<b>Einladungen</b> (Teilnehmende): an frühere Teilnehmende (nur mit deren Einwilligung; wählbar: letzte Con, alle früheren Cons oder eine bestimmte) oder von Hand an einzelne Adressen (auch aus einer <b>Excel- oder CSV-Datei</b>, Vorlage unter „Welches Format?“; <b>„Mailvorschau ansehen“</b> zeigt die Mail) – '
         'mit dem Haken <b>„Helfer, ohne Kosten“</b>, wenn jemand nichts zahlen soll. Vor dem Versand zeigt eine <b>Prüfseite</b>, was die Anmeldung abfragt '
         '(mit „ändern“) und was noch fehlt; erst dort „Jetzt verschicken“.',
     ])
@@ -232,14 +235,14 @@ def build():
         '<b>„Zurückgezahlt“</b> anhaken (auch Teilbetrag). Filter <b>„Rückzahlung offen“</b>.',
         '<b>Briefsymbol neben jeder Anmeldung</b>: Mail an genau diese Person. <b>Rundmail</b>: an alle Angemeldeten, alle, die noch nicht bezahlt haben, '
         'die Warteliste oder alle Eingegangenen. Platzhalter wie <b>{Vorname}</b>, <b>{Nummer}</b>, <b>{Con-Datum}</b> werden eingesetzt; '
-        'fehlt ein Wert, geht nichts raus und du bekommst eine Meldung.',
+        'fehlt ein Wert, geht nichts raus und du bekommst eine Meldung. <b>„Mailvorschau ansehen“</b> zeigt die Mail vorher mit einer Beispielperson.',
         'Absage: <b>„Stornieren“</b> (Zimmer werden frei). Nachrücken von der Warteliste: anhaken und Zusage schicken, oder <b>„Nachrücken lassen“</b>.',
     ])
     y = sub(y, 'Kurz vor der Con')
     y = bullets(y, [
         '<b>Zimmerplan</b>: <b>„Vorschlag machen“</b> ordnet alle ohne Zimmer automatisch zu – gemeinsame Anmeldungen und Wunsch-Zimmerpartner zusammen, alle anderen nach Geschlecht (nie gemischt), möglichst auch nach Rauchen. '
         'Vorschlag ansehen, einzelne Zimmer ändern, dann <b>„Vorschlag übernehmen“</b>; erst dann wird gespeichert. Von Hand geht es weiterhin. <b>Küche</b>: Zahlen je Mahlzeit, darüber Allergien, vegan und vegetarisch mit Namen – <b>„Drucken“</b> für die Küche.',
-        '<b>Export &amp; Druck</b>: Teilnehmerliste (mit Kästchen für Ankunft und Schlüssel), Namensschilder, CSV für Excel.',
+        '<b>Export &amp; Druck</b>: Teilnehmerliste (mit Kästchen für Ankunft und Schlüssel), Namensschilder (Name und/oder Nickname, wahlweise groß), CSV für Excel. In <b>Anmeldungen</b> und <b>Ankunft</b> filtern die Zahlen oben die Liste per Klick (z. B. Übernachtung, Allergie, „Fehlen noch“).',
         '<b>Aushang &amp; Orga-Hinweise</b> drucken: Aushang mit QR-Code zur Pinnwand fürs Haus, Orga-Hinweise für Helfer (auf Wunsch mit QR-Code eines Orga-Links).',
         '<b>Orga-Links</b> (Admin) für Helfer erstellen – mit Bezeichnung, z. B. „Anna“; später mit „Link anzeigen“ wieder abrufbar. Wer den Link öffnet, ist auf dem Gerät im Orga-Modus.',
     ])
@@ -266,8 +269,10 @@ def build():
     y = sub(y, 'Nach der Con')
     y = bullets(y, [
         'Eine Woche bleibt die Con für alle sichtbar, dann wird sie automatisch archiviert (nur noch für Admins).',
-        '<b>Admin › Daten nach der Con</b>: Anmelde- und Pinnwand-Daten löschen, wie im Datenschutzhinweis versprochen. Name und E-Mail bleiben nur bei '
-        'Einwilligung für Einladungen; Teilnehmer-Konten bleiben, bis jemand sie löscht.',
+        '<b>Admin › Daten nach der Con</b> – ein Fahrplan in vier Schritten, jeder einzeln bestätigt: <b>1. Sensible Daten</b> (direkt nach der Con: Gesundheitsdaten nach Art. 9 DSGVO wie Allergien, Ernährungsform, Rauchen, '
+        'dazu Bemerkungen, Geschlecht, „unter 18“, Zimmerwunsch), <b>2. Private Nachrichten</b> (Tisch-Chats, Direkt- und Flohmarkt-Nachrichten, Push-Abos), '
+        '<b>3. Anmeldedaten</b> (nach der Abrechnung; Name und E-Mail bleiben nur bei Einwilligung für Einladungen), <b>4. Pinnwand-Daten</b> (wenn die Statistik nicht mehr gebraucht wird). '
+        'Teilnehmer-Konten bleiben, bis jemand sie löscht.',
         'Für die nächste Con: „+ Neue Con“ mit „Einstellungen übernehmen von“.',
     ])
 

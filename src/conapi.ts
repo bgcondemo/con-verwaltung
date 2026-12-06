@@ -19,12 +19,12 @@ import { confirmReset, requestReset, setEmail } from './mail';
 import { libraryDelete, libraryList, libraryReset, librarySave } from './module/rezepte/recipes';
 import { cookingAddEntry, cookingDeleteEntry, cookingDeleteRecipe, cookingOverview, cookingSaveRecipe, cookingTeamPeople } from './module/selbstversorger/cooking';
 import { answerMeal, deleteMealPoll, listMeals, mealReport, myMeals, saveMealPoll, signupPollsOverview } from './module/essen/meals';
-import { inviteManual, inviteOptout, inviteOverview, invitePrefill, inviteQueue, inviteResend, inviteSendNow } from './module/einladungen/invites';
+import { inviteManual, inviteOptout, invitePreview, inviteOverview, invitePrefill, inviteQueue, inviteResend, inviteSendNow } from './module/einladungen/invites';
 import { assignRoom, checkIn, kitchen, linkBoard, regCsv, regDelete, regList, regUpdate, roomApply, roomProposal, capacityPreview, personFacts, deleteAllergy, personMeal } from './module/anmeldung/regadmin';
-import { purgeBoard, purgeOverview, purgeRegistrations, qrCode } from './purge';
-import { mailingCreate, mailingOverview, mailingSendNow, mailingTest, decide, regMail } from './module/rundmail/rundmail';
+import { purgeBoard, purgeMessages, purgeOverview, purgeRegistrations, purgeSensitive, qrCode } from './purge';
+import { mailingCreate, mailingOverview, mailingPreview, mailingSendNow, mailingTest, decide, regMail } from './module/rundmail/rundmail';
 import { quickPicksGet, quickPicksSave } from './module/pinnwand/quickpicks';
-import { templateDelete, templateSave, templatesOverview } from './textvars';
+import { pageTextPreview, templateDelete, templateSave, templatesOverview } from './textvars';
 import { accessReset, accessSend, accessSendAll, accountForgot, accountLogin, accountSession, accountSetup, accountSetupCheck } from './module/konten/accounts';
 import { boardAccess, cancelRegistration, deleteRegistration, myRegistration, resendLink, signup, signupForm, usernameCheck, updateRegistration } from './module/anmeldung/signup';
 import { deleteLodgingType, getRegAdmin, renameLodging, saveLodgingType, saveRegSettings } from './module/anmeldung/registration';
@@ -98,6 +98,8 @@ const plain: Record<string, H> = {
   'GET orga/datenschutz': purgeOverview,
   'POST orga/datenschutz/anmeldungen': purgeRegistrations,
   'POST orga/datenschutz/pinnwand': purgeBoard,
+  'POST orga/datenschutz/sensibel': purgeSensitive,
+  'POST orga/datenschutz/nachrichten': purgeMessages,
   'GET orga/rundmail': mailingOverview,
   'POST orga/rundmail': mailingCreate,
   'POST orga/anmeldung/entscheiden': decide,
@@ -107,6 +109,7 @@ const plain: Record<string, H> = {
   'GET orga/schnellauswahl': quickPicksGet,
   'POST orga/schnellauswahl': quickPicksSave,
   'POST orga/rundmail/probe': mailingTest,
+  'POST orga/rundmail/vorschau': mailingPreview,
   'POST orga/rundmail/senden': mailingSendNow,
   'GET orga/textbausteine': templatesOverview,
   'POST orga/textbausteine': templateSave,
@@ -115,6 +118,7 @@ const plain: Record<string, H> = {
   'POST orga/einladungen': inviteQueue,
   'POST orga/einladungen/senden': inviteSendNow,
   'POST orga/einladungen/manuell': inviteManual,
+  'POST orga/einladungen/vorschau': invitePreview,
   'GET einladung': invitePrefill,
   'POST einladung/abmelden': inviteOptout,
   'POST einladung/link': inviteResend,
@@ -138,6 +142,7 @@ const plain: Record<string, H> = {
   'POST konto/vergessen': accountForgot,
   'POST orga/anmeldung/zugang-alle': accessSendAll,
   'POST orga/anmeldung/einstellungen': saveRegSettings,
+  'POST orga/anmeldung/texte-vorschau': pageTextPreview,
   'POST orga/anmeldung/zimmerarten': saveLodgingType,
   'GET orga/module': modulesGet,
   'POST orga/module': modulesSave,

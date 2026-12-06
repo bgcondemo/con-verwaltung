@@ -2,6 +2,38 @@
 
 Neue Versionen übernehmen: siehe [docs/Update.md](docs/Update.md).
 
+## 0.41.0 – Dezember 2026
+
+- **„Datenschutz-Vorlage einfügen“** unter Anmeldung einrichten › Texte › Datenschutz: setzt die Vorlage (aus docs/Datenschutz-Vorlage.md, ohne Formatierungszeichen) ins Feld – einen vorhandenen Text erst nach Rückfrage, und bis zum Speichern holt „Verwerfen“ ihn zurück. Solange noch Stellen in [eckigen Klammern] offen sind, zeigt das Feld, wie viele, und die Hinweise der Anmeldung erinnern daran. Daneben führt „Vorlage mit Erklärungen“ zur Datei auf GitHub.
+- **Name der Con-Verwaltung änderbar** (Startseite, nur Admins): bisher nur bei der Ersteinrichtung festgelegt. Er steht oben auf der Startseite, im Browser-Tab, in der Zwei-Faktor-App bei neu eingerichteter Zwei-Faktor-Anmeldung und als Absender-Vorschlag bei „Bug melden / Wunsch“.
+- **Bug melden / Wunsch** merkt sich den zuletzt eingetragenen Absender auf diesem Gerät.
+
+## 0.40.0 – Dezember 2026
+
+- **Platzhalter in Infotext, Datenschutz und Zahlungsinfo** (Anmeldung einrichten › Texte): z. B. „{Con} vom {Startdatum} bis {Enddatum}“. Die App setzt sie überall ein, wo Teilnehmende die Texte sehen (Anmeldeseite, Meine Anmeldung, Mails). Nach „Neue Con aus Vorlage“ passen die Texte so von selbst. Möglich sind {Con}, {Untertitel}, {Jahr}, {Con-Datum}, {Startdatum}, {Enddatum}, {Beginn}, {Ende} (mit Wochentag und Uhrzeit), {Anmeldestart}, {Anmeldeschluss}, {Ändern-bis}, {Für-alle-ab}, {Storno-Frist}, {Preise} (Übernachtung je Zimmerart, Tagesgäste, mit Verpflegung), {Anmeldelink} und {Pinnwand}. Die neuen Platzhalter gehen auch in Rundmails, Einladungen, Zusage- und Wartelisten-Mails. Zum Einsetzen gibt es Knöpfe (leere sind blass), und „Vorschau: so sehen es Teilnehmende“ zeigt die drei Texte fertig befüllt. Unbekannte Platzhalter (Tippfehler) werden beim Speichern abgelehnt. Persönliche Platzhalter wie {Vorname} gibt es dort nicht.
+- **Datenschutz-Vorlage** nutzt die Platzhalter ({Con}, {Con-Datum}, {Enddatum}, {Anmeldelink}, {Pinnwand}). Name und Zeitraum der Con müssen nicht mehr jedes Jahr eingetragen werden.
+- **Mailvorschau bei der Rundmail:** „Mailvorschau ansehen“ zeigt Betreff und Text samt Hinweis am Ende, befüllt mit einer Beispielperson (Anna Beispiel, 42 €). Es wird nichts verschickt.
+- **Zwei-Faktor für Teilnehmer-Konten** steht jetzt standardmäßig auf **„Freiwillig“**: Jede Person kann sie auf der Pinnwand selbst einschalten. Wer unter Admin › Teilnehmer-Konten schon „Aus“ oder „Pflicht“ gespeichert hat, behält das.
+- **Namensschilder** möglichst in einer Schriftgröße: Die App nimmt die größte Schrift, in die fast alle Namen passen (etwa 9 von 10). Nur besonders lange Namen werden kleiner, sehr lange brechen um.
+
+## 0.39.0 – Dezember 2026
+
+- **Mehrere Erinnerungen** vor „Für alle offen ab“ (Anmeldung einrichten › Anmeldung): 1 Woche, 3 Tage, 2 Tage und 1 Tag frei kombinierbar. Jede Erinnerung geht an alle Eingeladenen, die sich bis dahin nicht angemeldet haben; die Links aller Erinnerungen bleiben gültig. Eine früher gespeicherte einzelne Erinnerung wird übernommen.
+- **Zahlen anklickbar:** „Plätze und Warteliste“ führt per Klick zu den passend gefilterten Anmeldungen. In **Anmeldungen** filtern die Zahlen oben die Liste (z. B. Übernachtung, Tagesgäste, Allergie, Essen), mit Überschrift und „Filter aufheben“. In **Ankunft** zeigen „angekommen“ und „fehlen noch“ nur diese Personen („Angekommene“ bzw. „Fehlen noch“).
+- **Wunsch-Zimmerpartner** lässt sich abschalten (Übernachtung & Zimmer, nur Admins). Dann fehlt das Feld in der Anmeldung; schon angegebene Wünsche bleiben sichtbar.
+- **Einladungen von Hand aus einer Datei:** Excel (.xlsx) oder CSV mit E-Mail, Vorname, Nachname. „Welches Format?“ zeigt das Format in einem Fenster, mit Vorlage als .xlsx und .csv. Die Adressen landen zum Prüfen im Feld „E-Mail-Adressen“.
+- **Mailvorschau** bei den Einladungen: zeigt Betreff und Text so, wie die erste Person die Mail bekommt. Statt der persönlichen Links stehen Platzhalter wie „<hier steht der persönliche Einladungslink>“.
+- **Wen einladen?** Bei „Teilnehmende früherer Cons“ wählbar: die letzte Con, alle früheren Cons (alle, die vor dieser begonnen haben; jede Adresse nur einmal, mit dem Namen aus der neuesten Anmeldung; dazu die Einladungsliste aus gelöschten Cons) oder eine bestimmte Con aus der Liste.
+- **Daten nach der Con** neu aufgebaut: ein Fahrplan in vier Schritten, jeder einzeln bestätigt. Neu sind **Sensible Daten löschen** (Gesundheitsdaten nach Art. 9 DSGVO – Allergien und Unverträglichkeiten, Ernährungsform, Rauchen, Hinweise aus Essensabfragen –, dazu Bemerkungen, Geschlecht, „unter 18“ mit Aufsichtsperson und Zimmerwunsch; die Seite erklärt, was davon warum sensibel ist) und **Private Nachrichten löschen** (Tisch-Chats, Direkt- und Flohmarkt-Nachrichten, Push-Abos). Anmeldungen, Zahlungen und Pinnwand bleiben dabei. Danach wie bisher Anmelde- und Pinnwand-Daten. Ist nichts (mehr) zu löschen, steht das dort.
+- **Datenschutz-Vorlage** angepasst: besonders geschützte Daten genauer benannt, eigene Löschfrist für sensible Angaben und private Nachrichten, mehrere Erinnerungen.
+- **Bis zu drei eigene Felder** beim Tisch eröffnen (Pinnwand › Spielräume & Tische), jedes einzeln an- und abschaltbar, mit eigener Beschriftung und als Pflichtfeld möglich. Datenbank: Migration 0038.
+- **Namensschilder** mit Auswahl: Nickname groß und Name klein, Name groß und Nickname klein, nur Name oder nur Nickname. Die Wahl merkt sich das Gerät.
+- **Pinnwand-Name** einer Person kann die Orga unter Personen & PINs selbst ändern (z. B. „Helga vom Einlass“). Unverändert wird er wie bisher aus Vor- und Nachname gebildet.
+
+## 0.38.4 – Dezember 2026
+
+- **Startzeit auf der Tischkarte** deutlicher: fett und in der Farbe des Farbschemas (hell und dunkel lesbar). Die Dauer steht wie bisher dahinter.
+
 ## 0.38.3 – Dezember 2026
 
 - **Pinnwand-Dialoge** (z. B. „Tisch eröffnen“) schließen beim Klick daneben nur noch, wenn der Klick auch daneben beginnt. Wer im Dialog Text markiert und die Maus außerhalb loslässt, verliert seine Eingaben nicht mehr.
