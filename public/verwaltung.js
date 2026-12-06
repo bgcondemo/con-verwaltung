@@ -5,7 +5,7 @@ import { pinSections } from './verwaltung-pinnwand.js';
 import { nameBadges, themeColors } from './verwaltung-druck.js';
 import { protokollSection } from './verwaltung-protokoll.js';
 import { moduleSection } from './verwaltung-module.js';
-import { placeholderChips, problems, textEditor } from './textbausteine.js';
+import { forgetTemplates, placeholderPicker, problems, textEditor } from './textbausteine.js';
 import { csvBlob, inviteRows, readTable, xlsxBlob } from './verwaltung-tabelle.js';
 const $ = id => document.getElementById(id);
 const SLUG = (location.pathname.match(/^\/c\/([a-z0-9-]{3,40})/) || [])[1] || '';
@@ -38,6 +38,8 @@ async function api(path, body) {
   let data = {};
   try { data = await res.json(); } catch { /* leer */ }
   if (!res.ok) { const e = new Error(data.error || 'Unbekannter Fehler (' + res.status + ').'); e.status = res.status; throw e; }
+  // geänderte Angaben der Con (Zeitraum, Fristen, Preise …) → Platzhalter-Werte beim nächsten Zeichnen neu laden
+  if (body !== undefined && /^orga\/(settings|anmeldung\/(einstellungen|zimmerarten))/.test(path)) forgetTemplates();
   return data;
 }
 /** Schnittstelle außerhalb der Con (z. B. Admin-Passwort), immer mit Admin-Anmeldung. */
@@ -388,7 +390,39 @@ function secGeneral() {
 
 /* Texte */
 /** Stellen wie „[Kontaktadresse]“ aus der Datenschutz-Vorlage, die noch auszufüllen sind. */
-const openBrackets = v => (String(v || '').match(/\[[^\]\n]{2,}\]/g) || []).length;
+const BRACKET = /\[[^\]\n]{2,}\]/g;
+const openBrackets = v => (String(v || '').match(BRACKET) || []).length;
+/** Offene [Stellen] im Textfeld farbig hinterlegen: eine deckungsgleiche Ebene hinter dem durchsichtigen Feld zeigt die Markierungen. */
+function bracketMarks(t) {
+  const back = el('div', { class: 'hl-back', 'aria-hidden': 'true' }), wrap = el('div', { class: 'hl-wrap' }, back, t);
+  const sync = () => {
+    const v = t.value, kids = []; let i = 0;
+    for (const m of v.matchAll(BRACKET)) { kids.push(v.slice(i, m.index), el('mark', { text: m[0] })); i = m.index + m[0].length; }
+    kids.push(v.slice(i) + '\n'); // wie das Textfeld: eine leere letzte Zeile mitzählen
+    back.replaceChildren(...kids); back.scrollTop = t.scrollTop;
+  };
+  const fit = () => {
+    const cs = getComputedStyle(t);
+    for (const k of ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft',
+      'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth', 'borderRadius', 'tabSize']) back.style[k] = cs[k];
+    // Breite ohne Rollbalken des Feldes, damit beide gleich umbrechen
+    back.style.width = (t.clientWidth + parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth)) + 'px'; back.style.height = t.offsetHeight + 'px';
+    back.scrollTop = t.scrollTop;
+  };
+  t.addEventListener('input', sync); t.addEventListener('scroll', () => { back.scrollTop = t.scrollTop; });
+  if (window.ResizeObserver) new ResizeObserver(fit).observe(t);
+  requestAnimationFrame(() => { fit(); sync(); });
+  return wrap;
+}
+/** Nächste offene [Stelle] nach dem Cursor markieren (am Ende wieder von vorn). */
+function nextBracket(t) {
+  const v = t.value, all = [...v.matchAll(BRACKET)]; if (!all.length) return;
+  const m = all.find(x => x.index >= (t.selectionEnd || 0)) || all[0];
+  t.focus(); t.setSelectionRange(m.index, m.index + m[0].length);
+  // ins Bild rollen: Zeile der Stelle grob aus der Zeilenhöhe
+  const lh = parseFloat(getComputedStyle(t).lineHeight) || 20, line = v.slice(0, m.index).split('\n').length - 1;
+  t.scrollTop = Math.max(0, line * lh - t.clientHeight / 3);
+}
 /** Datenschutz-Vorlage (Klartext aus docs/Datenschutz-Vorlage.md) ins Feld setzen – ersetzt einen vorhandenen Text erst nach Rückfrage. */
 async function insertPrivacyTemplate(t) {
   try {
@@ -398,26 +432,20 @@ async function insertPrivacyTemplate(t) {
     toast('Vorlage eingefügt. Bitte alles in [eckigen Klammern] ausfüllen oder streichen, dann speichern. {Platzhalter} setzt die App selbst ein.', 9000);
   } catch (e) { toast('Vorlage konnte nicht geladen werden: ' + e.message, 6000); }
 }
-let pageField = null; // zuletzt benutztes Textfeld (für die Platzhalter-Knöpfe)
 function secTexts() {
+  const fields = [];
   const box = (label, key, o, note, extra) => {
     const t = text(() => draft[key], v => { draft[key] = v; check(); }, o), warn = el('div', { class: 'warn', role: 'status', hidden: true });
     const check = () => {
       const p = problems('seite', [t.value]), open = key === 'privacyText' ? openBrackets(t.value) : 0;
-      if (open) p.push('Noch ' + (open === 1 ? 'eine Stelle' : open + ' Stellen') + ' in [eckigen Klammern] aus der Vorlage: bitte ausfüllen oder streichen.');
-      warn.hidden = !p.length; warn.replaceChildren(el('ul', null, p.map(x => el('li', { text: x }))));
+      if (open) p.push('Noch ' + (open === 1 ? 'eine Stelle' : open + ' Stellen') + ' in [eckigen Klammern] aus der Vorlage (im Feld farbig hinterlegt): bitte ausfüllen oder streichen.');
+      warn.hidden = !p.length; warn.replaceChildren(...[el('ul', null, p.map(x => el('li', { text: x }))),
+        open ? el('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: () => nextBracket(t) }, 'Zur nächsten offenen Stelle') : null].filter(Boolean));
     };
-    t.addEventListener('focus', () => { pageField = t; });
-    if (!pageField) pageField = t;
+    fields.push({ key: 'seite:' + key, label: { infoText: 'Infotext', privacyText: 'Datenschutz', paymentText: 'Zahlungsinfo' }[key], field: t });
     setTimeout(check);
-    return el('div', { class: 'card vw-sec' }, field(label, t, note), extra ? extra(t) : null, warn);
+    return el('div', { class: 'card vw-sec' }, field(label, key === 'privacyText' ? bracketMarks(t) : t, note), extra ? extra(t) : null, warn);
   };
-  const insert = tok => {
-    const f = pageField; if (!f) return;
-    const a = f.selectionStart ?? f.value.length, b = f.selectionEnd ?? a;
-    f.value = f.value.slice(0, a) + tok + f.value.slice(b); f.dispatchEvent(new Event('input')); f.focus(); f.selectionStart = f.selectionEnd = a + tok.length;
-  };
-  pageField = null;
   const cards = [
     box('Infotext zur Con', 'infoText', { multi: true, big: true, max: 5000, ph: 'Ort, Anreise, Ablauf, was mitbringen …' },
       'Steht über dem Anmeldeformular. Absätze mit einer Leerzeile; Adressen mit https:// werden anklickbar.'),
@@ -429,11 +457,13 @@ function secTexts() {
     box('Zahlungsinfo', 'paymentText', { multi: true, max: 1000, ph: 'Kontoinhaber, IBAN, Zahlungsfrist …' },
       'Erscheint mit Betrag und Verwendungszweck in der Bestätigung. Die App bucht nichts ab.'),
   ];
-  return el('div', { class: 'vw-sec' }, ...cards,
+  // Platzhalter oben: so sieht man beim Einfügen Zielfeld und Stelle, ohne zu den Feldern zu scrollen
+  return el('div', { class: 'vw-sec' },
     el('div', { class: 'card vw-sec' }, el('h3', { text: 'Platzhalter', style: 'margin:0' }),
-      help('Schreibt ihr z. B. „{Con} vom {Startdatum} bis {Enddatum}“, setzt die Anmeldeseite (und jede Mail) die Angaben dieser Con ein. So passen die Texte auch nach „Neue Con aus Vorlage“ ohne Abtippen. Knopf antippen = an der Stelle im zuletzt benutzten Textfeld einfügen; blasse Platzhalter sind für diese Con gerade leer.'),
-      el('div', { class: 'actions', style: 'align-items:center' }, placeholderChips({ kind: 'seite', api, rerender: render, insert })),
-      el('div', { class: 'actions' }, el('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: pageTextsPreview }, 'Vorschau: so sehen es Teilnehmende'))));
+      help('Schreibt ihr z. B. „{Con} vom {Startdatum} bis {Enddatum}“, setzt die Anmeldeseite (und jede Mail) die Angaben dieser Con ein. So passen die Texte auch nach „Neue Con aus Vorlage“ ohne Abtippen. Platzhalter antippen: Du siehst, was eingesetzt wird, wählst das Feld und siehst die Stelle – die Stelle legst du fest, indem du vorher im Feld dorthin tippst. Blasse Platzhalter sind für diese Con gerade leer.'),
+      placeholderPicker({ id: 'texte', kind: 'seite', api, rerender: render, targets: fields }),
+      el('div', { class: 'actions' }, el('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: pageTextsPreview }, 'Vorschau: so sehen es Teilnehmende'))),
+    ...cards);
 }
 async function pageTextsPreview() {
   try {
@@ -803,6 +833,30 @@ function mailButton(r) {
     openRegs.add(r.id); render();
   } }, '✉️ Mail schreiben');
 }
+/** Datenauskunft (Art. 15 DSGVO): Vorschau im Fenster, dann verschicken oder Text kopieren. Nur Admins. */
+async function dataReport(r, to) {
+  let x;
+  try { x = await api('orga/anmeldung/reg/' + r.id + '/auskunft', { to }); } catch (e) { toast(e.message, 6000); return; }
+  const targets = mailTargets(r);
+  const who = targets.length > 1 ? el('select', { 'aria-label': 'Empfänger', onchange: e => { d.close(); dataReport(r, e.target.value); } },
+    targets.map(t => el('option', { value: t.email, selected: t.email.toLowerCase() === x.to ? true : null, text: t.label }))) : null;
+  const send = el('button', { class: 'btn btn-primary', type: 'button', disabled: x.mailReady ? null : true, onclick: async () => {
+    if (!confirm('Datenauskunft an ' + x.to + ' verschicken?')) return;
+    send.disabled = true;
+    try { const y = await api('orga/anmeldung/reg/' + r.id + '/auskunft/senden', { to: x.to }); d.close(); toast('Datenauskunft an ' + y.to + ' ist unterwegs.', 6000); }
+    catch (e) { toast(e.message, 6000); send.disabled = false; }
+  } }, 'Verschicken');
+  const copy = el('button', { class: 'btn btn-soft', type: 'button', onclick: async () => {
+    try { await navigator.clipboard.writeText(x.subject + '\n\n' + x.text); toast('Text kopiert.'); } catch { toast('Kopieren ging nicht – bitte im Text markieren.', 5000); }
+  } }, 'Text kopieren');
+  const d = popup('Datenauskunft (Art. 15 DSGVO)',
+    help('Alles, was die Con-Verwaltung zu dieser Person gespeichert hat – aus allen Cons. Bitte vor dem Verschicken lesen: Auch die Notiz der Orga und Gesundheitsangaben (Allergien) stehen drin. Nachrichten anderer Personen nicht, Passwörter und PINs nur als „gesetzt“.'),
+    who ? field('An', who, 'Die Anmelde-Adresse bekommt die ganze Anmeldung, eine Begleitperson mit eigener Adresse nur ihre eigenen Angaben.') : el('p', { class: 'help', style: 'margin:0' }, el('b', { text: 'An: ' }), x.to),
+    el('p', { class: 'help', style: 'margin:0' }, el('b', { text: 'Betreff: ' }), x.subject),
+    el('pre', { class: 'mail-preview', style: 'max-height:50vh;overflow:auto', text: x.text }),
+    x.mailReady ? null : el('div', { class: 'warn', text: 'Der E-Mail-Versand ist nicht eingerichtet: Text kopieren und selbst an ' + x.to + ' schicken.' }),
+    el('div', { class: 'actions' }, send, copy));
+}
 function mailComposer(r) {
   const m = mailOpen, targets = mailTargets(r);
   const send = el('button', { class: 'btn btn-primary', type: 'button', onclick: async () => {
@@ -837,13 +891,15 @@ function regCard(r, pos) {
   const pick = isAdmin && canZusage(r) ? el('label', { class: 'reg-pick', title: 'Für Zusage oder Warteliste auswählen' }, el('input', { type: 'checkbox', 'aria-label': 'Auswählen: ' + (names[0] || r.ref), checked: selRegs.has(r.id) ? true : null,
     onchange: e => { e.target.checked ? selRegs.add(r.id) : selRegs.delete(r.id); render(); } })) : null;
   d.append(el('div', { class: 'reg-body' },
-    el('div', { class: 'mail-line' }, el('p', { class: 'help', style: 'margin:0' }, el('a', { href: 'mailto:' + r.email, text: r.email }), r.inviteOk ? ' · möchte Einladungen' : ''), mailButton(r)),
+    el('div', { class: 'mail-line' }, el('p', { class: 'help', style: 'margin:0' }, el('a', { href: 'mailto:' + r.email, text: r.email }), r.inviteOk ? ' · möchte Einladungen' : ''), mailButton(r),
+      isAdmin ? el('button', { class: 'btn btn-ghost btn-sm', type: 'button', title: 'Auskunft über alle gespeicherten Daten (Art. 15 DSGVO) – erst Vorschau, dann verschicken', onclick: () => dataReport(r, r.email) }, '📄 Datenauskunft') : null),
     mailOpen && mailOpen.id === r.id ? mailComposer(r) : null,
     r.note ? el('div', { class: 'warn', text: '„' + r.note + '“' }) : null,
     el('div', { class: 'persons' }, r.persons.map(p => personRow(r, p))),
     el('div', { class: 'cols' },
-      field('Orga-Bemerkung', (() => { const t = el('textarea', { maxlength: 2000, rows: 2, value: r.orgaNote, placeholder: 'nur für die Orga sichtbar' });
-        t.addEventListener('change', () => act('orga/anmeldung/reg/' + r.id, { orgaNote: t.value }, 'Bemerkung gespeichert.')); return t; })()),
+      field('Orga-Bemerkung', (() => { const t = el('textarea', { maxlength: 2000, rows: 2, value: r.orgaNote, placeholder: 'z. B. kommt mit Hund, zahlt bar vor Ort' });
+        t.addEventListener('change', () => act('orga/anmeldung/reg/' + r.id, { orgaNote: t.value }, 'Bemerkung gespeichert.')); return t; })(),
+        'Nicht in „Meine Anmeldung“ – aber die Person kann sie über eine Datenauskunft (Art. 15 DSGVO) lesen. Bitte so schreiben, dass sie das darf, und nichts über andere Personen.'),
       el('div', { class: 'vw-sec' },
         el('label', { class: 'switch' }, el('span', null, el('b', { text: 'Helfer, ohne Kosten' }), el('small', { text: r.helper ? 'Zahlt nichts – der Pinnwand-Zugang kommt ohne Zahlung.' : 'Anhaken: Betrag 0 €, keine Zahlung nötig.' })),
           el('input', { type: 'checkbox', role: 'switch', 'aria-label': 'Helfer, ohne Kosten', checked: !!r.helper, onchange: e => act('orga/anmeldung/reg/' + r.id, { helper: e.target.checked }, e.target.checked ? 'Als Helfer markiert – kostenlos.' : 'Kein Helfer mehr – berechneter Betrag gilt wieder.') })),
