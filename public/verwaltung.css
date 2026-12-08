@@ -56,6 +56,10 @@
 .money{position:relative}
 .money input{padding-right:34px!important;text-align:right}
 .money::after{content:"€";position:absolute;right:12px;top:50%;transform:translateY(-50%);color:var(--muted);font-weight:600}
+.tariff{border-top:1px solid var(--border);padding-top:12px;margin-top:4px}
+.tariff-amt{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tariff-amt>.money,.tariff-amt>input{flex:1 1 110px;min-width:0}
+.tariff-amt>select{width:auto!important;flex:1 1 150px}
 .switch{display:flex;align-items:center;gap:14px;min-height:52px;padding:8px 0;cursor:pointer}
 .switch span{flex:1;display:grid;gap:2px}
 .switch b{font-size:15px}
@@ -469,3 +473,4 @@ table.kitchen td.na{color:var(--faint)}
 .hl-back{position:absolute;left:0;top:0;box-sizing:border-box;overflow:hidden;white-space:pre-wrap;overflow-wrap:break-word;color:transparent;pointer-events:none;border-style:solid;border-color:transparent;background:var(--bg)}
 .hl-back mark{color:transparent;background:color-mix(in srgb,var(--gold) 55%,transparent);border-radius:4px;box-shadow:0 0 0 1px color-mix(in srgb,var(--gold) 70%,transparent)}
 .vw .hl-wrap textarea{position:relative;background:transparent}
+.sub-h{margin:16px 0 8px;font-size:15px;font-weight:800}

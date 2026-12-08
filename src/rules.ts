@@ -9,6 +9,9 @@ export function nameKey(s: string): string {
   const key = plain.normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^\p{L}\p{N}]+/gu, '');
   return key || plain;
 }
+/** Spieletitel vergleichen: wie nameKey, dazu Umlaute ausgeschrieben = ohne Punkte („Löwe“ = „Loewe“ = „Lowe“) und ß = ss = s.
+ *  Nur ein Vergleichsschlüssel – angezeigt wird immer der eingegebene Titel. Migration 0040 stellt gespeicherte Schlüssel um (gleiche Ersetzungen). */
+export const gameKey = (s: string) => nameKey(s).replace(/ae/g, 'a').replace(/oe/g, 'o').replace(/ue/g, 'u').replace(/ß/g, 'ss').replace(/ss/g, 's');
 const clean = (v: unknown) => String(v ?? '').replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim();
 export const NAME_MAX = 12, NICK_MAX = 8;
 /** Name auf der Pinnwand. Selbst gewählt: höchstens 12 Zeichen; die Orga darf längere (z. B. „Christopher Sch.“ aus der Anmeldung). */
@@ -58,6 +61,8 @@ export const pinHash = (pin: string, salt: string) => sha256Hex('con-pin|' + sal
 
 /* ---------- Partien ---------- */
 export const MAX_PLAYERS = 30, MAX_QUIZ = 100, MAX_WAITLIST = 20, DEFAULT_DURATION = 120;
+/** „Hinweise zur Partie“ (Tisch und Schnellauswahl): genug für eine Rollenspielrunde; auf der Karte ab ein paar Zeilen eingeklappt. */
+export const MAX_DESCRIPTION = 1500;
 export const isQuiz = (g: string) => /kneipen\s*-?\s*quiz|pub\s*-?\s*quiz/i.test(g);
 export const isBotc = (g: string) => /clock\s*-?\s*tower|\bbotc\b/i.test(g);
 export const hasCoLead = (g: string) => isQuiz(g) || isBotc(g);

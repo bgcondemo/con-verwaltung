@@ -181,7 +181,7 @@ const SECTIONS = [
   { id: 'anmeldung', ic: '📝', title: 'Anmeldung', sub: 'Offen von–bis, Plätze, Warteliste', render: secGeneral },
   { id: 'texte', ic: '📄', title: 'Texte', sub: 'Infotext, Datenschutz, Zahlungsinfo', render: secTexts },
   { id: 'zimmer', ic: '🛏️', title: 'Übernachtung & Zimmer', sub: 'Tagesgäste, Zimmerarten, Zimmer', render: secRooms },
-  { id: 'essen', ic: '🍽️', title: 'Verpflegung & Preise', sub: 'Essen, vegetarisch/vegan, Preise', render: secMeals },
+  { id: 'essen', ic: '🍽️', title: 'Verpflegung & Preise', sub: 'Essen, vegetarisch/vegan, Preise, Tarife', render: secMeals },
   { id: 'anmeldungen', group: 'people', ic: '👥', title: 'Anmeldungen', sub: 'Liste, bezahlt, Warteliste, Bemerkungen', render: secRegs },
   { id: 'zimmerplan', group: 'people', ic: '🗝️', title: 'Zimmerplan', sub: 'Zimmer zuweisen, Wünsche, Belegung', render: secRoomPlan },
   { id: 'ankunft', group: 'people', ic: '🧳', title: 'Ankunft', sub: 'Alle alphabetisch: angekommen abhaken, Zimmer sehen', render: secArrival },
@@ -294,16 +294,16 @@ function regLink() {
 const ACCESS = [['all', 'Alle'], ['invite', 'Nur mit Einladung'], ['phase', 'Erst Einladung, dann alle']];
 const ACCESS_HELP = {
   all: 'Alle, die die Adresse der Anmeldeseite kennen, können sich anmelden. Einladungen füllen das Formular nur vor.',
-  invite: 'Nur wer einen persönlichen Einladungslink hat (Teilnehmende › Einladungen), kann sich anmelden. Eine Einladung gilt für eine Anmeldung (Begleitpersonen inklusive). Ohne Link zeigt die Seite einen Hinweis – und „Einladung verloren?“: Eingeladene bekommen ihren Link dann neu an die eingeladene Adresse.',
+  invite: 'Nur mit persönlichem Einladungslink (Teilnehmende › Einladungen) – eine Einladung gilt für eine Anmeldung samt Begleitpersonen. Ohne Link zeigt die Seite einen Hinweis mit „Einladung verloren?“.',
   phase: 'Bis zum Termin wie „Nur mit Einladung“. Ab dem Termin öffnet sich die Anmeldung von selbst für alle – zum Auffüllen der restlichen Plätze. Einladungslinks gelten weiter.',
 };
 function accessField() {
   const a = draft.access || 'all';
-  if (!mods().einladungen) return el('div', { class: 'f' }, el('span', { class: 'lbl', text: 'Wer darf sich anmelden?' }),
+  if (!mods().einladungen) return el('div', { class: 'f' },
     help('Alle, die die Adresse der Anmeldeseite kennen. „Nur mit Einladung“ geht mit dem Modul „Einladungen“ (Con › Module).' +
       (a !== 'all' ? ' Gespeichert ist „' + (ACCESS.find(x => x[0] === a) || [, a])[1] + '“ – das gilt wieder, sobald das Modul an ist.' : '')));
-  return el('div', { class: 'f' }, el('span', { class: 'lbl', id: 'acc-lbl', text: 'Wer darf sich anmelden?' }),
-    (g => { g.setAttribute('aria-labelledby', 'acc-lbl'); return g; })(seg('access', ACCESS, () => a, v => { draft.access = v; if (v !== 'phase') draft.publicFrom = ''; })),
+  return el('div', { class: 'f' },
+    (g => { g.setAttribute('aria-label', 'Wer darf sich anmelden?'); return g; })(seg('access', ACCESS, () => a, v => { draft.access = v; if (v !== 'phase') draft.publicFrom = ''; })),
     help(ACCESS_HELP[a]),
     a === 'phase' ? field('Für alle offen ab', when('publicFrom'), 'Ab dann können sich alle anmelden, auch ohne Einladung. Muss zwischen „Offen ab“ und Anmeldeschluss liegen.') : null,
     a === 'phase' ? remindField() : null);
@@ -347,44 +347,48 @@ function regStatusLine() {
 /* Anmeldung allgemein */
 function secGeneral() {
   const c = data.counts || {}, total = (c.pending || 0) + (c.confirmed || 0) + (c.waitlist || 0) + (c.ghost || 0);
-  const ex = (draft.refPrefix || 'CON') + '-0042';
+  const ex = (draft.refPrefix || 'CON') + '-0042', auto = draft.admission === 'auto';
+  const beds = data.lodgingTypes.reduce((a, t) => a + (t.capacity ?? t.beds * t.count), 0);
+  const card = (title, ...kids) => el('div', { class: 'card vw-sec' }, el('h3', { text: title }), ...kids);
   return el('div', { class: 'vw-sec' },
-    el('div', { class: 'card vw-sec' },
-      sw('Anmeldung ist offen', 'Solange aus, sieht niemand das Formular. Die Orga kann trotzdem alles vorbereiten.', () => draft.enabled, v => { draft.enabled = v; }),
+    // 1. Ist sie offen, was sehen Teilnehmende, wo ist die Seite, wie viele sind angemeldet?
+    card('Status',
+      sw('Anmeldung ist offen', onOff(!!draft.enabled, 'Das Formular ist im Zeitraum unten erreichbar.', 'Niemand sieht das Formular – vorbereiten kannst du trotzdem.'), () => draft.enabled, v => { draft.enabled = v; }),
       regStatusLine(),
-      sw('Plätze vergibt die Orga', onOff(draft.admission !== 'auto',
-          'Wer sich anmeldet, bekommt nur eine Eingangsbestätigung. Unter Teilnehmende › Anmeldungen wählst du aus, wer kommen kann (Zusage mit Zahlungsaufforderung) und wer auf die Warteliste kommt.',
-          'Wer sich anmeldet, ist automatisch dabei, solange Plätze frei sind – danach Warteliste.'),
-        () => draft.admission !== 'auto', v => { draft.admission = v ? 'orga' : 'auto'; }),
-      accessField(),
       regLink(),
-      el('div', { class: 'cols' },
-        field('Offen ab', when('opensAt'), 'Leer = sofort, sobald eingeschaltet.', 'optional'),
-        field('Anmeldeschluss', when('closesAt'), 'Leer = bis zum Beginn der Con.', 'optional')),
-      field('Ändern und Stornieren bis', when('editUntil'), 'Bis dahin können Teilnehmende ihre Anmeldung selbst ändern oder stornieren. Leer = bis zum Anmeldeschluss.', 'optional'),
-      field('Kostenlos stornieren bis', when('freeCancelUntil'), 'Wer bis dahin storniert, bekommt Gezahltes zurück. Steht auf der Anmeldeseite, in Zusage und Zahlungsbestätigung und beim Stornieren. Darf nicht nach „Ändern und Stornieren bis“ liegen. Leer = keine Stornoregel.', 'optional'),
-      draft.freeCancelUntil ? field('Danach gilt', text(() => draft.cancelNote ?? '', v => { draft.cancelNote = v; }, { max: 300, ph: 'z. B. Danach ist eine Rückzahlung nicht garantiert.' }),
-        'Steht hinter „Stornierung bis … kostenfrei.“ – z. B. „Danach ist eine Rückzahlung nicht garantiert, außer jemand rückt für dich nach.“') : null),
-    el('div', { class: 'card vw-sec' },
-      el('h3', { text: 'Plätze und Warteliste' }),
-      el('p', { class: 'help', text: 'Übernachtung: ' + data.lodgingTypes.reduce((a, t) => a + (t.capacity ?? t.beds * t.count), 0) + ' Plätze – das ist die Belegung aller Zimmer (Übernachtung & Zimmer). Tagesgäste stellst du hier pro Tag ein. Eine Gesamtzahl gibt es nicht: Übernachtung + Tagesgäste ergeben die Plätze.' }),
-      el('div', { class: 'cols' },
-        field('Tagesgäste pro Tag', text(() => draft.maxDayGuests ?? '', v => { const n = v.trim() === '' ? null : Number(v); draft.maxDayGuests = Number.isFinite(n) ? n : v; }, { type: 'number', mode: 'numeric', ph: 'unbegrenzt' }),
-          'Höchstens so viele Tagesgäste an jedem Con-Tag.', 'leer = unbegrenzt'),
-        el('div', null)),
-      field('Warteliste höchstens', text(() => draft.maxWaitlist ?? '', v => { const n = v.trim() === '' ? null : Number(v); draft.maxWaitlist = Number.isFinite(n) ? n : v; }, { type: 'number', mode: 'numeric', ph: 'unbegrenzt' }),
-        draft.admission === 'auto'
-          ? 'Plätze automatisch: Wer nicht mehr passt (Betten bzw. Tagesgäste des Tages voll), kommt auf die Warteliste – bis zu so vielen Personen. 0 = keine Warteliste. Ist auch sie voll, ist keine Anmeldung mehr möglich; die Seite zeigt eine Entschuldigung („ausgebucht“).'
-          : 'Gilt nur, wenn „Plätze vergibt die Orga“ aus ist. Jetzt wählst du selbst aus, wer auf die Warteliste kommt.', 'leer = unbegrenzt, 0 = keine'),
       el('div', { class: 'stat' }, total
         ? [c.pending ? toRegs(pers(c.pending) + ' eingegangen', 'pending') : null, toRegs(pers(c.confirmed || 0) + ' bestätigt', 'confirmed'), toRegs(pers(c.waitlist || 0) + ' auf der Warteliste', 'waitlist'), c.ghost ? toRegs(pers(c.ghost) + ' geghostet', 'ghost') : null, c.cancelled ? toRegs(pers(c.cancelled) + ' storniert', 'cancelled') : null]
         : el('span', { text: 'Noch keine Anmeldungen' }))),
-    el('div', { class: 'card vw-sec' },
-      el('h3', { text: 'Verwendungszweck' }),
-      field('Kürzel', text(() => draft.refPrefix, v => { draft.refPrefix = v.toUpperCase().replace(/[^A-Z0-9-]/g, ''); }, { max: 10, ph: 'z. B. VPS27' }),
-        'Jede Anmeldung bekommt eine fortlaufende Nummer für die Überweisung, z. B. „' + ex + '“.')),
-    el('div', { class: 'card vw-sec' },
-      sw('„Unter 18“ abfragen', 'Minderjährige melden sich nur mit einer volljährigen Aufsichtsperson vor Ort an (Name Pflicht). Erscheint in Liste, CSV und Teilnehmerliste.',
+    // 2. Wann
+    card('Zeitraum',
+      el('div', { class: 'cols' },
+        field('Offen ab', when('opensAt'), null, 'leer = sofort'),
+        field('Anmeldeschluss', when('closesAt'), null, 'leer = bis Con-Beginn')),
+      field('Ändern und Stornieren bis', when('editUntil'), 'Bis dahin ändern oder stornieren Teilnehmende ihre Anmeldung selbst.', 'leer = bis Anmeldeschluss')),
+    // 3. Wer
+    card('Wer darf sich anmelden?', accessField()),
+    // 4. Plätze
+    card('Plätze und Warteliste',
+      sw('Plätze vergibt die Orga', onOff(!auto,
+          'Neue Anmeldungen bekommen eine Eingangsbestätigung. Unter Teilnehmende › Anmeldungen gibst du Zusage (mit Zahlungsaufforderung) oder Warteliste.',
+          'Automatisch dabei, solange Plätze frei sind – Betrag und Zahlungsinfos stehen gleich in der Bestätigung. Danach Warteliste; nachrücken lässt du die Leute selbst (Zusage unter Teilnehmende › Anmeldungen).'),
+        () => !auto, v => { draft.admission = v ? 'orga' : 'auto'; }),
+      help('Übernachtung: ' + beds + ' Plätze (Belegung aller Zimmer, unter Übernachtung & Zimmer). Tagesgäste zählen je Tag extra.'),
+      el('div', { class: 'cols' },
+        field('Tagesgäste pro Tag', text(() => draft.maxDayGuests ?? '', v => { const n = v.trim() === '' ? null : Number(v); draft.maxDayGuests = Number.isFinite(n) ? n : v; }, { type: 'number', mode: 'numeric', ph: 'unbegrenzt' }), null, 'leer = unbegrenzt'),
+        auto ? field('Warteliste höchstens', text(() => draft.maxWaitlist ?? '', v => { const n = v.trim() === '' ? null : Number(v); draft.maxWaitlist = Number.isFinite(n) ? n : v; }, { type: 'number', mode: 'numeric', ph: 'unbegrenzt' }),
+          'Ist auch die Warteliste voll, zeigt die Seite „ausgebucht“.', 'leer = unbegrenzt, 0 = keine') : el('div', null)),
+      auto ? null : help('Eine Höchstzahl für die Warteliste gibt es nur bei automatischer Platzvergabe – jetzt entscheidest du selbst.')),
+    // 5. Stornieren
+    card('Stornieren',
+      field('Kostenlos stornieren bis', when('freeCancelUntil'), 'Wer bis dahin storniert, bekommt Gezahltes zurück. Steht auf der Anmeldeseite, in den Mails und beim Stornieren. Höchstens bis „Ändern und Stornieren bis“.', 'leer = keine Regel'),
+      draft.freeCancelUntil ? field('Danach gilt', text(() => draft.cancelNote ?? '', v => { draft.cancelNote = v; }, { max: 300, ph: 'z. B. Danach ist eine Rückzahlung nicht garantiert.' }),
+        'Steht hinter „Stornierung bis … kostenfrei.“') : null),
+    // 6. Kleinkram
+    card('Weitere Einstellungen',
+      field('Kürzel für den Verwendungszweck', text(() => draft.refPrefix, v => { draft.refPrefix = v.toUpperCase().replace(/[^A-Z0-9-]/g, ''); }, { max: 10, ph: 'z. B. VPS27' }),
+        'Jede Anmeldung bekommt eine fortlaufende Nummer für die Überweisung, z. B. „' + ex + '“.'),
+      sw('„Unter 18“ abfragen', 'Minderjährige nur mit volljähriger Aufsichtsperson vor Ort (Name Pflicht).',
         () => draft.minors !== false, v => { draft.minors = v; })));
 }
 
@@ -488,14 +492,21 @@ function secRooms() {
           'Teilnehmende wählen eine Zimmerart. Ist eine Art voll, steht dort „ausgebucht“. Der Preis gilt je Zimmerart oder einer für alle.',
           'Teilnehmende wählen nur „Übernachtung“' + (draft.roommateWish === false ? '' : ' und können einen Wunsch-Zimmerpartner angeben') + '. Es gilt ein Preis für alle. Die Zimmer verteilst du im Zimmerplan, auf Wunsch automatisch.'),
         () => draft.roomChoice !== false, v => { draft.roomChoice = v; }) : null,
-      draft.overnight ? divSwitch() : null,
+      draft.overnight ? askSwitch('askGender', 'Geschlecht abfragen',
+        'Pflichtfeld bei Übernachtung. „Vorschlag machen“ im Zimmerplan legt nur Personen gleichen Geschlechts zusammen (außer Anmeldungen und Wunschpartner).',
+        'Das Feld fehlt in der Anmeldung, neu wird nichts gespeichert. „Vorschlag machen“ achtet dann nicht aufs Geschlecht – sinnvoll, wenn ihr nie Fremde zusammenlegt.') : null,
+      draft.overnight && draft.askGender !== false ? divSwitch() : null,
+      draft.overnight ? askSwitch('askSmoker', 'Rauchen abfragen',
+        'Freiwillige Angabe bei Übernachtung. „Vorschlag machen“ bringt Nichtraucher möglichst mit Nichtrauchern unter. Beispiel, wofür: Es geht nicht um Raucherzimmer, sondern um den Schutz von Nichtrauchern – auch die Kleidung von Rauchern riecht im Zimmer.',
+        'Das Feld fehlt in der Anmeldung, neu wird nichts gespeichert – sinnvoll, wenn ihr nie Fremde zusammen in ein Zimmer legt.') : null,
       draft.overnight ? wishSwitch() : null),
     draft.overnight ? el('div', { class: 'card vw-sec' },
       el('h3', { text: 'Zimmerarten' }),
-      help(types.length ? rooms + ' Zimmer mit ' + beds + ' Plätzen (laut Belegung). ' + (draft.roomChoice !== false ? 'Die Anmeldeseite bietet nur Zimmerarten mit freien Plätzen an. ' : '') + 'Belegung = so viele Personen kommen normal in ein Zimmer (zählt für die Anmeldung und „Automatisch zuordnen“). Betten = so viele gehen höchstens – im Zimmerplan kannst du von Hand bis dahin mehr eintragen. Einzelne Zimmer mit anderer Bettenzahl: unter „Zimmer ändern“.' : 'Lege fest, welche Zimmer es gibt – z. B. Einzel-, Doppel- und Mehrbettzimmer.'),
+      help(types.length ? rooms + ' Zimmer mit ' + beds + ' Plätzen (laut Belegung). ' + (draft.roomChoice !== false ? 'Die Anmeldeseite bietet nur Zimmerarten mit freien Plätzen an. ' : '') + 'Belegung = so viele Personen kommen normal in ein Zimmer (zählt für die Anmeldung und „Automatisch zuordnen“). Betten = so viele gehen höchstens – im Zimmerplan kannst du von Hand bis dahin mehr eintragen. Einzelne Zimmer mit anderer Bettenzahl: unter „Zimmer ändern“.' + HPVP : 'Lege fest, welche Zimmer es gibt – z. B. Einzel-, Doppel- und Mehrbettzimmer.' + HPVP),
       el('div', { class: 'types' }, types.map(typeCard), editType === 'neu' ? typeForm(null) : null),
       editType === 'neu' ? null : el('div', null, el('button', { class: 'btn btn-soft', type: 'button', onclick: () => { editType = 'neu'; render(); focusFirst('.type-f input'); } }, '+ Zimmerart hinzufügen'))) : null);
 }
+const HPVP = ' Halb- oder Vollpension zur Wahl (HP/VP)? Dafür je Verpflegung eine eigene Zimmerart mit eigenem Preis anlegen, z. B. „Haus 1 · DZ · HP“ und „Haus 1 · DZ · VP“, und die Zimmer auf beide aufteilen.';
 const focusFirst = sel => setTimeout(() => { const i = document.querySelector(sel); if (i) i.focus(); }, 0);
 /** „Divers“ anbieten: nur ein Admin schaltet um (Orga-Links sehen den Stand). */
 function divSwitch() {
@@ -503,6 +514,13 @@ function divSwitch() {
     'Bei Übernachtung gibt es weiblich, männlich und divers. Die Automatik bringt Personen mit „divers“ zusammen unter.',
     'Bei Übernachtung gibt es weiblich und männlich.' + (isAdmin ? '' : ' Umschalten kann nur ein Admin.')),
     () => draft.genderDiverse === true, v => { draft.genderDiverse = v; });
+  if (!isAdmin) sw0.querySelector('input').disabled = true;
+  return sw0;
+}
+/** Geschlecht / Rauchen abfragen (Datensparsamkeit): nur ein Admin schaltet um. Schon gespeicherte Angaben bleiben sichtbar. */
+function askSwitch(key, label, on, off) {
+  const sw0 = sw(label, onOff(draft[key] !== false, on, off + ' Schon gespeicherte Angaben bleiben.' + (isAdmin ? '' : ' Umschalten kann nur ein Admin.')),
+    () => draft[key] !== false, v => { draft[key] = v; });
   if (!isAdmin) sw0.querySelector('input').disabled = true;
   return sw0;
 }
@@ -611,11 +629,40 @@ function secMeals() {
       draft.dayGuests ? el('div', { class: 'f' }, el('span', { class: 'lbl', text: 'Tagesgäste – pro Person und Tag' }),
         el('div', { class: 'cols' }, pricePair('Tagesgast', dayRule(), () => draft.prices.dayGuest, c => { draft.prices.dayGuest = c; }, () => draft.prices.dayGuestMeals, c => { draft.prices.dayGuestMeals = c; }))) : null,
       examples()),
+    tariffCard(),
     draft.meals.offered ? el('div', { class: 'card vw-sec' },
       el('h3', { text: 'Auf der Pinnwand' }),
       help('Welche Mahlzeiten es an welchem Tag gibt, legst du im Essensplan fest (Con › Essensplan). Die Küchenübersicht zählt daraus, wer wann mitisst. Wer die Anmeldung mit der Pinnwand verknüpft, sieht dort sein Essen aus der Anmeldung und muss nichts mehr eintragen. Für den Abreisetag kannst du im Essensplan eine Pflichtfrage für die Anmeldung anlegen, z. B. wer noch zu Mittag isst.'),
       el('div', { class: 'actions' }, el('a', { class: 'btn btn-soft btn-sm', href: '#essensplan' }, 'Essensplan …'), el('a', { class: 'btn btn-soft btn-sm', href: '#kueche' }, 'Küche …'),
         el('a', { class: 'btn btn-ghost btn-sm', href: '#essensplan' }, 'Mittag am letzten Tag bei der Anmeldung abfragen …'))) : null);
+}
+/** Tarife/Ermäßigungen: frei benannt, beliebig viele (bis 20); jede Person wählt bei der Anmeldung höchstens einen. */
+// Ungültige Betragsfelder der Tarife vergessen, wenn sie beim Neuzeichnen verschwinden (Entfernen, Art gewechselt) – sonst bliebe „Speichern“ gesperrt
+const dropTariffBad = () => { for (const k of [...bad]) if (String(k).startsWith('Betrag für ')) bad.delete(k); };
+const tariffEffect = t => t.kind === 'percent' ? '−' + (t.amount || 0) + ' %' : '−' + euroTxt(t.amount || 0) + (t.per === 'once' ? ' einmal' : ' pro Nacht/Tag');
+function tariffCard() {
+  const ts = draft.tariffs = draft.tariffs || [];
+  const row = (t, i) => el('div', { class: 'tariff' },
+    el('div', { class: 'cols' },
+      field('Name', text(() => t.label, v => { t.label = v; }, { max: 40, ph: i === 0 ? 'z. B. Vereinsmitglied' : 'z. B. Kind 6–13 Jahre' })),
+      el('div', { class: 'f' }, el('span', { class: 'lbl', text: 'Ermäßigung' }),
+        el('div', { class: 'tariff-amt' },
+          t.kind === 'percent'
+            ? el('input', { type: 'number', min: 1, max: 100, step: 1, value: t.amount || '', placeholder: '50', 'aria-label': 'Prozent für ' + (t.label || 'Tarif ' + (i + 1)),
+                oninput: e => { t.amount = Math.round(Number(e.target.value)) || 0; changed(false); } })
+            : money(() => t.amount, c => { t.amount = c; }, 'Betrag für ' + (t.label || 'Tarif ' + (i + 1)) + ' (' + i + ')'),
+          el('select', { 'aria-label': 'Art der Ermäßigung für ' + (t.label || 'Tarif ' + (i + 1)), onchange: e => { const [k, per] = e.target.value.split(':'); if (k !== t.kind) t.amount = 0; t.kind = k; t.per = per; dropTariffBad(); changed(); } },
+            [['percent:unit', '% vom Preis'], ['fixed:unit', '€ pro Nacht/Tag'], ['fixed:once', '€ einmal']].map(([v, txt]) => el('option', { value: v, text: txt, selected: v === t.kind + ':' + (t.kind === 'percent' ? 'unit' : t.per) ? true : null })))))),
+    el('div', { class: 'cols' },
+      field('Hinweis', text(() => t.hint, v => { t.hint = v; }, { max: 120, ph: 'z. B. Mitgliedsausweis bitte beim Check-in zeigen' }), null, 'optional'),
+      el('div', { class: 'f', style: 'align-self:end' }, el('button', { class: 'btn btn-ghost btn-sm danger-link', type: 'button', text: 'Tarif entfernen', onclick: () => {
+        if (t.id && !confirm('Tarif „' + (t.label || '') + '“ entfernen?\n\nWer ihn schon gewählt hat, behält den bisherigen Betrag; beim nächsten Ändern der Anmeldung gilt der Normalpreis.')) return;
+        ts.splice(i, 1); dropTariffBad(); changed(); } }))));
+  return el('div', { class: 'card vw-sec' },
+    el('h3', { text: 'Tarife und Ermäßigungen' }),
+    help('Wer keine braucht, lässt das leer. Sonst wählt jede Person bei der Anmeldung „Normalpreis“ oder einen eurer Tarife – Name und Höhe legt ihr selbst fest. Beispiele: „Vereinsmitglied“ mit 5 € weniger pro Nacht, „Kind 6–13 Jahre“ mit 50 % vom Preis, „Schüler/Studierende“ mit 10 € einmal. Die Ermäßigung zieht vom Preis der Person ab, nie unter 0 €. Wer einen Tarif zu Unrecht wählt: in der Liste der Anmeldungen bei der Person ändern.'),
+    ts.map(row),
+    ts.length < 20 ? el('div', null, el('button', { class: 'btn btn-soft', type: 'button', onclick: () => { ts.push({ label: '', kind: 'fixed', per: 'unit', amount: 0, hint: '' }); changed(); focusFirst('.tariff:last-of-type input'); } }, '+ Tarif hinzufügen')) : null);
 }
 const refreshExamples = () => { const o = $('examples'); if (o) o.replaceWith(examples()); };
 /** Verpflegung je Aufenthalt wie auf dem Server: keine, immer dabei (required) oder wählbar (optional). */
@@ -727,7 +774,8 @@ function secRegs() {
         S.persons.pending ? chip(pers(S.persons.pending) + ' eingegangen – Zusage oder Warteliste fehlt', 'pending', 'allergy') : null,
         chip(pers(S.persons.confirmed) + ' angemeldet', 'confirmed'),
         list.nightPlaces ? chip('Übernachtung ' + list.registrations.filter(r => r.status === 'confirmed').flatMap(r => r.persons).filter(p => p.stay === 'night').length + ' / ' + list.nightPlaces, 'night') : null,
-        S.genders && (S.genders.m || S.genders.w || S.genders.d || S.genders.unknown) ? chip('Übernachtung: ' + [S.genders.w + ' w', S.genders.m + ' m', S.genders.d ? S.genders.d + ' d' : '', S.genders.unknown ? S.genders.unknown + ' ohne Angabe' : '', S.smokers ? S.smokers + ' Raucher' : ''].filter(Boolean).join(' · '), 'night') : null,
+        // Geschlecht nicht abgefragt und nichts gespeichert: keine „0 w · 0 m · 12 ohne Angabe“
+        S.genders && (S.genders.m || S.genders.w || S.genders.d || (S.genders.unknown && list.askGender !== false) || S.smokers) ? chip('Übernachtung: ' + (list.askGender === false && !(S.genders.m || S.genders.w || S.genders.d) ? [] : [S.genders.w + ' w', S.genders.m + ' m', S.genders.d ? S.genders.d + ' d' : '', S.genders.unknown ? S.genders.unknown + ' ohne Angabe' : '']).concat(S.smokers ? S.smokers + ' Raucher' : '').filter(Boolean).join(' · '), 'night') : null,
         chip(pers(S.persons.waitlist) + ' auf der Warteliste', 'waitlist'),
         S.persons.ghost ? chip(pers(S.persons.ghost) + ' geghostet', 'ghost') : null,
         list.nights.length ? chip('Nächte: ' + list.nights.map((n, i) => fmtDate(n).split(',')[0] + ' ' + S.perNight[i]).join(' · '), 'night') : null,
@@ -790,7 +838,10 @@ function decideBar(shown) {
         onclick: () => { decideMode = decideMode === 'zusage' ? null : 'zusage'; render(); } }, 'Zusage + Zahlungsaufforderung' + (z.length ? ' (' + z.length + ')' : '')),
       el('button', { class: 'btn ' + (decideMode === 'warteliste' ? 'btn-primary' : 'btn-soft'), type: 'button', 'aria-pressed': String(decideMode === 'warteliste'), disabled: w.length ? null : true,
         onclick: () => { decideMode = decideMode === 'warteliste' ? null : 'warteliste'; render(); } }, 'Warteliste + Entschuldigung' + (w.length ? ' (' + w.length + ')' : ''))),
-    help('So läuft es: Wer sich anmeldet, bekommt nur eine Eingangsbestätigung. Hier wählst du aus, wer kommen kann (Zusage mit Betrag und Zahlungsinfos) und wer auf die Warteliste kommt. Sobald du „Bezahlt“ setzt, kommt automatisch die Zahlungsbestätigung' + (mods().konten ? ' mit dem Zugang zur Pinnwand. Helfer und kostenlose Anmeldungen bekommen den Zugang gleich mit der Zusage.' : '.')));
+    help((data && data.settings.admission === 'auto'
+      ? 'So läuft es („Plätze vergibt die Orga“ ist aus): Wer sich anmeldet, ist sofort dabei und bekommt Betrag und Zahlungsinfos gleich mit der Bestätigung – oder kommt automatisch auf die Warteliste, wenn alles voll ist. Von der Warteliste rückt niemand von selbst nach: Das machst du hier mit „Zusage + Zahlungsaufforderung“.'
+      : 'So läuft es: Wer sich anmeldet, bekommt nur eine Eingangsbestätigung. Hier wählst du aus, wer kommen kann (Zusage mit Betrag und Zahlungsinfos) und wer auf die Warteliste kommt.')
+      + ' Sobald du „Bezahlt“ setzt, kommt automatisch die Zahlungsbestätigung' + (mods().konten ? ' mit dem Zugang zur Pinnwand. Helfer und kostenlose Anmeldungen bekommen den Zugang gleich mit der Zusage.' : '.')));
   if (!decideMode) return bar;
   const targets = decideMode === 'zusage' ? z : w;
   if (!targets.length) { decideMode = null; return bar; }
@@ -982,7 +1033,8 @@ function roomSelect(p, label) {
 function personRow(r, p) {
   const bits = [p.stay === 'night' ? (p.typeName || 'Übernachtung') + ' · ' + nightsTxt(p.days) : 'Tagesgast · ' + p.days.map(fmtDate).join(', '),
     p.meals ? 'Essen' + (DIET[p.diet] ? ' ' + DIET[p.diet] : '') : 'ohne Essen'];
-  if (p.stay === 'night') bits.push(p.gender ? GENDER[p.gender] : 'Geschlecht fehlt', SMOKER[p.smoker] || '');
+  if (p.stay === 'night') bits.push(p.gender ? GENDER[p.gender] : list && list.askGender === false ? '' : 'Geschlecht fehlt', SMOKER[p.smoker] || '');
+  if (p.tariffLabel) bits.push('Tarif: ' + p.tariffLabel);
   return el('div', { class: 'per' },
     el('div', { class: 'per-h' }, el('b', { text: fullName(p) }), p.email ? el('small', { text: p.email }) : null),
     el('div', { class: 'help', text: bits.filter(Boolean).join(' · ') }),
@@ -996,7 +1048,7 @@ function personRow(r, p) {
     r.status === 'confirmed' ? boardLine(p) : null,
     r.status === 'confirmed' ? el('div', { class: 'per-tools' },
       p.stay === 'night' ? roomSelect(p) : null) : null,
-    p.stay === 'night' && r.status !== 'cancelled' ? factsLine(p) : null,
+    r.status !== 'cancelled' ? factsLine(p) : null,
     r.status !== 'cancelled' ? mealAnswerLine(p) : null);
 }
 /** Essensfrage bei der Anmeldung: Antworten je Mahlzeit; die Orga darf jederzeit ändern oder nachtragen. */
@@ -1017,13 +1069,18 @@ const GENDER = { w: 'weiblich', m: 'männlich', d: 'divers' }, SMOKER = { nein: 
 /** Kurz für Zimmerplan und Vorschlag: ♀️ ♂️ ⚧️ (? = keine Angabe), 🚭 Nichtraucher, 🚬 Raucher. */
 const GENDER_SIGN = { w: '♀️', m: '♂️', d: '⚧️' };
 const factsShort = p => p.stay !== 'night' ? '' : [GENDER_SIGN[p.gender] || '?', p.smoker === 'ja' ? '🚬' : p.smoker === 'nein' ? '🚭' : ''].filter(Boolean).join(' ');
-/** Geschlecht und Rauchen von Hand nachtragen oder ändern (z. B. ältere Anmeldungen ohne Angabe). */
+/** Geschlecht und Rauchen (bei Übernachtung) und den Tarif von Hand nachtragen oder ändern (z. B. ältere Anmeldungen ohne Angabe). */
 function factsLine(p) {
   const pick = (label, opts, val, key) => el('select', { 'aria-label': label + ' von ' + fullName(p), onchange: e => act('orga/anmeldung/person/' + p.id + '/angaben', { [key]: e.target.value }, label + ' gespeichert.') },
     opts.map(([v, t]) => el('option', { value: v, selected: v === val ? true : null, text: t })));
   return el('div', { class: 'per-tools' },
-    pick('Geschlecht', [['', '– Geschlecht –'], ['w', 'weiblich'], ['m', 'männlich']].concat(list.genderDiverse || p.gender === 'd' ? [['d', 'divers']] : []), p.gender || '', 'gender'),
-    pick('Rauchen', [['', 'Rauchen: keine Angabe'], ['nein', 'Nichtraucher'], ['ja', 'Raucher']], p.smoker || '', 'smoker'));
+    // Fragt die Con etwas nicht ab, gibt es hier nur noch „löschen“ für schon gespeicherte Angaben
+    p.stay === 'night' && (list.askGender !== false || p.gender) ? pick('Geschlecht', [['', list.askGender === false ? '– Geschlecht löschen –' : '– Geschlecht –']].concat(list.askGender === false ? [[p.gender, GENDER[p.gender]]] : [['w', 'weiblich'], ['m', 'männlich']].concat(list.genderDiverse || p.gender === 'd' ? [['d', 'divers']] : [])), p.gender || '', 'gender') : null,
+    p.stay === 'night' && (list.askSmoker !== false || p.smoker) ? pick('Rauchen', [['', list.askSmoker === false ? 'Rauchen: Angabe löschen' : 'Rauchen: keine Angabe']].concat(list.askSmoker === false ? [[p.smoker, SMOKER[p.smoker]]] : [['nein', 'Nichtraucher'], ['ja', 'Raucher']]), p.smoker || '', 'smoker') : null,
+    (list.tariffs || []).length || p.tariffId ? el('select', { 'aria-label': 'Tarif von ' + fullName(p), onchange: e => act('orga/anmeldung/person/' + p.id + '/angaben', { tariffId: e.target.value },
+        r => r && r.fixed ? 'Tarif gespeichert. Der Betrag ist von Hand festgelegt und bleibt ' + r.amountText + '.' : r && r.changed ? 'Tarif gespeichert – Betrag der Anmeldung jetzt ' + r.amountText + '.' : 'Tarif gespeichert.') },
+      [['', 'Tarif: Normalpreis']].concat((list.tariffs || []).map(t => [t.id, 'Tarif: ' + t.label + ' (' + t.effect + ')']), p.tariffId && !(list.tariffs || []).some(t => t.id === p.tariffId) ? [[p.tariffId, 'Tarif: ' + p.tariffLabel]] : [])
+        .map(([v, t]) => el('option', { value: v, selected: v === (p.tariffId || '') ? true : null, text: t }))) : null);
 }
 
 /** Pinnwand-Verknüpfung einer angemeldeten Person: Name auf der Pinnwand, von Hand verknüpfen oder lösen. */
@@ -1059,7 +1116,9 @@ function secRoomPlan() {
           catch (x) { toast(x.message, 6000); e.target.disabled = false; }
         } }, 'Vorschlag machen (' + without.length + ')')),
       help('Ordnet alle ohne Zimmer zu: Personen derselben Anmeldung und gewünschte Zimmerpartner zusammen, ' + (list.roomChoice ? 'in die gebuchte Zimmerart' : 'in irgendein freies Zimmer') +
-        ', zu schon eingeteilten Wunschpartnern. Alle anderen nach Geschlecht (nie gemischt) und möglichst nach Rauchen. Es wird erst gespeichert, wenn du den Vorschlag übernimmst – vorher kannst du jede Zuordnung ändern.'),
+        ', zu schon eingeteilten Wunschpartnern. ' + (list.askGender === false
+          ? 'Alle anderen kommen in freie Betten – das Geschlecht wird bei dieser Con nicht abgefragt, Personen ohne Angabe können also gemischt zusammenkommen. Bitte den Vorschlag prüfen.' + (list.askSmoker === false ? '' : ' Möglichst Nichtraucher zu Nichtrauchern.')
+          : 'Alle anderen nach Geschlecht (nie gemischt) und möglichst nach Rauchen.') + ' Es wird erst gespeichert, wenn du den Vorschlag übernimmst – vorher kannst du jede Zuordnung ändern.'),
       help('Zeichen: ♀️ weiblich, ♂️ männlich, ⚧️ divers, ? keine Angabe · 🚭 Nichtraucher, 🚬 Raucher.')) : null,
     without.length ? el('div', { class: 'card vw-sec' }, el('h3', { text: 'Noch ohne Zimmer (' + without.length + ')' }),
       el('div', { class: 'persons' }, without.map(p => el('div', { class: 'per' },
@@ -1359,8 +1418,8 @@ function reviewPage() {
     s.dayGuests ? yes('Tagesgäste', s.maxDayGuests ? 'höchstens ' + s.maxDayGuests + ' pro Tag' : 'unbegrenzt', '#anmeldung') : no('Tagesgäste', 'nicht angeboten', '#zimmer'),
     s.admission === 'auto' ? (s.maxWaitlist === 0 ? no('Warteliste', 'keine – wenn voll, „ausgebucht“', '#anmeldung') : yes('Warteliste', s.maxWaitlist ? 'höchstens ' + s.maxWaitlist + ' Personen' : 'unbegrenzt', '#anmeldung')) : null,
     s.overnight ? (s.roommateWish !== false ? yes('Wunsch-Zimmerpartner', 'Teilnehmende können angeben, mit wem sie ein Zimmer teilen möchten', '#zimmer') : no('Wunsch-Zimmerpartner', 'aus: wird nicht abgefragt', '#zimmer')) : null,
-    s.overnight ? yes('Geschlecht (bei Übernachtung, Pflicht)', 'weiblich, männlich' + (s.genderDiverse ? ', divers' : ' – „divers“ ist aus'), '#zimmer') : null,
-    s.overnight ? yes('Rauchen (bei Übernachtung, freiwillig)', 'für die Zimmerverteilung', null) : null,
+    s.overnight ? (s.askGender !== false ? yes('Geschlecht (bei Übernachtung, Pflicht)', 'weiblich, männlich' + (s.genderDiverse ? ', divers' : ' – „divers“ ist aus'), '#zimmer') : no('Geschlecht', 'aus: wird nicht abgefragt', '#zimmer')) : null,
+    s.overnight ? (s.askSmoker !== false ? yes('Rauchen (bei Übernachtung, freiwillig)', 'für die Zimmerverteilung', '#zimmer') : no('Rauchen', 'aus: wird nicht abgefragt', '#zimmer')) : null,
     meals.offered ? yes('Verpflegung', 'Übernachtung: ' + ({ none: 'keine', optional: 'wählbar', included: 'immer dabei' }[meals.overnight] || 'immer dabei') + (s.dayGuests ? ' · Tagesgäste: ' + ({ none: 'keine', optional: 'wählbar', required: 'immer dabei' }[meals.dayGuests] || '') : ''), '#essen') : no('Verpflegung', 'kein Essen über die Anmeldung', '#essen'),
     meals.offered ? (meals.veg || meals.vegan ? yes('Ernährungsform', [meals.veg ? 'vegetarisch' : '', meals.vegan ? 'vegan' : ''].filter(Boolean).join(', ') + ' zur Auswahl', '#essen') : no('Ernährungsform', 'vegetarisch/vegan nicht zur Auswahl', '#essen')) : null,
     yes('Allergien, Unverträglichkeiten', 'freiwilliger Freitext (immer)', null),

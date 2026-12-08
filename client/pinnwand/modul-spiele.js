@@ -2,13 +2,13 @@
 // Modul der Pinnwand mit fester Schnittstelle: sieht nur ctx (siehe CTX in 90-start.js), meldet sich bei PinnwandModul an.
 // Quelle für public/pinnwand-<datei>.js (tools/pinnwand-bauen.mjs); geladen nur, wenn das Modul an ist und der Zugang bestätigt.
 PinnwandModul.registrieren('spiele', ctx => {
-  const { $, el, btn, icon, toast, confirmDialog, pinInput, loginPrompt, personPicker, nameInputs, nameFromInputs, claimMsg, nameKey, norm, withNick, fmtWhen, plural, DAYS, SHORT, backend, closedBoard, modOn, free, endOf, whereOf, focusTable, openNew, renderMsgHint } = ctx;
+  const { $, el, btn, icon, toast, confirmDialog, pinInput, loginPrompt, personPicker, nameInputs, nameFromInputs, claimMsg, nameKey, gameKey, norm, withNick, fmtWhen, plural, DAYS, SHORT, backend, closedBoard, modOn, free, endOf, whereOf, focusTable, openNew, renderMsgHint } = ctx;
   /* ---------- Mitgebrachte Spiele ---------- */
   let games = [], gmLend = false, gmHot = false, gmEdit = '', myInt = null;
   const gErr = m => { $('games-error').textContent = m || ''; };
   async function loadGames(){
     try { const [g, m] = await Promise.all([backend.listGames(), backend.myGameInterest().catch(() => null)]); games = g; myInt = m; gErr(''); } catch (e) { gErr(e.message); }
-    renderGames();
+    renderGames(); renderWishes();
   }
   let gTab = 'brought';
   function openGames(tab){
@@ -17,14 +17,15 @@ PinnwandModul.registrieren('spiele', ctx => {
   }
   function setGTab(t){
     // Mitgebrachte Spiele bzw. Flohmarkt aus: auf einen vorhandenen Reiter ausweichen
+    if (t === 'wish' && !(modOn('spiele') && modOn('wunschspiele'))) t = 'brought';
     if (t === 'brought' && !modOn('spiele')) t = modOn('flohmarkt') ? 'market' : 'inbox';
     if (t === 'market' && !modOn('flohmarkt')) t = modOn('spiele') ? 'brought' : 'inbox';
     gTab = t; gErr('');
-    ['brought', 'market', 'inbox'].forEach(k => { $('tab-' + k).setAttribute('aria-selected', String(k === t)); $('sec-' + k).hidden = k !== t; });
-    $('games-sub').textContent = t === 'brought' ? 'Wer bringt was mit – und was darf auch ohne die Person gespielt werden?' : t === 'market' ? 'Con-Flohmarkt: Spiele verkaufen und kaufen' : 'Deine Gespräche im Flohmarkt';
-    if (t === 'brought') loadGames(); else if (t === 'market') { renderMarketAdd(); loadMarket(); } else loadInbox();
+    ['brought', 'wish', 'market', 'inbox'].forEach(k => { $('tab-' + k).setAttribute('aria-selected', String(k === t)); $('sec-' + k).hidden = k !== t; });
+    $('games-sub').textContent = t === 'brought' ? 'Wer bringt was mit – und was darf auch ohne die Person gespielt werden?' : t === 'wish' ? 'Welche Spiele wünscht ihr euch?' : t === 'market' ? 'Con-Flohmarkt: Spiele verkaufen und kaufen' : 'Deine Gespräche im Flohmarkt';
+    if (t === 'brought' || t === 'wish') loadGames(); else if (t === 'market') { renderMarketAdd(); loadMarket(); } else loadInbox();
   }
-  ['brought', 'market', 'inbox'].forEach(k => $('tab-' + k).addEventListener('click', () => setGTab(k)));
+  ['brought', 'wish', 'market', 'inbox'].forEach(k => $('tab-' + k).addEventListener('click', () => setGTab(k)));
 
 
   /* ---------- Flohmarkt ---------- */
@@ -224,14 +225,14 @@ PinnwandModul.registrieren('spiele', ctx => {
     box.append(row, note, lab);
   }
   // Geplante (noch nicht vorbeie) Tische mit diesem Spiel
-  const tablesFor = title => ctx.tables.filter(t => nameKey(t.spiel) === nameKey(title) && endOf(t) > Date.now()).sort((a, b) => a.startMs - b.startMs);
+  const tablesFor = title => ctx.tables.filter(t => gameKey(t.spiel) === gameKey(title) && endOf(t) > Date.now()).sort((a, b) => a.startMs - b.startMs);
   let gmOpen = '', gmMsg = '';
   function renderGames(){
     const q = norm($('gm-q').value.trim()), list = $('gm-list'); list.replaceChildren();
     const shown = games.filter(g => (!gmLend || g.lendable) && (!q || norm(g.title + ' ' + g.name + ' ' + g.nickname + ' ' + g.note).includes(q)));
     const groups = new Map();
-    shown.forEach(g => { const k = nameKey(g.title); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(g); });
-    const titles = new Set(games.map(g => nameKey(g.title))).size;
+    shown.forEach(g => { const k = gameKey(g.title); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(g); });
+    const titles = new Set(games.map(g => gameKey(g.title))).size;
     $('gm-count').textContent = games.length ? plural(titles, 'Spiel', 'Spiele') + ' von ' + plural(new Set(games.map(g => g.personId)).size, 'Person', 'Personen') + ' · ' + games.filter(g => g.lendable).length + ' verleihbar' : '';
     // Heatmap: Interesse je Titel; Stufe 1–5 (ab 5 Stimmen skaliert am beliebtesten Spiel)
     const heat = backend.gameHeat(), maxH = Math.max(5, ...Object.values(heat));
@@ -331,6 +332,78 @@ PinnwandModul.registrieren('spiele', ctx => {
         }
       });
       it.append(ow);
+      list.append(it);
+    });
+  }
+  /* ---------- Wunschspiele ---------- */
+  function renderWishes(){
+    if (gTab !== 'wish') return;
+    const add = $('wish-add'), list = $('wish-list'); add.replaceChildren(); list.replaceChildren();
+    const mine = backend.myPeople(), heat = backend.gameHeat(), wishes = backend.gameWishes();
+    // Wünschen: gleiche Hürde wie „Will ich spielen“ (angemeldet und bezahlt bzw. auf der Pinnwand)
+    add.append(el('b', null, 'Ich wünsche mir'));
+    if (!myInt || !myInt.allowed) add.append(el('p', 'help', myInt ? myInt.why.replace('Interesse zeigen', 'Spiele wünschen').replace('Zum Interesse-Zeigen', 'Zum Wünschen') : 'Lädt …'));
+    else {
+      const title = el('input'); title.type = 'text'; title.maxLength = 100; title.placeholder = 'Welches Spiel?'; title.autocomplete = 'off'; title.setAttribute('aria-label', 'Gewünschtes Spiel'); title.setAttribute('list', 'wish-game-list');
+      // Vorschläge: schon gewünschte und mitgebrachte Spiele zuerst, dann bekannte Spielnamen – gegen Doppeleinträge mit anderer Schreibweise
+      const known = new Map(), brought = new Map();
+      (games || []).forEach(g => { const k = gameKey(g.title); if (!brought.has(k)) brought.set(k, g.title); });
+      wishes.forEach(w => known.set(w.key, w.title));
+      brought.forEach((t, k) => { if (!known.has(k)) known.set(k, t); });
+      [...$('game-list').options].forEach(o => { const k = gameKey(o.value); if (k && !known.has(k)) known.set(k, o.value); });
+      const dl = el('datalist'); dl.id = 'wish-game-list';
+      dl.append(...[...known.values()].map(t => { const o = el('option'); o.value = t; return o; }));
+      // Sofort sagen, wenn es das Spiel (in anderer Schreibweise) schon gibt
+      const hint = el('p', 'help wish-hint'); hint.setAttribute('aria-live', 'polite');
+      const check = () => {
+        const k = gameKey(title.value.trim()), w = title.value.trim() && wishes.find(x => x.key === k);
+        hint.textContent = !title.value.trim() ? '' : brought.has(k) ? '„' + brought.get(k) + '“ bringt schon jemand mit – tippe unter „Mitgebracht“ auf „Will ich spielen“.'
+          : w ? '„' + w.title + '“ wünscht sich schon jemand' + (myInt.keys.has(k) ? ' – du auch.' : ' – „Wünschen“ zählt als deine Stimme.') : '';
+      };
+      title.addEventListener('input', check);
+      const go = btn('Wünschen', 'btn-primary', async () => {
+        gErr(''); go.disabled = true;
+        try {
+          if (!title.value.trim()) { title.focus(); throw new Error('Bitte den Namen des Spiels eingeben.'); }
+          await backend.addWish(myInt.personId, title.value.trim()); toast('„' + title.value.trim() + '“ gewünscht');
+          myInt.keys.add(gameKey(title.value.trim())); await loadGames();
+        } catch (e) { gErr(e.message); } finally { go.disabled = false; }
+      }, 'plus');
+      title.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go.click(); } });
+      const row = el('div', 'row2'); row.append(title, go); add.append(el('p', 'help', 'als ' + myInt.name), row, hint, dl);
+    }
+    if (!wishes.length) { list.append(el('p', 'help', 'Noch hat sich niemand ein Spiel gewünscht.')); return; }
+    wishes.slice().sort((a, b) => (heat[b.key] || 0) - (heat[a.key] || 0) || a.title.localeCompare(b.title, 'de')).forEach(w => {
+      const n = heat[w.key] || 0, it = el('article', 'gm-item'), top = el('div', 'gm-top');
+      const hc = el('span', 'gm-heat' + (n ? ' h' + Math.min(5, n) : '')); hc.setAttribute('role', 'img'); hc.setAttribute('aria-label', plural(n, 'Person will', 'Personen wollen') + ' das spielen');
+      hc.append(String(n), el('small', null, n === 1 ? 'will' : 'wollen'));
+      const tl = el('span', 'gm-ht'); tl.append(el('b', null, w.title), el('small', null, 'gewünscht von ' + withNick(w.name, w.nickname)));
+      top.append(hc, tl);
+      if (myInt && myInt.allowed && !w.mine) {
+        const on = myInt.keys.has(w.key), b = el('button', 'gm-want'); b.type = 'button'; b.setAttribute('aria-pressed', String(on));
+        b.setAttribute('aria-label', (on ? 'Stimme zurücknehmen: ' : 'Will ich auch: ') + w.title);
+        b.append(on ? '★' : '☆', el('span', 'gm-want-t', 'Will ich auch'));
+        b.addEventListener('click', async () => {
+          b.disabled = true;
+          try { const r = await backend.setGameInterest(myInt.personId, w.title, !on); if (r.on) myInt.keys.add(w.key); else myInt.keys.delete(w.key); heat[w.key] = r.count; renderWishes(); }
+          catch (e) { gErr(e.message); b.disabled = false; }
+        });
+        top.append(b);
+      }
+      it.append(top);
+      const acts = el('div', 'wish-acts');
+      // „Bring ich mit“: trägt das Spiel bei den mitgebrachten ein (als die eigene Person auf diesem Gerät)
+      if (mine.length && !ctx.conOver) acts.append(btn('Bring ich mit', 'btn-soft btn-sm', async () => {
+        const me = mine.length > 1 && myInt && myInt.name ? mine.find(p => p.name === myInt.name) || mine[0] : mine[0];
+        if (!(await confirmDialog('„' + w.title + '“ mitbringen?', me.name + ' steht dann bei den mitgebrachten Spielen. Alle, die es sich gewünscht haben, bekommen Bescheid.', 'Bring ich mit'))) return;
+        try { await backend.addGame(me.name, w.title, false, ''); toast('Danke! „' + w.title + '“ steht jetzt bei den mitgebrachten Spielen.'); await loadGames(); }
+        catch (e) { gErr(claimMsg(e)); }
+      }, 'plus'));
+      if (w.mine || ctx.adminKey) acts.append(btn('Entfernen', 'btn-ghost btn-sm', async () => {
+        if (!(await confirmDialog('Wunsch „' + w.title + '“ entfernen?', 'Der Wunsch und die Stimmen dazu verschwinden.', 'Entfernen', true))) return;
+        try { await backend.deleteWish(w.title, w.personId); await loadGames(); } catch (e) { gErr(e.message); }
+      }, 'trash'));
+      if (acts.childElementCount) it.append(acts);
       list.append(it);
     });
   }

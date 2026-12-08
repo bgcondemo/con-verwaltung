@@ -11,7 +11,7 @@ import { ARCHIVED_MSG, loadCon, orgaOf, type ConRow } from './con';
 import { board, buildBoard } from './module/pinnwand/board';
 import { changePin, identify, logoutPerson, me, orgaPeople, orgaSetPin, updateMe, peopleList, orgaCreatePerson, resolveName } from './module/pinnwand/people';
 import { addPlayer, createTable, drawGroups, editTable, join, joinWaitlist, leave, leaveWaitlist, removeSeat, setStatus, updateComment } from './module/pinnwand/tables';
-import { createOrgaKey, deleteOrgaKey, listOrgaKeys, orgaLogin, saveRooms, saveSettings, showOrgaKey } from './orga';
+import { createOrgaKey, deleteOrgaKey, listOrgaKeys, orgaLogin, saveRooms, saveSettings, saveSpots, showOrgaKey } from './orga';
 import { dmInbox, dmRead, sendDm } from './module/pinnwand/dm';
 import { chatUnread, getChat, postChat } from './module/chat/chat';
 import { subscribe, testPush, unsubscribe } from './module/pinnwand/push';
@@ -32,7 +32,7 @@ import { deleteLodgingType, getRegAdmin, renameLodging, saveLodgingType, saveReg
 import { addItem, deleteItem, inbox, listMarket, markRead, sendMessage, updateItem } from './module/flohmarkt/market';
 import { addMessage, deleteMessage, ics, orgaDelete, orgaRemovePin, orgaRename, seen } from './module/pinnwand/extras';
 import { stats } from './module/statistik/statistik';
-import { addBroughtGame, myGameInterest, setGameInterest, broughtGames, deleteBroughtGame, updateBroughtGame } from './module/spiele/spiele';
+import { addBroughtGame, myGameInterest, setGameInterest, addWish, deleteWish, broughtGames, deleteBroughtGame, updateBroughtGame } from './module/spiele/spiele';
 import { saveMeals } from './module/essen/essensplan';
 
 type H = (req: Request, env: Env, con: ConRow, url: URL) => Promise<Response>;
@@ -52,6 +52,7 @@ const plain: Record<string, H> = {
   'POST orga/keys/delete': deleteOrgaKey,
   'POST orga/keys/show': showOrgaKey,
   'POST orga/rooms': saveRooms,
+  'POST orga/tische': saveSpots,
   'POST orga/settings': saveSettings,
   'GET orga/people': orgaPeople,
   'POST seen': seen,
@@ -60,6 +61,8 @@ const plain: Record<string, H> = {
   'POST games': addBroughtGame,
   'GET games/interest': myGameInterest,
   'POST games/interest': setGameInterest,
+  'POST games/wish': addWish,
+  'POST games/wish/delete': deleteWish,
   'POST orga/messages': addMessage,
   'POST orga/messages/delete': deleteMessage,
   'POST orga/meals': saveMeals,

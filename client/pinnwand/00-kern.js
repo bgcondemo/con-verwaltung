@@ -110,6 +110,8 @@
   const minutesUntil = ms => Math.ceil((Number(ms) - Date.now()) / 60000);
   const norm = s => String(s || '').toLocaleLowerCase('de').normalize('NFD').replace(/[̀-ͯ]/g,'');
   const free = t => Math.max(0, t.maxSpieler - t.anzahl);
+  /** Dauerspiel (über mehrere Tage): steht an jedem Tag von seinem Beginn bis zu seinem Ende */
+  const onDay = (t, k) => t.tag === k || (!!t.dauer && dayKeys.indexOf(t.tag) <= dayKeys.indexOf(k) && dayKeys.indexOf(k) <= dayKeys.indexOf(t.bisTag));
   const isMine = t => !!(t.own || t.teilnehmer.some(p => p.me) || (t.warteliste || []).some(p => p.me));
   const withLunch = () => lunch ? tables.concat([lunch]) : tables; // für Namen/Wiedererkennung: Mittagessen zählt mit
   const anyMine = () => withLunch().some(isMine);
@@ -117,14 +119,15 @@
   const withNick = (n, nick) => nick ? n + ' (' + nick + ')' : n;
   const roomLabel = r => { const x = ROOMS.find(p => p[0] === r); return x ? x[1] : r; };
   /* ---------- Felder beim Tisch eröffnen (Orga wählt) ---------- */
-  /** Drei eigene Felder (Orga schaltet einzeln an, z. B. „Tisch-Nr.“, „Sprache“, „Level“) */
+  /** Drei eigene Felder (Orga schaltet einzeln an, z. B. „Sprache“, „Level“, „Treffpunkt“) */
   const EXTRAS = ['extra', 'extra2', 'extra3'], OFF = { on: false, label: '', required: false };
-  let FIELDS = { room: true, duration: true, description: true, extra: OFF, extra2: OFF, extra3: OFF };
-  /** Wo findet die Partie statt? Raum und eigene Felder, z. B. „Saal · Tisch-Nr. 5 · Sprache Englisch“. */
-  const whereOf = t => [t.raum ? roomLabel(t.raum) : '', ...EXTRAS.map(k => t[k] ? ((FIELDS[k] || OFF).label ? FIELDS[k].label + ' ' : '') + t[k] : '')].filter(Boolean).join(' · ');
+  let FIELDS = { room: true, spot: false, duration: true, description: true, extra: OFF, extra2: OFF, extra3: OFF };
+  /** Wo findet die Partie statt? Raum, Tisch und eigene Felder, z. B. „Saal · Tisch 5 · Sprache Englisch“. */
+  const spotLabel = s => /^\d/.test(s) ? 'Tisch ' + s : s;
+  const whereOf = t => [t.raum ? roomLabel(t.raum) : '', t.tisch ? spotLabel(t.tisch) : '', ...EXTRAS.map(k => t[k] ? ((FIELDS[k] || OFF).label ? FIELDS[k].label + ' ' : '') + t[k] : '')].filter(Boolean).join(' · ');
   function applyFields(f){
     if (f && typeof f === 'object') FIELDS = { ...FIELDS, ...f };
-    $('raum-f').hidden = !FIELDS.room; $('dauer-f').hidden = !FIELDS.duration; $('beschreibung-f').hidden = !FIELDS.description;
+    $('raum-f').hidden = !FIELDS.room; $('tisch-f').hidden = !FIELDS.spot; $('beschreibung-f').hidden = !FIELDS.description; syncMulti();
     EXTRAS.forEach(k => { const x = FIELDS[k] || OFF; $(k + '-f').hidden = !x.on; $(k + '-l').textContent = x.label || 'Feld'; $(k + '-opt').hidden = !!x.required; });
   }
   let conOver = false, eventInfo = null, statsAutoOpened = false;
@@ -225,7 +228,7 @@
     const nav = $('days'); nav.replaceChildren();
     const hits = allDays() && !archiveMode ? visibleTables() : null;
     dayKeys.forEach(k => {
-      const n = (hits || tables).filter(t => t.tag === k).length;
+      const n = (hits || tables).filter(t => onDay(t, k)).length;
       const b = el('button','day'); b.type = 'button'; b.setAttribute('role','tab'); b.setAttribute('aria-selected', String(!hits && !archiveMode && active === k));
       const name = el('span'); name.append(el('span','long',DAYS[k]), el('span','short',SHORT[k]));
       b.append(name, el('small', null, !loaded ? '…' : hits ? (n === 1 ? '1 Treffer' : n+' Treffer') : (n === 1 ? '1 Partie' : n+' Partien')));
@@ -248,13 +251,13 @@
 
   function visibleTables(){
     const q = norm(query.trim()), all = allDays() || archiveMode;
-    return (archiveMode ? archive || [] : tables).filter(t => all || t.tag === active)
+    return (archiveMode ? archive || [] : tables).filter(t => all || onDay(t, active))
       .filter(t => !filterFree || (t.status === 'offen' && free(t) > 0 && endOf(t) > Date.now() && !t.teilnehmer.some(p => p.me)))
       .filter(t => !filterMine || isMine(t))
-      .filter(t => !q || norm([t.spiel, t.raum, t.ersteller, t.mitleitung || '', t.beschreibung, ...t.teilnehmer.map(p => p.name)].join(' ')).includes(q))
+      .filter(t => !q || norm([t.spiel, t.raum, t.tisch || '', t.ersteller, t.mitleitung || '', t.beschreibung, ...t.teilnehmer.map(p => p.name)].join(' ')).includes(q))
       // Chronologisch: erst nach Tag (Do → So), dann Startzeit; 24:00 bleibt beim gewählten Tag.
       .sort(archiveMode ? (a,b) => b.startMs - a.startMs || a.spiel.localeCompare(b.spiel,'de')
-                        : (a,b) => isOver(a) - isOver(b) || dayKeys.indexOf(a.tag) - dayKeys.indexOf(b.tag) || a.startMs - b.startMs || a.spiel.localeCompare(b.spiel,'de'));
+                        : (a,b) => isOver(a) - isOver(b) || !!b.dauer - !!a.dauer || dayKeys.indexOf(a.tag) - dayKeys.indexOf(b.tag) || a.startMs - b.startMs || a.spiel.localeCompare(b.spiel,'de'));
   }
 
   /* ---------- Deine nächste Partie ---------- */
@@ -363,7 +366,7 @@
   }
   function renderNextUpInner(){
     const box = $('next-up'), now = Date.now();
-    const mine = tables.filter(t => t.teilnehmer.some(p => p.me) || t.own).filter(t => t.startMs + 30*60000 > now).sort((a,b) => a.startMs - b.startMs);
+    const mine = tables.filter(t => !t.dauer && (t.teilnehmer.some(p => p.me) || t.own)).filter(t => t.startMs + 30*60000 > now).sort((a,b) => a.startMs - b.startMs);
     const waiting = tables.filter(t => (t.warteliste || []).some(p => p.me));
     if (loaded && !conOver && !anyMine() && !myNames().length) {
       box.hidden = false; const row = el('div', 'nu-row'), b = el('button', 'nu-more'); b.type = 'button';
@@ -422,8 +425,8 @@
   const readJson = (k, d) => { try { return JSON.parse(ls.get(k) || '') || d; } catch (_) { return d; } };
   const isApple = /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent);
   const gDate = ms => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
-  function calChanged(t){ const c = readJson(KEY_CAL, {})[t.id]; return !!c && (c.s !== t.startMs || c.r !== t.raum); }
-  function markCal(t){ const c = readJson(KEY_CAL, {}); c[t.id] = {s: t.startMs, r: t.raum}; ls.set(KEY_CAL, JSON.stringify(c)); }
+  function calChanged(t){ const c = readJson(KEY_CAL, {})[t.id]; return !!c && (c.s !== t.startMs || c.r !== t.raum || (c.p || '') !== (t.tisch || '')); }
+  function markCal(t){ const c = readJson(KEY_CAL, {}); c[t.id] = {s: t.startMs, r: t.raum, p: t.tisch || ''}; ls.set(KEY_CAL, JSON.stringify(c)); }
   async function openCal(t){
     if (live && !APP_URL) { try { APP_URL = await call('getAppUrl'); } catch (_) {} }
     $('cal-title').textContent = [t.spiel, DAYS[t.tag] + ', ' + t.uhrzeit + ' Uhr', whereOf(t)].filter(Boolean).join(' · ');
@@ -506,7 +509,7 @@
     renderNextUp();
     if (archiveMode) return renderArchive(list);
     const all = allDays();
-    const dayAll = all ? tables : tables.filter(t => t.tag === active);
+    const dayAll = all ? tables : tables.filter(t => onDay(t, active));
     const seats = dayAll.filter(t => t.status === 'offen' && !isOver(t)).reduce((s,t) => s + free(t), 0);
     const data = visibleTables();
     const filtered = data.length !== dayAll.length;
@@ -523,7 +526,8 @@
 
     // Je volle Stunde eine Gruppe: 17:00 und 17:30 stehen unter „17:00 Uhr“ (jede Karte zeigt ihre eigene Startzeit)
     const groups = new Map();
-    data.forEach(t => { const k = (isOver(t) ? 'x ' : '') + (all ? t.tag+' ' : '')+hourOf(t); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(t); });
+    // Dauerspiele stehen gesammelt oben („Über mehrere Tage“)
+    data.forEach(t => { const k = (isOver(t) ? 'x ' : '') + (t.dauer ? 'dauer' : (all ? t.tag+' ' : '')+hourOf(t)); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(t); });
     let pastShown = false;
     groups.forEach(items => {
       if (!pastShown && isOver(items[0])) {
@@ -531,8 +535,8 @@
         const n = data.filter(isOver).length;
         list.append(el('div', 'past-h', n === 1 ? 'Vorbei · 1 Partie' : 'Vorbei · ' + n + ' Partien'));
       }
-      const g = el('section','group'), t0 = items[0];
-      const h = el('h2','group-h'); h.append(el('span','t', (all ? DAYS[t0.tag]+', ' : '')+hourOf(t0)+' Uhr'));
+      const g = el('section', t0Multi(items) ? 'group multi' : 'group'), t0 = items[0];
+      const h = el('h2','group-h'); h.append(el('span','t', t0.dauer ? 'Über mehrere Tage' : (all ? DAYS[t0.tag]+', ' : '')+hourOf(t0)+' Uhr'));
       const end = Math.max(...items.map(endOf)); // Gruppe gilt als beendet, wenn alle ihre Partien vorbei sind
       const r = rel(items[0].startMs, end); const rs = el('span','rel '+r.cls, r.txt); rs.dataset.ms = items[0].startMs; rs.dataset.end = end; h.append(rs);
       const grid = el('div','cards'); items.forEach(t => grid.append(card(t)));
@@ -540,6 +544,7 @@
     });
   }
 
+  const t0Multi = items => !!items[0].dauer;
   /** Volle Stunde des Beginns („17:30“ → „17:00“) – Überschrift einer Gruppe. */
   function hourOf(t){ return String(t.uhrzeit || '').slice(0, 2) + ':00'; }
 
@@ -592,8 +597,20 @@
   const openCards = new Set((() => { try { return JSON.parse(sessionStorage.getItem(KEY_OPEN) || '[]'); } catch (_) { return []; } })());
   // Bei einer Suche öffnen sich nur Karten, deren Treffer in den Details steckt (Mitspieler, Kommentare, Hinweise) –
   // nicht mehr alle (Android füllte das Suchfeld teils automatisch, dann waren alle Karten offen).
-  const headMatch = t => norm([t.spiel, t.raum, t.ersteller, t.mitleitung || ''].join(' ')).includes(norm(query.trim()));
+  const headMatch = t => norm([t.spiel, t.raum, t.tisch || '', t.ersteller, t.mitleitung || ''].join(' ')).includes(norm(query.trim()));
   const cardOpen = t => openCards.has(t.id) || (searching() && !headMatch(t));
+  // Lange „Hinweise zur Partie“ (z. B. Rollenspielrunden): erst ein paar Zeilen, dann „Ganzen Text zeigen“ – bleibt beim Neuzeichnen offen
+  const notesOpen = new Set();
+  function noteEl(t){
+    const n = el('div','note', t.beschreibung), long = t.beschreibung.length > 280 || t.beschreibung.split('\n').length > 5;
+    if (!long) return n;
+    const wrap = el('div','note-wrap'), open = notesOpen.has(t.id);
+    // Eingeklappt wird der Text innen (sonst schaut die nächste Zeile durchs Innenpolster)
+    n.replaceChildren(el('div', open ? null : 'clamped', t.beschreibung));
+    const b = el('button','note-more', open ? 'Weniger zeigen' : 'Ganzen Text zeigen'); b.type = 'button'; b.setAttribute('aria-expanded', String(open));
+    b.addEventListener('click', e => { e.stopPropagation(); open ? notesOpen.delete(t.id) : notesOpen.add(t.id); const x = noteEl(t); wrap.replaceWith(x); x.querySelector('.note-more').focus(); });
+    wrap.append(n, b); return wrap;
+  }
   function setCardOpen(id, on){ on ? openCards.add(id) : openCards.delete(id); try { sessionStorage.setItem(KEY_OPEN, JSON.stringify([...openCards])); } catch (_) {} }
   function card(t){
     const f = free(t), closed = t.status === 'geschlossen', me = t.teilnehmer.find(p => p.me), m = minutesUntil(t.startMs);
@@ -620,7 +637,9 @@
     const title = el('h3','game', t.spiel);
     const meta = el('div','meta');
     // Startzeit hervorgehoben (Farbschema, fett), Dauer normal dahinter
-    const s1 = el('span', 'start'); s1.append(icon('clock'), el('b', 'when', (allDays() || arch ? SHORT[t.tag]+', ' : '')+t.uhrzeit+' Uhr'), FIELDS.duration ? ' · ca. ' + durTxt(t.dauerMin) : '');
+    const s1 = el('span', 'start');
+    if (t.dauer) s1.append(icon('clock'), el('b', 'when', SHORT[t.tag] + ' ' + t.uhrzeit + ' – ' + (SHORT[t.bisTag] || '') + ' ' + t.bisUhrzeit + ' Uhr'));
+    else s1.append(icon('clock'), el('b', 'when', (allDays() || arch ? SHORT[t.tag]+', ' : '')+t.uhrzeit+' Uhr'), FIELDS.duration ? ' · ca. ' + durTxt(t.dauerMin) : '');
     const s2 = el('span'); s2.append(icon('pin'), whereOf(t));
     meta.append(s1); if (whereOf(t)) meta.append(s2);
 
@@ -628,7 +647,7 @@
     const open = cardOpen(t), head = el('div','card-head'), det = el('div','card-details'); det.id = 'det-' + t.id; det.hidden = !open;
     head.setAttribute('role', 'button'); head.tabIndex = 0; head.setAttribute('aria-expanded', String(open)); head.setAttribute('aria-controls', det.id);
     head.append(top, title, meta);
-    if (t.beschreibung) det.append(el('div','note', t.beschreibung));
+    if (t.beschreibung) det.append(noteEl(t));
 
     const seats = el('div','seats');
     if (t.maxSpieler <= 12) {
@@ -863,7 +882,7 @@
     try {
       const c = JSON.parse(localStorage.getItem(KEY_CACHE) || 'null');
       if (!c || c.who !== cacheWho() || Date.now() - c.at > 12*3600000 || !Array.isArray(c.data)) return;
-      tables = c.data.filter(t => t.startMs + 120*60000 > Date.now()); loaded = true; cachedAt = c.at;
+      tables = c.data.filter(t => (t.endMs || t.startMs + 120*60000) > Date.now()); loaded = true; cachedAt = c.at;
       if (!userPickedDay && !todayKey) { const k = dayKeys.find(k => tables.some(t => t.tag === k)); if (k) active = k; }
       $('status').classList.add('stale'); $('status-txt').textContent = 'Stand ' + fmtClock(c.at) + ' Uhr · wird aktualisiert …';
       updateGameList();
@@ -906,6 +925,17 @@
     dayKeys.forEach(k => { const l = el('label'); const i = el('input'); i.type = 'radio'; i.name = 'tag'; i.value = k; l.append(i, el('span', null, SHORT[k])); l.title = DAYS[k]; $('tag-seg').append(l); });
     // Tage haben sich geändert (z. B. erst nach dem Laden bekannt): gewählten Tag behalten, wenn es ihn noch gibt, sonst einen gültigen wählen
     if (keep) setRadio('tag', dayKeys.includes(keep) ? keep : dayKeys.includes(active) ? active : dayKeys[0]);
+    const bis = $('bis-tag'), keepBis = bis.value;
+    bis.replaceChildren(...dayKeys.map(k => { const o = el('option', null, DAYS[k]); o.value = k; return o; }));
+    bis.value = dayKeys.includes(keepBis) ? keepBis : dayKeys[dayKeys.length - 1];
+  }
+  /** Dauerspiel: „Läuft bis“ statt Spieldauer. Anbieten nur der Orga – oder allen, wenn die Orga das freigibt (bestehende Dauerspiele bleiben bearbeitbar). */
+  function syncMulti(){
+    const own = editing && tables.find(x => x.id === editing), may = !!adminKey || !!FIELDS.multiDayAll || !!(own && own.dauer);
+    if (!may) $('multi').checked = false;
+    $('multi-f').hidden = !may;
+    const on = $('multi').checked;
+    $('multi-until').hidden = !on; $('dauer-f').hidden = on || !FIELDS.duration;
   }
   function setDays(days){
     if (!Array.isArray(days) || !days.length) return;
@@ -999,7 +1029,7 @@
       if (p.maxPlayers) maxSp = p.maxPlayers;
       if (p.durationMin && !$('dauer-f').hidden) { $('dauer').value = String(p.durationMin); syncDauer(); }
       const d = $('beschreibung');
-      if (!$('beschreibung-f').hidden && (!d.value.trim() || d.value === presetDesc)) { d.value = p.description || ''; presetDesc = d.value; }
+      if (!$('beschreibung-f').hidden && (!d.value.trim() || d.value === presetDesc)) { d.value = p.description || ''; presetDesc = d.value; growDesc(); }
       if (!editing && typeof p.hostPlays === 'boolean') { $('mitspielen').checked = p.hostPlays; $('creator-comment').hidden = !p.hostPlays; }
     }
     syncQuiz();
@@ -1024,8 +1054,8 @@
       const own = editing && tables.find(x => x.id === editing);
       const playing = editing ? !!(own && own.teilnehmer.some(p => p.me)) : $('mitspielen').checked;
       const tag = radio('tag'), mins = toMin(normalizedTime($('uhrzeit').value));
-      if (playing && tag) {
-        const clash = tables.filter(x => x.id !== editing && x.tag === tag && x.teilnehmer.some(p => p.me) && Math.abs(toMin(x.uhrzeit) - mins) < 120);
+      if (playing && tag && !$('multi').checked) {
+        const clash = tables.filter(x => x.id !== editing && !x.dauer && x.tag === tag && x.teilnehmer.some(p => p.me) && Math.abs(toMin(x.uhrzeit) - mins) < 120);
         if (clash.length) txt = 'Achtung: Du bist um ' + clash.map(x => x.uhrzeit + ' Uhr schon bei „' + x.spiel + '“').join(' und ') + ' eingetragen.';
       }
     } catch (_) {}
@@ -1033,12 +1063,16 @@
     $('modal-warn').textContent = txt; $('modal-warn').hidden = !txt;
   }
   $('tag-seg').addEventListener('change', syncClash);
+  $('multi').addEventListener('change', () => { syncMulti(); syncClash(); });
   $('uhrzeit').addEventListener('input', syncClash);
   $('quick-times').addEventListener('click', syncClash);
   $('mitspielen').addEventListener('change', syncClash);
 
   function syncDauer(){ $('dauer-val').textContent = 'ca. ' + durTxt($('dauer').value); }
   $('dauer').addEventListener('input', syncDauer);
+  // „Hinweise zur Partie“ wächst mit dem Text (bis zur halben Bildschirmhöhe, danach scrollt das Feld)
+  const growDesc = () => { const d = $('beschreibung'); d.style.height = 'auto'; d.style.height = Math.min(d.scrollHeight + 2, Math.round(innerHeight * 0.5)) + 'px'; };
+  $('beschreibung').addEventListener('input', growDesc);
   // Vor Con-Beginn: Tische ansehen/eröffnen ja, anmelden nein (Orga ausgenommen).
   const signupLater = () => !adminKey && !!eventInfo && eventInfo.nurCon !== false && Number(eventInfo.startMs) > Date.now();
   const whenTxt = ms => { const p = berlinParts(ms); return SHORT[WD_KEY[p.weekday]] + ' ' + p.day + '.' + p.month + '., ' + p.hour + ':' + p.minute + ' Uhr'; };
@@ -1050,9 +1084,10 @@
     editing = null; copyFrom = null; copyNote = ''; $('editform').reset();
     setRadio('tag', active); setRadio('raum', ''); $('uhrzeit').value = '14:00'; syncQuick(); maxSp = 4; syncQuiz();
     $('dauer').value = 120; syncDauer();
+    $('multi').checked = false; $('bis-tag').value = dayKeys[dayKeys.length - 1]; $('bis-uhrzeit').value = '18:00'; syncMulti(); fillSpots('');
     applyNameMode(); prefillWho('ersteller', defaultName()); $('creator-fields').hidden = false; $('erstellerpin').value = ''; $('erstellernick').value = ''; syncPinField('ersteller', 'ersteller-pin-f'); $('creator-comment').hidden = false;
     $('modal-title').textContent = 'Spieltisch eröffnen'; $('save').textContent = 'Tisch eröffnen'; $('modal-error').textContent = '';
-    syncClash(); $('modal').showModal(); centerSelectedQuick(); $('spiel').focus({preventScroll:true});
+    syncClash(); $('modal').showModal(); growDesc(); centerSelectedQuick(); $('spiel').focus({preventScroll:true});
   }
   // Neuer Tisch mit den Mitspielern eines bestehenden Tisches (z. B. „noch eine Runde, anderes Spiel“)
   let copyFrom = null, copyNote = '';
@@ -1061,7 +1096,7 @@
     copyFrom = t.id;
     const end = berlinParts(endOf(t)), mins = +end.hour * 60 + +end.minute, next = Math.ceil(mins / 30) * 30;
     const clock = next >= 24 * 60 ? '24:00' : String(Math.floor(next / 60)).padStart(2, '0') + ':' + String(next % 60).padStart(2, '0');
-    setRadio('tag', t.tag); $('uhrzeit').value = clock; syncQuick(); ensureRoom(t.raum); setRadio('raum', t.raum);
+    setRadio('tag', t.tag); $('uhrzeit').value = clock; syncQuick(); ensureRoom(t.raum); setRadio('raum', t.raum); fillSpots(t.tisch || ''); // gleicher Tisch, wenn er frei ist
     maxSp = Math.max(t.maxSpieler, t.anzahl); syncQuiz();
     if (t.own) { prefillWho('ersteller', t.ersteller); syncPinField('ersteller', 'ersteller-pin-f'); }
     $('mitspielen').checked = t.teilnehmer.some(p => nameKey(p.name) === nameKey($('ersteller').value));
@@ -1073,10 +1108,11 @@
     copyFrom = null; copyNote = '';
     editing = t.id; $('editform').reset();
     $('spiel').value = t.spiel; setRadio('tag', t.tag); $('uhrzeit').value = String(t.uhrzeit).slice(0,5); syncQuick(); ensureRoom(t.raum); setRadio('raum', t.raum); maxSp = t.maxSpieler; syncQuiz();
-    $('dauer').value = Number(t.dauerMin) || 120; syncDauer();
-    $('beschreibung').value = t.beschreibung || ''; EXTRAS.forEach(k => { $(k).value = t[k] || ''; }); $('mitleitung').value = t.mitleitung || ''; $('ersteller').value = t.ersteller; $('creator-fields').hidden = true;
+    $('dauer').value = t.dauer ? 120 : Number(t.dauerMin) || 120; syncDauer();
+    $('multi').checked = !!t.dauer; if (t.dauer) { $('bis-tag').value = t.bisTag; $('bis-uhrzeit').value = t.bisUhrzeit; } syncMulti();
+    fillSpots(t.tisch || ''); $('beschreibung').value = t.beschreibung || ''; EXTRAS.forEach(k => { $(k).value = t[k] || ''; }); $('mitleitung').value = t.mitleitung || ''; $('ersteller').value = t.ersteller; $('creator-fields').hidden = true;
     $('modal-title').textContent = 'Spieltisch bearbeiten'; $('save').textContent = 'Änderungen speichern'; $('modal-error').textContent = '';
-    syncClash(); $('modal').showModal(); centerSelectedQuick();
+    syncClash(); $('modal').showModal(); growDesc(); centerSelectedQuick();
   }
   let joinWait = false;
   function setJoinMode(wait, t){
@@ -1093,7 +1129,7 @@
     if (needLogin()) return;
     setJoinMode(!!wait, t);
     setTimeout(() => syncPinField('joinname', 'join-pin-f'), 0); $('joinpin').value = ''; $('joinnick').value = '';
-    joining = t.id; $('join-title').textContent = t.mittag ? lunchTitle(t) + (lunchTime(t) ? ' · Essen: ' + lunchTime(t) : '') : t.spiel+' · '+DAYS[t.tag]+', '+t.uhrzeit+' Uhr · '+t.raum; $('join-error').textContent = '';
+    joining = t.id; $('join-title').textContent = t.mittag ? lunchTitle(t) + (lunchTime(t) ? ' · Essen: ' + lunchTime(t) : '') : t.spiel+' · '+DAYS[t.tag]+', '+t.uhrzeit+' Uhr · '+[t.raum, t.tisch ? spotLabel(t.tisch) : ''].filter(Boolean).join(' · '); $('join-error').textContent = '';
     applyNameMode(); prefillWho('joinname', defaultName()); $('joincomment').value = '';
     const clash = t.mittag ? [] : tables.filter(x => x.id !== t.id && x.tag === t.tag && x.teilnehmer.some(p => p.me) && Math.abs(x.startMs - t.startMs) < 120*60000);
     $('join-warn').hidden = !clash.length;
@@ -1291,7 +1327,7 @@
   function updateGameList(){
     const seen = new Map();
     [...tables.map(t => t.spiel), ...(modCall('statistik', 'gameNames') || [])].forEach(n => {
-      const k = norm(n).replace(/[^\p{L}\p{N}]+/gu, ''); if (k && !seen.has(k)) seen.set(k, n);
+      const k = gameKey(n); if (k && !seen.has(k)) seen.set(k, n);
     });
     $('game-list').replaceChildren(...[...seen.values()].sort((a, b) => a.localeCompare(b, 'de')).map(n => { const o = el('option'); o.value = n; return o; }));
   }
@@ -1406,7 +1442,7 @@
   function modOn(id){ const m = backend.modules(); return !m || m[id] !== false; }
   function applyModules(){
     const sp = modOn('spiele'), fm = modOn('flohmarkt'), st = modOn('statistik');
-    $('tab-brought').hidden = !sp; $('tab-market').hidden = !fm;
+    $('tab-brought').hidden = !sp; $('tab-market').hidden = !fm; $('tab-wish').hidden = !sp || !modOn('wunschspiele');
     const label = { 'open-games': sp && fm ? 'Spiele & Flohmarkt' : sp ? 'Spiele' : fm ? 'Flohmarkt' : 'Nachrichten', 'mobile-games': sp ? 'Spiele' : fm ? 'Flohmarkt' : 'Nachrichten' };
     for (const id of Object.keys(label)) { const t = [...$(id).childNodes].find(n => n.nodeType === 3 && n.textContent.trim()); if (t) t.textContent = label[id]; }
     for (const id of ['open-stats', 'mobile-stats', 'over-stats']) $(id).hidden = !st;
@@ -1522,7 +1558,7 @@
   function applyEventInfo(info){
     if (!info) return;
     eventInfo = info;
-    setRooms(info.rooms); setDays(info.days); applyLook(info.look); if (info.infos && !boardSeen) INFOS = {meldungen: info.infos.meldungen || [], essen: info.infos.essen || {}, plan: info.infos.plan || null, menu: info.infos.menu || {}, cooking: info.infos.cooking || null};
+    setRooms(info.rooms); setSpots(info.spots); setDays(info.days); applyLook(info.look); if (info.infos && !boardSeen) INFOS = {meldungen: info.infos.meldungen || [], essen: info.infos.essen || {}, plan: info.infos.plan || null, menu: info.infos.menu || {}, cooking: info.infos.cooking || null};
     if (info.url) APP_URL = info.url;
     conOver = Date.now() >= overAt(info); // Sonntag eine Stunde nach Con-Ende (So 13:00)
     document.body.classList.toggle('over', conOver);
@@ -1982,6 +2018,29 @@
   let addressK = null;
   // Eigene Adresse (kein Google-Rahmen mehr): Der Browser merkt sich die Anmeldung selbst. Nur der Orga-Schlüssel bleibt
   // im Orga-Modus in der Adresse, damit „Zum Home-Bildschirm“ (eigener Speicher auf dem iPhone) den Orga-Modus mitnimmt.
+  // Tische (Liste der Orga; ohne Liste freier Text). Belegt = gleicher Tag, Zeiten überschneiden sich.
+  let SPOTS = [];
+  function setSpots(list){ if (Array.isArray(list)) { SPOTS = list; fillSpots(); } }
+  function fillSpots(keep){
+    const sel = $('tisch'), txt = $('tisch-txt'), cur = keep !== undefined ? keep : (SPOTS.length ? sel.value : txt.value);
+    sel.hidden = !SPOTS.length; txt.hidden = !!SPOTS.length; $('tisch-help').hidden = !SPOTS.length;
+    if (!SPOTS.length) { txt.value = cur || ''; return; }
+    let tag = radio('tag'), mins = null; try { mins = toMin(normalizedTime($('uhrzeit').value)); } catch (_) {}
+    const dur = Number($('dauer').value) || 120, multi = $('multi').checked;
+    const busy = name => multi || !tag || mins === null ? null : tables.find(x => x.id !== editing && !x.dauer && x.tisch === name && x.tag === tag
+      && toMin(x.uhrzeit) < mins + dur && mins < toMin(x.uhrzeit) + (Number(x.dauerMin) || 120));
+    const names = SPOTS.map(s => s.name); if (cur && !names.includes(cur)) names.push(cur);
+    sel.replaceChildren(el('option', null, '– noch offen –'), ...names.map(n => {
+      const s = SPOTS.find(x => x.name === n), b = busy(n), o = el('option', null, spotLabel(n) + (s && s.hint ? ' (' + s.hint + ')' : '') + (b ? ' – belegt: ' + b.spiel + ' ab ' + b.uhrzeit : ''));
+      o.value = n; return o;
+    }));
+    sel.firstChild.value = ''; sel.value = cur || '';
+  }
+  const spotValue = () => (SPOTS.length ? $('tisch').value : $('tisch-txt').value).trim();
+  ['tag-seg', 'quick-times'].forEach(id => $(id).addEventListener('change', () => fillSpots()));
+  $('quick-times').addEventListener('click', () => fillSpots());
+  ['uhrzeit', 'dauer'].forEach(id => $(id).addEventListener('input', () => fillSpots()));
+  $('multi').addEventListener('change', () => fillSpots());
   function syncAddress(force){
     const key = adminKey && adminKey !== 'admin' ? adminKey : '', want = key;
     if (!force && want === addressK) return;
@@ -1997,6 +2056,8 @@
   function need(id, msg){ const v = $(id).value.trim(); if (!v) { $(id).focus(); throw new Error(msg); } return v; }
   // Pro Tisch jeder Name nur einmal (gleiche Regel wie auf dem Server: Groß-/Kleinschreibung, Leer- und Satzzeichen egal).
   const nameKey = s => { const n = norm(String(s).trim().replace(/\s+/g, ' ')); return n.replace(/[^\p{L}\p{N}]+/gu, '') || n; };
+  // Spieletitel wie auf dem Server (gameKey): dazu „Löwe“ = „Loewe“, ß = ss = s
+  const gameKey = s => nameKey(s).replace(/ae/g, 'a').replace(/oe/g, 'o').replace(/ue/g, 'u').replace(/ß/g, 'ss').replace(/ss/g, 's');
   // Namen sind auf der ganzen Pinnwand eindeutig (Server prüft verbindlich, hier nur sofortige Rückmeldung).
   const takenMsg = (n, otherDevice) => 'Der Name „' + n + '“ ist schon vergeben. Bitte wähle einen eindeutigen Namen, z. B. „' + n + ' P.“.' + (otherDevice ? ' Bist du das selbst? Dann mit deiner PIN wiedererkennen lassen.' : '');
   const sameTableMsg = n => '„' + n + '“ ist an diesem Tisch schon eingetragen. Bitte einen anderen Namen verwenden, z. B. mit Initial des Nachnamens.';
@@ -2029,7 +2090,10 @@
       for (const k of EXTRAS) { const x = FIELDS[k] || OFF; if (x.on && x.required && !$(k).value.trim()) throw new Error('Bitte „' + x.label + '“ angeben.'); }
       const ersteller = editing ? $('ersteller').value : (need('ersteller','Bitte gib deinen Namen ein.'), checkName('ersteller', null, false, await whoName('ersteller')));
       const pin = editing ? '' : pinValue('erstellerpin', 'ersteller-pin-f');
-      data = {spiel, tag:radio('tag'), uhrzeit, raum:radio('raum') || '', extra:$('extra').value.trim(), extra2:$('extra2').value.trim(), extra3:$('extra3').value.trim(), maxSpieler:maxSp, dauerMin:Number($('dauer').value), ersteller, pin, nickname: pin ? $('erstellernick').value.trim() : '', mitspielen:$('mitspielen').checked, beschreibung:$('beschreibung').value, mitleitung:hasMitleitung(spiel) ? $('mitleitung').value.trim().replace(/\s+/g, ' ') : '', kommentar:$('kommentar').value, copyFrom};
+      const multi = !$('multi-f').hidden && $('multi').checked;
+      const bisUhrzeit = multi ? normalizedTime(need('bis-uhrzeit', 'Bitte angeben, bis wann das Dauerspiel läuft.')) : '';
+      if (multi && dayKeys.indexOf($('bis-tag').value) < dayKeys.indexOf(radio('tag'))) throw new Error('Das Dauerspiel kann nicht vor seinem Beginn enden – bitte einen späteren Tag wählen.');
+      data = { dauer: multi, bisTag: multi ? $('bis-tag').value : '', bisUhrzeit,spiel, tag:radio('tag'), uhrzeit, raum:radio('raum') || '', tisch: FIELDS.spot ? spotValue() : undefined, extra:$('extra').value.trim(), extra2:$('extra2').value.trim(), extra3:$('extra3').value.trim(), maxSpieler:maxSp, dauerMin:Number($('dauer').value), ersteller, pin, nickname: pin ? $('erstellernick').value.trim() : '', mitspielen:$('mitspielen').checked, beschreibung:$('beschreibung').value, mitleitung:hasMitleitung(spiel) ? $('mitleitung').value.trim().replace(/\s+/g, ' ') : '', kommentar:$('kommentar').value, copyFrom};
     } catch (e) {
       if (e.pinName) { askPin(e.pinName, () => $('editform').requestSubmit()); return; }
       if (e.claimName) { askClaim(e.claimName, () => $('erstellerpin').value.trim(), () => $('editform').requestSubmit(), m => { $('modal-error').textContent = m; }); return; }
