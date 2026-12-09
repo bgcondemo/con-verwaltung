@@ -1,0 +1,32 @@
+import type { Env } from '../env';
+import type { MailCfg } from '../mailsend';
+
+/**
+ * Demo-Modus – Grundlagen ohne weitere Abhängigkeiten (Mailversand und Modul nutzen sie).
+ * Eingeschaltet nur über das Cloudflare-Secret DEMO_MODE auf der Demo-Instanz. Auf allen anderen Instanzen ist nichts davon aktiv.
+ */
+export const isDemo = (env: Env) => /^(1|an|ja|true|on)$/i.test(String(env.DEMO_MODE ?? '').trim());
+
+/** Versandweg im Demo-Modus: die App hält den Versand für eingerichtet, verschickt wird aber nichts (siehe demoOutbox). */
+export const DEMO_MAIL: MailCfg = { kind: 'appsscript', perDay: 500, url: 'https://demo.invalid/', secret: 'demo' };
+
+/** So viele Mails behält der Demo-Postausgang. */
+export const OUTBOX_KEEP = 100;
+
+/** Mail im Demo-Modus: nicht verschicken, sondern im Demo-Postausgang ablegen (die ältesten fallen heraus). */
+export async function demoOutbox(env: Env, to: string, subject: string, body: string) {
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO demo_outbox (to_addr, subject, body, created_ms) VALUES (?, ?, ?, ?)').bind(to, subject, body, Date.now()),
+    env.DB.prepare('DELETE FROM demo_outbox WHERE id <= (SELECT id FROM demo_outbox ORDER BY id DESC LIMIT 1 OFFSET ?)').bind(OUTBOX_KEEP),
+  ]);
+}
+
+/** Demo-Abzeichen (gelber Kreis mit Reagenzglas unten rechts) – dasselbe wie in public/demo-icon.svg. */
+const badge = (bg: string) => '<g><circle cx="398" cy="398" r="104" fill="#f2b43c" stroke="' + bg + '" stroke-width="24"/>'
+  + '<path d="M380 336h36v14h-6v32l38 60c6 10-1 22-13 22h-74c-12 0-19-12-13-22l38-60v-32h-6z" fill="#3d2e00"/>'
+  + '<path d="M367 430h62l9 14c2 4-1 8-5 8h-70c-4 0-7-4-5-8z" fill="#fffdf9"/></g>';
+/** Symbol einer Con (512er-SVG) mit Demo-Abzeichen; Rand in der Hintergrundfarbe des Symbols. */
+export function withDemoBadge(svg: string): string {
+  const bg = /fill="(#[0-9a-fA-F]{3,8})"/.exec(svg)?.[1] ?? '#1e6b3c';
+  return svg.replace(/<\/svg>\s*$/, badge(bg) + '</svg>');
+}
