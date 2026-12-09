@@ -2,6 +2,15 @@
 
 Neue Versionen übernehmen: siehe [docs/Update.md](docs/Update.md).
 
+## 0.45.1 – Dezember 2026
+
+- **Teilnehmende › Anmeldungen aufgeräumt:**
+  - Oben steht ein **Überblick** nur mit Zahlen (Personen): Zugesagt, Übernachtung samt Geschlecht und Rauchern, Nächte, Tagesgäste, Essen und Bezahlt.
+  - Darunter **„Liste filtern“** in drei Zeilen: **Stand** (Zu entscheiden, Zugesagt, Warteliste …), **Zu erledigen** (Nicht bezahlt, Ohne Zimmer, Rückzahlung offen) und **Wer** (Übernachtung, Tagesgäste, Mit Essen, Helfer, Allergie).
+  - Jeder Filter zeigt, wie viele Anmeldungen er trifft, und gibt es nur noch einmal. Bisher filterten drei Kacheln auf dasselbe und leuchteten zusammen auf.
+  - Auf dem Handy ragt die Seite nicht mehr über den Rand.
+- **Klarere Bezeichnungen für die Orga:** „Eingegangen“ heißt jetzt **„Zu entscheiden“** (noch keine Zusage oder Warteliste), „Angemeldet“ heißt **„Zugesagt“**. Das gilt in der Liste, den Filtern, den Rundmail-Empfängern, der CSV und der Anleitung. Teilnehmende sehen weiter „Eingegangen“ bzw. „Angemeldet“.
+
 ## 0.45.0 – Dezember 2026
 
 **Datenbank-Migration 0041** (wird beim Update von selbst angewendet).
