@@ -140,7 +140,34 @@ function refundBox(r) {
 }
 
 /* ---------- Bausteine ---------- */
-const help = t => el('p', { class: 'help', text: t });
+/* Lange Erklärungen: erst der erste Satz, „mehr“ zeigt den Rest. Aufgeklappt bleibt aufgeklappt (auch nach dem Neuzeichnen).
+   Texte mit Warnungen (Löschen, nicht rückgängig, Einwilligung …) bleiben immer ganz sichtbar. */
+const OPENED = new Set();
+const KEEP_FULL = /rückgängig|endgültig|gelöscht|löscht |Achtung|Einwillig|einwillig|DSGVO|Art\. \d|Vorsicht|Wichtig|Bitte vor|Gesundheit|verschwinden|noch nicht gefragt/;
+const ABBR = new Set(['z', 'B', 'd', 'h', 'u', 'a', 'ca', 'bzw', 'ggf', 'evtl', 'inkl', 'max', 'min', 'Nr', 'Art', 'usw', 'vgl', 'bspw', 'etc', 'Std', 'Min', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']);
+function firstSentence(t) {
+  const re = /([.!?])\s+(?=[A-ZÄÖÜ„"(])/g;
+  let m;
+  while ((m = re.exec(t))) {
+    if (m.index < 25) continue;
+    const word = (t.slice(0, m.index).match(/([\p{L}\d]+)$/u) || [, ''])[1];
+    if (m[1] === '.' && (ABBR.has(word) || /^\d+$/.test(word))) continue;
+    return m.index + 1;
+  }
+  return -1;
+}
+const moreBtn = (open, onclick) => el('button', { type: 'button', class: 'more-btn', 'aria-expanded': String(open),
+  onclick: e => { e.preventDefault(); e.stopPropagation(); onclick(); } }, open ? 'weniger' : 'mehr');
+function help(t) {
+  const s = String(t ?? '');
+  const cut = s.length > 200 && !KEEP_FULL.test(s) ? firstSentence(s) : -1;
+  if (cut < 0 || s.length - cut < 60) return el('p', { class: 'help', text: s });
+  const key = s.slice(0, 60), p = el('p', { class: 'help' });
+  const draw = () => { const open = OPENED.has(key);
+    p.replaceChildren(open ? s : s.slice(0, cut), ' ', moreBtn(open, () => { open ? OPENED.delete(key) : OPENED.add(key); draw(); p.querySelector('.more-btn').focus(); })); };
+  draw();
+  return p;
+}
 function field(label, input, hint, opt) {
   const target = input.matches('input,textarea,select') ? input : input.querySelector('input,textarea,select') || input;
   const id = target.id || ('f' + Math.random().toString(36).slice(2, 8)); target.id = id; target.removeAttribute('aria-label');
@@ -151,9 +178,19 @@ function sw(title, sub, get, set) {
   return el('label', { class: 'switch' }, el('span', null, el('b', { text: title }), typeof sub === 'string' ? el('small', { text: sub }) : sub || null), i);
 }
 /** Erklärung für beide Stellungen eines Schalters, je eine Zeile; die aktuelle ist markiert. */
-const onOff = (on, onText, offText) => el('small', { class: 'sw-opts' },
-  el('span', { class: on ? 'cur' : null }, el('b', { text: (on ? '✓ ' : '') + 'An: ' }), onText),
-  el('span', { class: on ? null : 'cur' }, el('b', { text: (on ? '' : '✓ ') + 'Aus: ' }), offText));
+/* Gezeigt wird nur die gültige Stellung; „Und bei Aus?“ bzw. „Und bei An?“ klappt die andere auf (bleibt beim Neuzeichnen offen). */
+const onOff = (on, onText, offText) => {
+  const key = 'sw:' + String(onText).slice(0, 50), box = el('small', { class: 'sw-opts' });
+  const draw = () => { const open = OPENED.has(key);
+    const line = (isOn, txt, cur) => el('span', { class: cur ? 'cur' : null }, el('b', { text: (cur ? '✓ ' : '') + (isOn ? 'An: ' : 'Aus: ') }), txt);
+    box.replaceChildren(...[line(on, on ? onText : offText, true),
+      open ? line(!on, on ? offText : onText, false) : null].filter(Boolean),
+      el('span', null, el('button', { type: 'button', class: 'more-btn', 'aria-expanded': String(open),
+        onclick: e => { e.preventDefault(); e.stopPropagation(); open ? OPENED.delete(key) : OPENED.add(key); draw(); box.querySelector('.more-btn').focus(); } },
+        open ? 'weniger' : (on ? 'Und bei Aus?' : 'Und bei An?')))); };
+  draw();
+  return box;
+};
 function seg(name, options, get, set) {
   return el('div', { class: 'seg', role: 'radiogroup' }, options.map(([v, t]) =>
     el('label', null, el('input', { type: 'radio', name, value: v, checked: get() === v, onchange: () => { set(v); changed(); } }), t)));
@@ -176,6 +213,10 @@ function money(get, set, label) {
 /** Nach einer Änderung: Speichern-Leiste; bei Auswahlfeldern auch neu zeichnen (abhängige Felder). */
 function changed(rerender = true) { syncSave(); if (rerender) render(); }
 
+/* Admin-Zugang, Admins und Teilnehmer-Konten gelten für alle Cons: Sie stehen jetzt in den Einstellungen der Con-Verwaltung (Startseite). */
+const MOVED = { adminpw: 'zugang', admins: 'admins', konten: 'konten' };
+const movedTo = h => MOVED[h] ? '/#/einstellungen/' + MOVED[h] : null;
+if (movedTo(location.hash.slice(1))) location.replace(movedTo(location.hash.slice(1)));
 /* ---------- Bereiche ---------- */
 const SECTIONS = [
   { id: 'anmeldung', ic: '📝', title: 'Anmeldung', sub: 'Offen von–bis, Plätze, Warteliste', render: secGeneral },
@@ -217,15 +258,18 @@ function syncBoardLink() {
   const b = $('to-board'), board = mods().pinnwand;
   b.href = '/c/' + SLUG + (board ? '' : '/anmeldung'); b.textContent = board ? 'Zur Pinnwand' : 'Zur Anmeldung';
 }
-/** Reihenfolge in der Navigation: Con, Anmeldung einrichten, Teilnehmende, Pinnwand, Admin. Jede Gruppe klappt einzeln auf. */
-const PEOPLE_ORDER = ['anmeldungen', 'zimmerplan', 'ankunft', 'export', 'kueche', 'rundmail', 'einladungen'];
+/** Reihenfolge in der Navigation: Con, Anmeldung einrichten, Teilnehmende, Essen, Pinnwand, Admin. Jede Gruppe klappt einzeln auf. */
+const PEOPLE_ORDER = ['anmeldungen', 'zimmerplan', 'ankunft', 'export', 'rundmail', 'einladungen'];
+const FOOD_ORDER = ['essensplan', 'essensabfragen', 'kueche', 'kochen', 'rezepte'];
 function navOrder() {
   const by = g => SECTIONS.filter(s => (s.group || 'reg') === g && shown(s));
-  return [['con', 'Con', '🗓️', by('con'), 'Zeitraum, Aussehen, Essensplan, Module'],
+  const sorted = (g, order) => by(g).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+  return [['con', 'Con', '🗓️', by('con'), 'Zeitraum, Aussehen, Module'],
     ['reg', 'Anmeldung einrichten', '📝', by('reg'), 'Das Anmeldeformular: Plätze, Zimmer, Preise, Texte'],
-    ['people', 'Teilnehmende', '👥', by('people').sort((a, b) => PEOPLE_ORDER.indexOf(a.id) - PEOPLE_ORDER.indexOf(b.id)), 'Anmeldungen, Zimmerplan, Küche, Mails'],
+    ['people', 'Teilnehmende', '👥', sorted('people', PEOPLE_ORDER), 'Anmeldungen, Zimmerplan, Ankunft, Mails'],
+    ['food', 'Essen', '🍽️', sorted('food', FOOD_ORDER), 'Essensplan, Abfragen, Küche, Kochen'],
     ['pin', 'Pinnwand', '📌', by('pin'), 'Räume, Personen, Mitteilungen, Aushang'],
-    ...(isAdmin ? [['admin', 'Admin', '🛡️', by('admin'), 'Zugänge, Admins, Konten, Daten löschen']] : [])]
+    ...(isAdmin ? [['admin', 'Admin', '🛡️', by('admin'), 'Orga-Links, Daten nach der Con, Protokoll']] : [])]
     .filter(([, , , list]) => list.length); // Gruppen ohne Bereiche (Modul aus) ganz weglassen
 }
 const current = () => SECTIONS.find(s => s.id === location.hash.slice(1) && shown(s)) || (narrow() ? null : navOrder()[0][3][0]);
@@ -240,7 +284,7 @@ function renderNav() {
       el('span', { class: 'ic', 'aria-hidden': 'true', text: s.ic }), el('span', null, s.title, el('small', { text: s.sub })), chev());
   const out = (href, ic, title, sub) => el('a', { href }, el('span', { class: 'ic', 'aria-hidden': 'true', text: ic }), el('span', null, title, el('small', { text: sub })), chev());
   const extra = { pin: mods().spiele || mods().flohmarkt ? [out('/c/' + SLUG + '#spiele', '📦', mods().spiele && mods().flohmarkt ? 'Spiele & Flohmarkt' : mods().spiele ? 'Mitgebrachte Spiele' : 'Flohmarkt', 'Prüfen und entfernen – direkt auf der Pinnwand')] : [],
-    admin: [out('/', '🏠', 'Alle Cons', 'Übersicht, neue Con anlegen'), out('/#/feedback', '🐞', 'Bug melden / Wunsch', 'Fehler oder Idee an den Entwickler')] };
+    admin: [out('/#/einstellungen', '⚙️', 'Einstellungen der Con-Verwaltung', 'Für alle Cons: E-Mail, Admins, Konten, Aussehen'), out('/', '🏠', 'Alle Cons', 'Übersicht, neue Con anlegen'), out('/#/feedback', '🐞', 'Bug melden / Wunsch', 'Fehler oder Idee an den Entwickler')] };
   nav.replaceChildren(el('p', { class: 'vw-navhint', text: 'Gruppe antippen, um sie auf- oder zuzuklappen.' }), ...navOrder().map(([g, title, ic, list, sub]) => {
     const open = openGroup === g, id = 'nav-' + g;
     return el('div', { class: 'vw-group' + (open ? ' open' : '') + (g === curGroup ? ' here' : '') },
@@ -274,7 +318,7 @@ function route() {
   const nav = $('nav'), a = !narrow() && nav.querySelector('[aria-current=page]');
   if (a && (a.offsetTop < nav.scrollTop || a.offsetTop + a.offsetHeight > nav.scrollTop + nav.clientHeight)) nav.scrollTop = a.offsetTop - 12;
 }
-window.addEventListener('hashchange', () => { const c = SECTIONS.find(s => s.id === location.hash.slice(1)); if (c) openGroup = c.group || 'reg'; if (c && c.id === 'einladungen' && inv) loadInv(true); if (c && c.refresh) c.refresh(); route(); const m = $('main'); if (current() && narrow()) m.focus({ preventScroll: true }); });
+window.addEventListener('hashchange', () => { if (movedTo(location.hash.slice(1))) { location.assign(movedTo(location.hash.slice(1))); return; } const c = SECTIONS.find(s => s.id === location.hash.slice(1)); if (c) openGroup = c.group || 'reg'; if (c && c.id === 'einladungen' && inv) loadInv(true); if (c && c.refresh) c.refresh(); route(); const m = $('main'); if (current() && narrow()) m.focus({ preventScroll: true }); });
 matchMedia('(max-width:760px)').addEventListener('change', render);
 
 /** Adresse der Anmeldeseite zum Weitergeben (Orga sieht sie auch, solange die Anmeldung aus ist). */
@@ -632,7 +676,7 @@ function secMeals() {
     tariffCard(),
     draft.meals.offered ? el('div', { class: 'card vw-sec' },
       el('h3', { text: 'Auf der Pinnwand' }),
-      help('Welche Mahlzeiten es an welchem Tag gibt, legst du im Essensplan fest (Con › Essensplan). Die Küchenübersicht zählt daraus, wer wann mitisst. Wer die Anmeldung mit der Pinnwand verknüpft, sieht dort sein Essen aus der Anmeldung und muss nichts mehr eintragen. Für den Abreisetag kannst du im Essensplan eine Pflichtfrage für die Anmeldung anlegen, z. B. wer noch zu Mittag isst.'),
+      help('Welche Mahlzeiten es an welchem Tag gibt, legst du im Essensplan fest (Essen › Essensplan). Die Küchenübersicht zählt daraus, wer wann mitisst. Wer die Anmeldung mit der Pinnwand verknüpft, sieht dort sein Essen aus der Anmeldung und muss nichts mehr eintragen. Für den Abreisetag kannst du im Essensplan eine Pflichtfrage für die Anmeldung anlegen, z. B. wer noch zu Mittag isst.'),
       el('div', { class: 'actions' }, el('a', { class: 'btn btn-soft btn-sm', href: '#essensplan' }, 'Essensplan …'), el('a', { class: 'btn btn-soft btn-sm', href: '#kueche' }, 'Küche …'),
         el('a', { class: 'btn btn-ghost btn-sm', href: '#essensplan' }, 'Mittag am letzten Tag bei der Anmeldung abfragen …'))) : null);
 }
@@ -846,8 +890,8 @@ function decideBar(shown) {
       el('label', { class: 'checks' }, el('input', { type: 'checkbox', checked: all ? true : null, onchange: e => { selectable.forEach(r => e.target.checked ? selRegs.add(r.id) : selRegs.delete(r.id)); render(); } }),
         all ? 'Alle abwählen' : 'Alle hier auswählen (' + selectable.length + ')'),
       el('b', { text: picked.length ? picked.length + ' ausgewählt' : 'Anmeldungen links anhaken' })),
-    el('div', { class: 'actions' },
-      // gewählter Schritt grün hinterlegt; nochmal tippen schließt ihn wieder
+    // Knöpfe erst, wenn etwas angehakt ist; gewählter Schritt grün hinterlegt, nochmal tippen schließt ihn wieder
+    !picked.length ? null : el('div', { class: 'actions' },
       el('button', { class: 'btn ' + (decideMode === 'zusage' ? 'btn-primary' : 'btn-soft'), type: 'button', 'aria-pressed': String(decideMode === 'zusage'), disabled: z.length ? null : true,
         onclick: () => { decideMode = decideMode === 'zusage' ? null : 'zusage'; render(); } }, 'Zusage + Zahlungsaufforderung' + (z.length ? ' (' + z.length + ')' : '')),
       el('button', { class: 'btn ' + (decideMode === 'warteliste' ? 'btn-primary' : 'btn-soft'), type: 'button', 'aria-pressed': String(decideMode === 'warteliste'), disabled: w.length ? null : true,
