@@ -13,12 +13,13 @@ from build_pdfs import (A4, BORDER, GOLD, GOLD_SOFT, GREEN, GREEN_DARK, GREEN_SO
                         HexColor, Paragraph, canvas, header, logo_image, mm, para, rounded, style, white)
 
 REPO = 'https://github.com/floppi77/con-verwaltung'
+VERSION = __import__('json').loads((ROOT / 'package.json').read_text())['version']  # Stand, mit dem das PDF erzeugt wurde
 OUT = ROOT / 'docs' / 'Anleitung-Admins.pdf'
 
 
 def build():
     c = canvas.Canvas(str(OUT), pagesize=A4)
-    c.setTitle('Con-Verwaltung – Anleitung für Admins'); c.setAuthor('Con-Verwaltung')
+    c.setTitle('Con-Verwaltung – Anleitung für Admins'); c.setAuthor('Con-Verwaltung'); c.setSubject('Version ' + VERSION)
     BOTTOM = 22 * mm
     page = [1]
     logo = logo_image('', {}, str(ROOT / 'public' / 'logo-512.png'))
@@ -26,7 +27,7 @@ def build():
     def finish_page():
         c.setStrokeColor(BORDER); c.setLineWidth(0.8); c.line(M, 17 * mm, W - M, 17 * mm)
         c.setFillColor(MUTED); c.setFont('Sans-Medium', 9)
-        c.drawString(M, 11.5 * mm, 'Con-Verwaltung · Anleitung für Admins · ' + REPO.replace('https://', ''))
+        c.drawString(M, 11.5 * mm, 'Con-Verwaltung ' + VERSION + ' · Anleitung für Admins · ' + REPO.replace('https://', ''))
         c.drawRightString(W - M, 11.5 * mm, 'Seite %d' % page[0])
 
     def new_page():
@@ -106,7 +107,8 @@ def build():
     y = text(y, 'Die Con-Verwaltung organisiert eure Brettspiel-Con an einem Ort: die <b>Anmeldung</b> (mit Zimmern, Essen, Kosten und Warteliste), '
                 'die <b>Spieltisch-Pinnwand</b> (Tische eröffnen, mitspielen, Mitteilungen, Essensabfragen, Spiele und Flohmarkt) und alles, '
                 'was die Orga dafür braucht. Du musst nichts installieren – alles läuft im Browser, am PC genauso wie am Handy. '
-                'Diese Anleitung erklärt, wo du was findest und wie eine Con typischerweise abläuft.', 10)
+                'Diese Anleitung erklärt, wo du was findest und wie eine Con typischerweise abläuft. Oben lässt sich die Oberfläche mit dem Sprachknopf '
+                'zwischen Deutsch und Englisch umschalten; als Admin stellst du unter <b>Einstellungen › Sprache</b> die Sprache für alle ein.', 10)
 
     y = heading(y, 'Drei Teile, die du kennen solltest')
     y = table(y, [
@@ -161,7 +163,7 @@ def build():
                              'Auf Wunsch (Startseite) werden archivierte Cons <b>nach 3 Monaten</b> gelöscht; Einwilligungen für Einladungen bleiben in der Einladungsliste.'),
         ('Knöpfe je Con', '<b>Verwaltung</b> · <b>Veröffentlichen</b> / <b>Als Entwurf</b> · <b>Archivieren</b> / <b>Wieder aktiv</b> · '
                           '<b>Löschen</b> (nur mit Eingabe des Kürzels – löscht alles endgültig).'),
-        ('Darunter', 'E-Mail-Versand (einrichten/ändern), Hinweise zu Updates, der <b>Name der Con-Verwaltung</b> (Kopfzeile, Browser-Tab) und das Farbschema der Startseite.'),
+        ('Darunter', 'E-Mail-Versand (einrichten/ändern), Hinweise zu Updates, der <b>Name der Con-Verwaltung</b> (Kopfzeile, Browser-Tab), das Farbschema der Startseite und die <b>Sprache für alle</b>.'),
     ])
     y = text(y, '<b>Neue Con:</b> „+ Neue Con“, Name, Kürzel für die Adresse (z. B. sommertreffen-2027), Zeitraum. Unter <b>„Einstellungen übernehmen von“</b> '
                 'eine frühere Con wählen – dann kommen Räume, Aussehen, Schnellauswahl, Module und Anmelde-Einstellungen mit (keine Personen, keine Anmeldungen).')
@@ -194,7 +196,7 @@ def build():
         'Ausgeschaltetes verschwindet aus Verwaltung, Pinnwand und Anmeldung; die Daten bleiben. Umschalten darf nur ein Admin.',
         'Unter <b>Pinnwand</b>: <b>Spielräume &amp; Tische</b> (dazu auf Wunsch eine <b>Tischliste</b>; bis zu drei <b>eigene Felder</b> beim Tisch eröffnen, z. B. „Sprache“ oder „Level“), <b>Schnellauswahl</b> (Kneipenquiz, Clocktower, Fillergames, '
         'eigene Spiele mit Symbol und Standardwerten), <b>Personen &amp; PINs › Namen auf der Pinnwand</b>: Vor- und Nachname („Anna Al.“) oder nur Nicknamen; den <b>Pinnwand-Namen</b> einer Person kann die Orga dort auch selbst ändern.',
-        'Auf der Startseite <b>„Veröffentlichen“</b>, sobald die Con für alle sichtbar sein soll.',
+        'Zum Schluss <b>„Veröffentlichen“</b> (Startseite); die <b>Vorabprüfung</b> zeigt vorher, was noch fehlt.',
     ])
     y = sub(y, 'Anmeldung öffnen')
     y = bullets(y, [
@@ -206,7 +208,7 @@ def build():
         'zeigt die Anmeldeseite „ausgebucht“. <b>Verpflegung &amp; Preise</b>: alle Preise – Übernachtung je Zimmerart oder einer für alle; Verpflegung „immer dabei“ = ein Preis inkl., „wählbar“ = ohne und mit, „keine“ = ohne (für Übernachtung und Tagesgäste getrennt), dazu frei benannte <b>Tarife</b> (z. B. „Vereinsmitglied“ −5 € pro Nacht, „Kind“ −50 %). Dazu das Kürzel für den Verwendungszweck.',
         '<b>Texte</b>: Infotext, Zahlungsinfo (IBAN, Empfänger) und den <b>Datenschutzhinweis</b> (Vorlage: docs/Datenschutz-Vorlage.md im Projekt). '
         '<b>„Datenschutz-Vorlage einfügen“</b> setzt die Vorlage ins Feld; die offenen [Stellen] sind farbig hinterlegt, „Zur nächsten offenen Stelle“ springt hin. Danach alles in [eckigen Klammern] ausfüllen oder streichen. '
-        'Platzhalter wie <b>{Con}</b>, <b>{Startdatum}</b>, <b>{Enddatum}</b>, <b>{Preise}</b> oder <b>{Ändern-bis}</b> setzt die App beim Anzeigen ein. So passen die Texte auch nach „Neue Con aus Vorlage“. '
+        'Platzhalter wie <b>{Con}</b>, <b>{Startdatum}</b>, <b>{Enddatum}</b>, <b>{Preise}</b> oder <b>{Löschung Anmeldedaten}</b> setzt die App beim Anzeigen ein. So passen die Texte auch nach „Neue Con aus Vorlage“. '
         'Antippen eines Platzhalters zeigt, was eingesetzt wird, in welches Feld und an welche Stelle; <b>„übernehmen“</b> fügt ihn ein (oder „direkt einfügen“ ankreuzen), und <b>„Vorschau“</b> zeigt die Texte so, wie Teilnehmende sie sehen.',
         '<b>„Wer darf sich anmelden?“</b>: <b>Alle</b> (wer die Adresse kennt), <b>Nur mit Einladung</b> oder <b>Erst Einladung, dann alle</b> – ab „Für alle offen ab“ '
         'öffnet sich die Anmeldung von selbst für die restlichen Plätze; vorher bekommen Eingeladene ohne Anmeldung eine <b>Erinnerung</b> (eine oder mehrere: 1 Woche, 3 Tage, 2 Tage, 1 Tag). Ohne Einladungslink sieht man nur einen Hinweis (mit „Einladung verloren?“); '

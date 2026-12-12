@@ -145,12 +145,50 @@
   function durTxt(min){ min = Number(min) || 120; if (min >= 300) return '5+ Std.'; const h = Math.floor(min/60), half = min % 60 ? '½' : ''; return (h ? h + half : half) + ' Std.'; }
   const endOf = t => Number(t.endMs) || t.startMs + (Number(t.dauerMin) || 120) * 60000;
   const isOver = t => endOf(t) <= Date.now() ? 1 : 0; // beendete Partien stehen am Ende des Tages unter „Vorbei“
+  /* ---------- Zeitkonflikte: echte Zeitspannen (Beginn + Dauer, auch über Mitternacht); Dauerspiele und Essensabfragen zählen nicht ---------- */
+  const overlap = (a0, a1, b0, b1) => a0 < b1 && b0 < a1;
+  const KEY_CLASH_MEALS = KP + 'clashMeals';
+  const mealClashOn = () => ls.get(KEY_CLASH_MEALS) !== '0';
+  /** Eingetragene Essenszeiten („12:30“, „12:30–13:30 Uhr“) als Zeitspannen; ohne Ende eine Stunde. */
+  function mealSpans(){
+    const out = [];
+    CON_DAYS.forEach(d => {
+      if (!d.date) return;
+      const vals = (INFOS.essen || {})[d.date] || {};
+      MEALS.forEach(([k, label]) => {
+        if (INFOS.plan && !(INFOS.plan[d.date] || []).includes(k)) return;
+        const m = String(vals[k] || '').match(/(\d{1,2})[:.](\d{2})(?:\s*(?:–|-|bis)\s*(\d{1,2})[:.](\d{2}))?/);
+        if (!m) return;
+        const s = berlinMs(d.date, m[1].padStart(2, '0') + ':' + m[2]), e = m[3] ? berlinMs(d.date, m[3].padStart(2, '0') + ':' + m[4]) : 0;
+        out.push({label, s, e: e > s ? e : s + 60 * 60000});
+      });
+    });
+    return out;
+  }
+  /** Was überschneidet sich mit [s, e)? hard: eigene Plätze · soft: eigene Wartelistenplätze · meals: Essenszeiten (Schalter im Gerät). */
+  function clashesAt(s, e, exceptId){
+    const other = tables.filter(x => x.id !== exceptId && !x.dauer && !x.mittag && overlap(s, e, x.startMs, endOf(x)));
+    return {
+      hard: other.filter(x => x.teilnehmer.some(p => p.me)),
+      soft: other.filter(x => !x.teilnehmer.some(p => p.me) && (x.warteliste || []).some(p => p.me)),
+      meals: mealClashOn() ? mealSpans().filter(m => overlap(s, e, m.s, m.e)) : [],
+    };
+  }
+  function clashText(c){
+    return [
+      ...c.hard.map(x => 'Zu der Zeit spielst du schon „' + x.spiel + '“ (' + x.uhrzeit + '–' + fmtClock(endOf(x)) + ' Uhr).'),
+      ...c.soft.map(x => 'Du stehst um ' + x.uhrzeit + ' Uhr auf der Warteliste bei „' + x.spiel + '“.'),
+      ...c.meals.map(m => 'Um ' + fmtClock(m.s) + ' Uhr ist ' + m.label + '.'),
+    ].join('\n');
+  }
+  /** Inhalte von Menschen (Spielname, Hinweise, Kommentare, Mitteilungen) nie automatisch übersetzen. */
+  const noTr = n => { n.setAttribute('translate', 'no'); return n; };
   function fmtDur(m){ if (m < 1) return 'gerade eben'; if (m < 60) return m+' Min.'; const h = Math.floor(m/60), r = m%60; return h+' Std.'+(r ? ' '+r+' Min.' : ''); }
 
   function activityText(e){
     const dt = new Date(Number(e.atMs));
-    const day = dt.toLocaleDateString('de-DE', {timeZone:'Europe/Berlin',day:'2-digit',month:'2-digit',year:'numeric'});
-    const time = dt.toLocaleTimeString('de-DE', {timeZone:'Europe/Berlin',hour:'2-digit',minute:'2-digit'});
+    const day = dt.toLocaleDateString((window.CV?.locale || 'de-DE'), {timeZone:'Europe/Berlin',day:'2-digit',month:'2-digit',year:'numeric'});
+    const time = dt.toLocaleTimeString((window.CV?.locale || 'de-DE'), {timeZone:'Europe/Berlin',hour:'2-digit',minute:'2-digit'});
     const when = ' am ' + day + ' um ' + time + ' Uhr';
     if (e.action === 'nachgerueckt') return e.name + ' ist' + when + ' von der Warteliste nachgerückt.';
     if (e.action === 'uebernommen') return e.name + ' hat den Eintrag' + when + ' auf das eigene Handy übernommen.';
@@ -389,7 +427,7 @@
       const txt = el('span', 'nu-txt');
       const when = m <= 0 ? 'läuft seit ' + fmtDur(-m) : m < 12*60 ? 'in ' + fmtDur(m) : '';
       txt.append(el('span', 'nu-k', m <= 0 ? 'Läuft gerade' : m <= 15 ? 'Gleich geht’s los' : playing ? 'Deine nächste Partie' : 'Dein nächster Tisch'),
-        el('span', 'nu-t', t.spiel), el('span', 'nu-s', [DAYS[t.tag] + ', ' + t.uhrzeit + ' Uhr', whereOf(t), when].filter(Boolean).join(' · ')));
+        noTr(el('span', 'nu-t', t.spiel)), el('span', 'nu-s', [DAYS[t.tag] + ', ' + t.uhrzeit + ' Uhr', whereOf(t), when].filter(Boolean).join(' · ')));
       const go = icon('chev'); go.setAttribute('class', 'i nu-go');
       b.append(ic, txt, go); b.setAttribute('aria-label', txt.textContent + '. Zur Partie springen');
       b.addEventListener('click', () => focusTable(t.id));
@@ -524,7 +562,7 @@
     (modCall('essen', 'cards') || []).forEach(c => list.append(c)); // Modul „Essen“: Essensabfragen
     if (!data.length) { if (!conOver) list.append(emptyState(dayAll.length > 0)); return; }
 
-    // Je volle Stunde eine Gruppe: 17:00 und 17:30 stehen unter „17:00 Uhr“ (jede Karte zeigt ihre eigene Startzeit)
+    // Je volle Stunde eine Gruppe: 17:00 und 17:30 stehen unter „ab 17:00 Uhr“ (jede Karte zeigt ihre eigene Startzeit)
     const groups = new Map();
     // Dauerspiele stehen gesammelt oben („Über mehrere Tage“)
     data.forEach(t => { const k = (isOver(t) ? 'x ' : '') + (t.dauer ? 'dauer' : (all ? t.tag+' ' : '')+hourOf(t)); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(t); });
@@ -536,7 +574,7 @@
         list.append(el('div', 'past-h', n === 1 ? 'Vorbei · 1 Partie' : 'Vorbei · ' + n + ' Partien'));
       }
       const g = el('section', t0Multi(items) ? 'group multi' : 'group'), t0 = items[0];
-      const h = el('h2','group-h'); h.append(el('span','t', t0.dauer ? 'Über mehrere Tage' : (all ? DAYS[t0.tag]+', ' : '')+hourOf(t0)+' Uhr'));
+      const h = el('h2','group-h'); h.append(el('span','t', t0.dauer ? 'Über mehrere Tage' : (all ? DAYS[t0.tag]+', ' : '')+'ab '+hourOf(t0)+' Uhr'));
       const end = Math.max(...items.map(endOf)); // Gruppe gilt als beendet, wenn alle ihre Partien vorbei sind
       const r = rel(items[0].startMs, end); const rs = el('span','rel '+r.cls, r.txt); rs.dataset.ms = items[0].startMs; rs.dataset.end = end; h.append(rs);
       const grid = el('div','cards'); items.forEach(t => grid.append(card(t)));
@@ -602,7 +640,7 @@
   // Lange „Hinweise zur Partie“ (z. B. Rollenspielrunden): erst ein paar Zeilen, dann „Ganzen Text zeigen“ – bleibt beim Neuzeichnen offen
   const notesOpen = new Set();
   function noteEl(t){
-    const n = el('div','note', t.beschreibung), long = t.beschreibung.length > 280 || t.beschreibung.split('\n').length > 5;
+    const n = noTr(el('div','note', t.beschreibung)), long = t.beschreibung.length > 280 || t.beschreibung.split('\n').length > 5;
     if (!long) return n;
     const wrap = el('div','note-wrap'), open = notesOpen.has(t.id);
     // Eingeklappt wird der Text innen (sonst schaut die nächste Zeile durchs Innenpolster)
@@ -634,7 +672,7 @@
     if (isQuizName(t.spiel)) top.append(el('span','badge quiz','🍻 Quiz'));
     if (isBotcName(t.spiel)) top.append(el('span','badge botc','🩸 Clocktower'));
 
-    const title = el('h3','game', t.spiel);
+    const title = noTr(el('h3','game', t.spiel));
     const meta = el('div','meta');
     // Startzeit hervorgehoben (Farbschema, fett), Dauer normal dahinter
     const s1 = el('span', 'start');
@@ -670,7 +708,7 @@
         const body = el('div','p-body'); const nm = el('div'); const pn = el('span','p-name', withNick(p.name, p.nick)); pn.title = withNick(p.name, p.nick); nm.append(pn);
         if (p.me) nm.append(el('span','p-tag','DU'));
         else if (p.name === t.ersteller) nm.append(el('span','p-tag','GASTGEBER'));
-        body.append(nm); if (p.kommentar) body.append(el('div','p-comment', p.kommentar));
+        body.append(nm); if (p.kommentar) body.append(noTr(el('div','p-comment', p.kommentar)));
         li.append(a, body); ul.append(li);
       });
       det.append(ul);
@@ -749,7 +787,7 @@
       }, 'leave')));
       // Weitere Person von diesem Gerät dazu (z. B. Partner oder Kind)
       if (!closed && !ended && !conOver && f > 0 && !signupLater()) actions.append(btn('Weitere Person','btn-ghost btn-sm', () => {
-        openJoin(t); prefillWho('joinname', ''); $('join-h').textContent = 'Weitere Person'; syncPinField('joinname', 'join-pin-f'); $('joinname').focus();
+        openJoin(t); prefillWho('joinname', ''); $('join-h').textContent = 'Weitere Person'; $('join-warn').hidden = true; $('join-save-txt').textContent = 'Mitspielen'; syncPinField('joinname', 'join-pin-f'); $('joinname').focus();
       }, 'plus'));
     } else if (waitPos) {
       actions.append(btn('Warteliste verlassen','btn-ghost btn-sm grow', async () => {
@@ -801,7 +839,7 @@
       const open = cardOpen(t), det = el('div', 'card-details'); det.id = 'det-' + t.id; det.hidden = !open;
       const ul = el('ul', 'lunch-names');
       [...t.teilnehmer.filter(p => p.me), ...t.teilnehmer.filter(p => !p.me)].forEach(p => {
-        const li = el('li', p.me ? 'me' : '', p.me ? 'Du' : p.name); if (p.kommentar) li.append(el('small', null, ' · ' + p.kommentar)); ul.append(li);
+        const li = el('li', p.me ? 'me' : '', p.me ? 'Du' : p.name); if (p.kommentar) li.append(noTr(el('small', null, ' · ' + p.kommentar))); ul.append(li);
       });
       det.append(ul);
       const tg = el('button', 'card-toggle'); tg.type = 'button'; tg.setAttribute('aria-expanded', String(open)); tg.setAttribute('aria-controls', det.id);
@@ -872,7 +910,7 @@
     } finally { rb.classList.remove('loading'); }
   }
   let pendingRender = false, gotServer = false, cachedAt = 0, lastInboxJson = '';
-  const fmtClock = ms => new Date(ms).toLocaleTimeString('de-DE', {timeZone:'Europe/Berlin', hour:'2-digit', minute:'2-digit'});
+  const fmtClock = ms => new Date(ms).toLocaleTimeString((window.CV?.locale || 'de-DE'), {timeZone:'Europe/Berlin', hour:'2-digit', minute:'2-digit'});
 
   /* ---------- Sofort-Anzeige: letzter Stand aus dem Browser ---------- */
   const cacheWho = () => token + (adminKey ? '|orga' : '');
@@ -1053,10 +1091,11 @@
     try {
       const own = editing && tables.find(x => x.id === editing);
       const playing = editing ? !!(own && own.teilnehmer.some(p => p.me)) : $('mitspielen').checked;
-      const tag = radio('tag'), mins = toMin(normalizedTime($('uhrzeit').value));
-      if (playing && tag && !$('multi').checked) {
-        const clash = tables.filter(x => x.id !== editing && !x.dauer && x.tag === tag && x.teilnehmer.some(p => p.me) && Math.abs(toMin(x.uhrzeit) - mins) < 120);
-        if (clash.length) txt = 'Achtung: Du bist um ' + clash.map(x => x.uhrzeit + ' Uhr schon bei „' + x.spiel + '“').join(' und ') + ' eingetragen.';
+      const tag = radio('tag'), day = CON_DAYS.find(d => d.key === tag), time = normalizedTime($('uhrzeit').value);
+      if (tag && day && day.date && time && !$('multi').checked) {
+        const s = berlinMs(day.date, time), c = clashesAt(s, s + (Number($('dauer').value) || 120) * 60000, editing);
+        if (!playing) c.hard = [];
+        txt = clashText(c);
       }
     } catch (_) {}
     txt = [copyNote, txt].filter(Boolean).join('\n');
@@ -1065,6 +1104,7 @@
   $('tag-seg').addEventListener('change', syncClash);
   $('multi').addEventListener('change', () => { syncMulti(); syncClash(); });
   $('uhrzeit').addEventListener('input', syncClash);
+  $('dauer').addEventListener('input', syncClash);
   $('quick-times').addEventListener('click', syncClash);
   $('mitspielen').addEventListener('change', syncClash);
 
@@ -1076,7 +1116,7 @@
   // Vor Con-Beginn: Tische ansehen/eröffnen ja, anmelden nein (Orga ausgenommen).
   const signupLater = () => !adminKey && !!eventInfo && eventInfo.nurCon !== false && Number(eventInfo.startMs) > Date.now();
   const whenTxt = ms => { const p = berlinParts(ms); return SHORT[WD_KEY[p.weekday]] + ' ' + p.day + '.' + p.month + '., ' + p.hour + ':' + p.minute + ' Uhr'; };
-  function openNew(){
+  function openNew(fromCopy){
     if (!loaded) { toast('Die Pinnwand lädt noch – einen Moment, dann geht es.', true); return; } // sonst stimmen Tage und Räume noch nicht
     if (needLogin()) return;
     if (!adminKey && eventInfo && Number(eventInfo.tablesFromMs) > Date.now()) { toast('Tische können ab ' + whenTxt(eventInfo.tablesFromMs) + ' eröffnet werden.', true, 6000); return; }
@@ -1087,12 +1127,13 @@
     $('multi').checked = false; $('bis-tag').value = dayKeys[dayKeys.length - 1]; $('bis-uhrzeit').value = '18:00'; syncMulti(); fillSpots('');
     applyNameMode(); prefillWho('ersteller', defaultName()); $('creator-fields').hidden = false; $('erstellerpin').value = ''; $('erstellernick').value = ''; syncPinField('ersteller', 'ersteller-pin-f'); $('creator-comment').hidden = false;
     $('modal-title').textContent = 'Spieltisch eröffnen'; $('save').textContent = 'Tisch eröffnen'; $('modal-error').textContent = '';
-    syncClash(); $('modal').showModal(); growDesc(); centerSelectedQuick(); $('spiel').focus({preventScroll:true});
+    if (fromCopy !== true) restoreDraft();
+    syncClash(); showTableModal(); growDesc(); centerSelectedQuick(); $('spiel').focus({preventScroll:true});
   }
   // Neuer Tisch mit den Mitspielern eines bestehenden Tisches (z. B. „noch eine Runde, anderes Spiel“)
   let copyFrom = null, copyNote = '';
   function openCopy(t){
-    openNew(); if (!$('modal').open) return;
+    openNew(true); if (!$('modal').open) return;
     copyFrom = t.id;
     const end = berlinParts(endOf(t)), mins = +end.hour * 60 + +end.minute, next = Math.ceil(mins / 30) * 30;
     const clock = next >= 24 * 60 ? '24:00' : String(Math.floor(next / 60)).padStart(2, '0') + ':' + String(next % 60).padStart(2, '0');
@@ -1112,8 +1153,33 @@
     $('multi').checked = !!t.dauer; if (t.dauer) { $('bis-tag').value = t.bisTag; $('bis-uhrzeit').value = t.bisUhrzeit; } syncMulti();
     fillSpots(t.tisch || ''); $('beschreibung').value = t.beschreibung || ''; EXTRAS.forEach(k => { $(k).value = t[k] || ''; }); $('mitleitung').value = t.mitleitung || ''; $('ersteller').value = t.ersteller; $('creator-fields').hidden = true;
     $('modal-title').textContent = 'Spieltisch bearbeiten'; $('save').textContent = 'Änderungen speichern'; $('modal-error').textContent = '';
-    syncClash(); $('modal').showModal(); growDesc(); centerSelectedQuick();
+    syncClash(); showTableModal(); growDesc(); centerSelectedQuick();
   }
+  // Entwurf eines neuen Tisches: bleibt in diesem Tab erhalten (Schließen, Browser-Zurück, Neuladen), bis der Tisch eröffnet ist.
+  const KEY_DRAFT = KP + 'tableDraft', DRAFT_FIELDS = ['spiel', 'beschreibung', 'kommentar', ...EXTRAS];
+  function saveDraft(){
+    if (editing || copyFrom) return;
+    const d = {}; DRAFT_FIELDS.forEach(k => { const v = $(k).value; if (v && v.trim()) d[k] = v; });
+    try { Object.keys(d).length ? sessionStorage.setItem(KEY_DRAFT, JSON.stringify({ at: Date.now(), d })) : sessionStorage.removeItem(KEY_DRAFT); } catch (_) {}
+  }
+  function restoreDraft(){
+    let x = null; try { x = JSON.parse(sessionStorage.getItem(KEY_DRAFT) || 'null'); } catch (_) {}
+    if (!x || !x.d || Date.now() - Number(x.at) > 12 * 3600e3) return;
+    DRAFT_FIELDS.forEach(k => { if (typeof x.d[k] === 'string') $(k).value = x.d[k]; });
+  }
+  const dropDraft = () => { try { sessionStorage.removeItem(KEY_DRAFT); } catch (_) {} };
+  $('editform').addEventListener('input', saveDraft);
+  // Browser-Zurück (auch die Zurück-Taste am Handy) schließt das Formular, statt die Pinnwand zu verlassen.
+  // Ein eigener Verlaufseintrag je geöffnetem Formular; schließt es anders (✕, Esc, Speichern), wird er wieder entfernt.
+  function showTableModal(){
+    $('modal').showModal();
+    try { if (!(history.state && history.state.cvDlg)) history.pushState({ cvDlg: 'modal' }, ''); } catch (_) {}
+  }
+  addEventListener('popstate', () => { if ($('modal').open) $('modal').close(); });
+  $('modal').addEventListener('close', () => {
+    saveDraft();
+    if (history.state && history.state.cvDlg) try { history.back(); } catch (_) {}
+  });
   let joinWait = false;
   function setJoinMode(wait, t){
     joinWait = wait; const m = !!(t && t.mittag);
@@ -1131,9 +1197,10 @@
     setTimeout(() => syncPinField('joinname', 'join-pin-f'), 0); $('joinpin').value = ''; $('joinnick').value = '';
     joining = t.id; $('join-title').textContent = t.mittag ? lunchTitle(t) + (lunchTime(t) ? ' · Essen: ' + lunchTime(t) : '') : t.spiel+' · '+DAYS[t.tag]+', '+t.uhrzeit+' Uhr · '+[t.raum, t.tisch ? spotLabel(t.tisch) : ''].filter(Boolean).join(' · '); $('join-error').textContent = '';
     applyNameMode(); prefillWho('joinname', defaultName()); $('joincomment').value = '';
-    const clash = t.mittag ? [] : tables.filter(x => x.id !== t.id && x.tag === t.tag && x.teilnehmer.some(p => p.me) && Math.abs(x.startMs - t.startMs) < 120*60000);
-    $('join-warn').hidden = !clash.length;
-    if (clash.length) $('join-warn').textContent = 'Achtung: Du bist um '+clash.map(x => x.uhrzeit+' Uhr schon bei „'+x.spiel+'“').join(' und ')+' eingetragen.';
+    // Überschneidung: Hinweis; bei eigenem Platz zur selben Zeit heißt der Knopf „Trotzdem mitspielen“ (kein Verbot)
+    const c = t.mittag || t.dauer ? {hard: [], soft: [], meals: []} : clashesAt(t.startMs, endOf(t), t.id), txt = clashText(c);
+    $('join-warn').hidden = !txt; $('join-warn').textContent = txt;
+    if (c.hard.length && !wait) $('join-save-txt').textContent = 'Trotzdem mitspielen';
     $('joinmodal').showModal(); ($('joinname').value ? $('joincomment') : $('joinname')).focus();
   }
   function openComment(t, me){ commenting = t.id; $('comment-title').textContent = t.spiel; $('mycomment').value = me.kommentar || ''; $('comment-error').textContent = ''; $('commentmodal').showModal(); $('mycomment').focus(); }
@@ -1361,7 +1428,7 @@
     const b = el('button', 'news-btn'); b.type = 'button';
     const tx = el('span', 'tx'); tx.append(el('b', null, u.length === 1 ? 'Neue Mitteilung der Orga' : u.length + ' neue Mitteilungen der Orga'), el('span', 'pv', u[0].text.replace(/\s+/g, ' ')));
     const go = icon('chev'); go.setAttribute('class', 'i nu-go');
-    b.append(icon('megaphone'), tx, go); b.setAttribute('aria-label', tx.textContent + '. Öffnen');
+    b.append(icon('megaphone'), tx, go); b.setAttribute('aria-label', tx.firstChild.textContent + ': ' + u[0].text.replace(/\s+/g, ' ') + '. Öffnen');
     b.addEventListener('click', openInfos);
     box.replaceChildren(b); box.hidden = false;
   }
@@ -1466,7 +1533,7 @@
     if (!INFOS.meldungen.length) s1.append(el('p', 'help', 'Zurzeit keine Mitteilungen.'));
     INFOS.meldungen.forEach(m => {
       const c = el('div', 'msg' + (hl.includes(m.id) ? ' unread' : ''));
-      c.append(el('p', null, m.text), el('small', null, fmtWhen(m.atMs) + ' Uhr'));
+      c.append(noTr(el('p', null, m.text)), el('small', null, fmtWhen(m.atMs) + ' Uhr'));
       s1.append(c);
     });
     if (adminKey) { const a = el('a', 'btn btn-soft btn-sm', 'Mitteilungen bearbeiten'); a.href = VW + '#infos'; s1.append(a); }
@@ -2108,7 +2175,7 @@
     try {
       let listed;
       if (editing) listed = await write('editTable', editing, data, auth());
-      else { listed = await write('createTable', data, auth()); ls.set(KEY_NAME, data.ersteller.trim()); rememberPin(data.ersteller); }
+      else { listed = await write('createTable', data, auth()); ls.set(KEY_NAME, data.ersteller.trim()); rememberPin(data.ersteller); $('editform').reset(); if (!copyFrom) dropDraft(); } // geleertes Formular: beim Schließen bleibt kein Entwurf
       const wasNew = !editing;
       active = data.tag; $('modal').close(); await applyList(listed); toast(wasNew ? 'Spieltisch eröffnet' : 'Änderungen gespeichert');
     } catch (e) {
@@ -2118,6 +2185,10 @@
     }
     finally { setBusy(false, $('save')); }
   });
+
+  // Gerät: Essenszeiten bei Überschneidungen mit prüfen (Standard an)
+  $('clash-meals').checked = mealClashOn();
+  $('clash-meals').addEventListener('change', e => ls.set(KEY_CLASH_MEALS, e.target.checked ? '1' : '0'));
 
   const joinedMsg = t => t && t.mittag ? 'Eingetragen – guten Appetit!' : 'Du bist dabei. Viel Spaß!';
   $('joinform').addEventListener('submit', async ev => {

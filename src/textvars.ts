@@ -3,7 +3,9 @@ import { ApiError, json, readBody } from './http';
 import { type ConRow, requireOrga } from './con';
 import { line, multiline } from './rules';
 import type { RegSettings } from './module/anmeldung/registration';
-import { euro, loadRegSettings, mealRule, singleNightPrice } from './module/anmeldung/registration';
+import { euro as euroDe, loadRegSettings, mealRule, singleNightPrice } from './module/anmeldung/registration';
+import { type Lang, defaultLang, tf } from './i18n/i18n';
+import { type Step, autoOf } from './purge';
 
 /**
  * Platzhalter für Rundmails und Einladungen ({Vorname}, {Con-Datum} …) und gespeicherte Textbausteine.
@@ -43,6 +45,11 @@ export const VARS: VarDef[] = [
   { key: 'Info', label: 'Infotext der Anmeldung (Anfang)', kinds: ['einladung'], hint: 'Es gibt keinen Infotext (Anmeldung einrichten › Texte › Info).' },
   { key: 'Storno-Frist', label: 'Stornoregel, z. B. „Stornierung bis 15. Oktober 2027, 23:59 Uhr kostenfrei. Danach …“', kinds: ['rundmail', 'einladung', 'zusage', 'seite'], hint: 'Es ist keine Frist eingetragen (Anmeldung einrichten › Anmeldung › „Kostenlos stornieren bis“).' },
   { key: 'Anmeldelink', label: 'Adresse der Anmeldeseite', kinds: ['rundmail', 'seite'] },
+  // Löschfristen aus „Daten nach der Con“ (automatisches Löschen) – stimmen so immer mit dem Fahrplan überein
+  { key: 'Löschung sensible Daten', label: 'wann sensible Daten automatisch gelöscht werden, z. B. „3 Tage nach der Con (am 1. Dezember 2027)“', kinds: ['seite'], hint: 'Automatisches Löschen ist für diesen Schritt aus (Admin › Daten nach der Con). Dann die Frist selbst in den Text schreiben.' },
+  { key: 'Löschung Nachrichten', label: 'wann private Nachrichten automatisch gelöscht werden', kinds: ['seite'], hint: 'Automatisches Löschen ist für diesen Schritt aus (Admin › Daten nach der Con). Dann die Frist selbst in den Text schreiben.' },
+  { key: 'Löschung Anmeldedaten', label: 'wann die Anmeldedaten automatisch gelöscht werden', kinds: ['seite'], hint: 'Automatisches Löschen ist für diesen Schritt aus (Admin › Daten nach der Con). Dann die Frist selbst in den Text schreiben.' },
+  { key: 'Löschung Pinnwand', label: 'wann die Pinnwand-Daten automatisch gelöscht werden', kinds: ['seite'], hint: 'Automatisches Löschen ist für diesen Schritt aus (Admin › Daten nach der Con). Dann die Frist selbst in den Text schreiben.' },
   { key: 'Pinnwand', label: 'Adresse der Pinnwand', kinds: ALL },
 ];
 const norm = (k: string) => k.toLowerCase().replace(/[\s_]/g, '-');
@@ -54,50 +61,75 @@ export const tokens = (t: string) => [...t.matchAll(TOKEN)].map(m => m[1]);
 export const usesPerson = (texts: string[], keys: string[]) => texts.some(t => tokens(t).some(k => keys.includes(BY.get(norm(k))?.key || '')));
 
 const MON = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
-/** „25.–28. November 2027“, „30. Oktober – 2. November 2027“ oder „25. November 2027“ */
-export function conDate(con: ConRow): string {
+const MON_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+/** Betrag in der Sprache der Texte: „42,00 €“ bzw. „€42.00“ */
+export const euroL = (c: number, L: Lang = 'de') => L === 'en' ? (c / 100).toLocaleString('en-GB', { style: 'currency', currency: 'EUR' }) : euroDe(c);
+const euro = euroDe;
+/** „25.–28. November 2027“, „30. Oktober – 2. November 2027“ oder „25. November 2027“ (englisch: „25–28 November 2027“) */
+export function conDate(con: ConRow, L: Lang = 'de'): string {
   if (!con.first_day || !con.last_day) return '';
   const [y1, m1, d1] = con.first_day.split('-').map(Number), [y2, m2, d2] = con.last_day.split('-').map(Number);
+  if (L === 'en') {
+    if (con.first_day === con.last_day) return d1 + ' ' + MON_EN[m1 - 1] + ' ' + y1;
+    if (y1 === y2 && m1 === m2) return d1 + '–' + d2 + ' ' + MON_EN[m2 - 1] + ' ' + y2;
+    return d1 + ' ' + MON_EN[m1 - 1] + (y1 !== y2 ? ' ' + y1 : '') + ' – ' + d2 + ' ' + MON_EN[m2 - 1] + ' ' + y2;
+  }
   if (con.first_day === con.last_day) return d1 + '. ' + MON[m1 - 1] + ' ' + y1;
   if (y1 === y2 && m1 === m2) return d1 + '.–' + d2 + '. ' + MON[m2 - 1] + ' ' + y2;
   return d1 + '. ' + MON[m1 - 1] + (y1 !== y2 ? ' ' + y1 : '') + ' – ' + d2 + '. ' + MON[m2 - 1] + ' ' + y2;
 }
 const DAYS = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
-/** „25. November 2027“; mit weekday „Donnerstag, 25. November 2027“ */
-const dayTxt = (d: string, weekday = false) => {
+const DAYS_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+/** „25. November 2027“; mit weekday „Donnerstag, 25. November 2027“ (englisch „Thursday, 25 November 2027“) */
+const dayTxt = (d: string, weekday = false, L: Lang = 'de') => {
   if (!d) return '';
-  const [y, m, dd] = d.split('-').map(Number);
-  return (weekday ? DAYS[new Date(Date.UTC(y, m - 1, dd)).getUTCDay()] + ', ' : '') + dd + '. ' + MON[m - 1] + ' ' + y;
+  const [y, m, dd] = d.split('-').map(Number), wd = new Date(Date.UTC(y, m - 1, dd)).getUTCDay();
+  return L === 'en' ? (weekday ? DAYS_EN[wd] + ', ' : '') + dd + ' ' + MON_EN[m - 1] + ' ' + y : (weekday ? DAYS[wd] + ', ' : '') + dd + '. ' + MON[m - 1] + ' ' + y;
 };
-const stampTxt = (s: string) => { if (!s) return ''; const [d, t] = s.split(' '), [y, m, dd] = d.split('-').map(Number); return dd + '. ' + MON[m - 1] + ' ' + y + ', ' + t + ' Uhr'; };
+const stampTxt = (s: string, L: Lang = 'de') => { if (!s) return ''; const [d, t] = s.split(' '); return dayTxt(d, false, L) + ', ' + t + (L === 'en' ? '' : ' Uhr'); };
+const clock = (t: string, L: Lang) => t + (L === 'en' ? '' : ' Uhr');
+export const PURGE_VARS: Record<Step, string> = { sensitive: 'Löschung sensible Daten', messages: 'Löschung Nachrichten', regs: 'Löschung Anmeldedaten', board: 'Löschung Pinnwand' };
+/** „3 Tage nach der Con (am 1. Dezember 2027)“ – leer, wenn der Schritt nicht automatisch läuft. */
+export function purgeTexts(con: ConRow, L: Lang = 'de'): Record<string, string> {
+  const auto = autoOf(con), out: Record<string, string> = {};
+  for (const [k, key] of Object.entries(PURGE_VARS) as [Step, string][]) {
+    const n = auto[k];
+    if (!n || !con.last_day) { out[key] = ''; continue; }
+    const d = new Date(Date.parse(con.last_day + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+    out[key] = tf(n === 1 ? '1 Tag nach der Con (am {*})' : '{*} Tage nach der Con (am {*})', L, ...(n === 1 ? [dayTxt(d, false, L)] : [n, dayTxt(d, false, L)]));
+  }
+  return out;
+}
 /** Stornoregel als Satz (leer = keine Frist eingetragen). */
-export const cancelText = (s: RegSettings) => s.freeCancelUntil ? 'Stornierung bis ' + stampTxt(s.freeCancelUntil) + ' kostenfrei.' + (s.cancelNote ? ' ' + s.cancelNote : '') : '';
+export const cancelText = (s: RegSettings, L: Lang = 'de') => s.freeCancelUntil ? tf('Stornierung bis {*} kostenfrei.', L, stampTxt(s.freeCancelUntil, L)) + (s.cancelNote ? ' ' + s.cancelNote : '') : '';
 const infoShort = (s: string) => s.length > 700 ? s.slice(0, 700).replace(/\s+\S*$/, '') + ' …' : s;
 
 /** Zimmerart mit Preisen (für {Preise}) */
 export interface PriceType { name: string; price_night: number; price_night_meals: number }
 /** {Preise}: Übernachtung (ein Preis oder je Zimmerart) und Tagesgäste, mit den Regeln zur Verpflegung. */
-export function pricesText(s: RegSettings, types: PriceType[]): string {
-  const one = (a: number, b: number, rule: string) => rule === 'optional' ? (a ? euro(a) : 'kostenlos') + ' (mit Verpflegung ' + euro(b) + ')'
-    : !a ? 'kostenlos' + (rule === 'required' ? ', mit Verpflegung' : '') : euro(a) + (rule === 'required' ? ' inkl. Verpflegung' : '');
+export function pricesText(s: RegSettings, types: PriceType[], L: Lang = 'de'): string {
+  const euro = (c: number) => euroL(c, L), T = (x: string, ...a: (string | number)[]) => tf(x, L, ...a);
+  const one = (a: number, b: number, rule: string) => rule === 'optional' ? (a ? euro(a) : T('kostenlos')) + T(' (mit Verpflegung {*})', euro(b))
+    : !a ? T('kostenlos') + (rule === 'required' ? T(', mit Verpflegung') : '') : euro(a) + (rule === 'required' ? T(' inkl. Verpflegung') : '');
   const out: string[] = [], night = mealRule(s, 'night'), day = mealRule(s, 'day');
   if (s.overnight) {
-    if (singleNightPrice(s) || !types.length) out.push('Übernachtung pro Nacht: ' + one(s.prices.night, s.prices.nightMeals, night));
-    else out.push('Übernachtung pro Nacht:', ...types.map(t => '– ' + t.name + ': ' + one(t.price_night, t.price_night_meals, night)));
+    if (singleNightPrice(s) || !types.length) out.push(T('Übernachtung pro Nacht: {*}', one(s.prices.night, s.prices.nightMeals, night)));
+    else out.push(T('Übernachtung pro Nacht:'), ...types.map(t => '– ' + t.name + ': ' + one(t.price_night, t.price_night_meals, night)));
   }
-  if (s.dayGuests) out.push('Tagesgäste pro Tag: ' + one(s.prices.dayGuest, s.prices.dayGuestMeals, day));
+  if (s.dayGuests) out.push(T('Tagesgäste pro Tag: {*}', one(s.prices.dayGuest, s.prices.dayGuestMeals, day)));
   return out.join('\n');
 }
 /** Werte, die für die ganze Con gleich sind (leer = nicht eingetragen). Infotext und Zahlungsinfo mit ihren Platzhaltern ersetzt. */
-export function conValues(con: ConRow, s: RegSettings, origin: string, types: PriceType[] = []): Record<string, string> {
+export function conValues(con: ConRow, s: RegSettings, origin: string, types: PriceType[] = [], L: Lang = 'de'): Record<string, string> {
   const base: Record<string, string> = {
-    'Con': con.name, 'Untertitel': con.subtitle || '', 'Jahr': (con.first_day || '').slice(0, 4), 'Con-Datum': conDate(con),
-    'Startdatum': dayTxt(con.first_day), 'Enddatum': dayTxt(con.last_day),
-    'Beginn': con.first_day ? dayTxt(con.first_day, true) + (con.start_time ? ', ' + con.start_time + ' Uhr' : '') : '',
-    'Ende': con.last_day ? dayTxt(con.last_day, true) + (con.end_time ? ', ' + con.end_time + ' Uhr' : '') : '',
-    'Anmeldestart': stampTxt(s.opensAt), 'Anmeldeschluss': stampTxt(s.closesAt), 'Ändern-bis': stampTxt(s.editUntil),
-    'Für-alle-ab': s.access === 'phase' ? stampTxt(s.publicFrom) : '', 'Preise': (s.overnight || s.dayGuests) ? pricesText(s, types) : '',
-    'Storno-Frist': cancelText(s), 'Anmeldelink': origin + '/c/' + con.slug + '/anmeldung', 'Pinnwand': origin + '/c/' + con.slug,
+    'Con': con.name, 'Untertitel': con.subtitle || '', 'Jahr': (con.first_day || '').slice(0, 4), 'Con-Datum': conDate(con, L),
+    'Startdatum': dayTxt(con.first_day, false, L), 'Enddatum': dayTxt(con.last_day, false, L),
+    'Beginn': con.first_day ? dayTxt(con.first_day, true, L) + (con.start_time ? ', ' + clock(con.start_time, L) : '') : '',
+    'Ende': con.last_day ? dayTxt(con.last_day, true, L) + (con.end_time ? ', ' + clock(con.end_time, L) : '') : '',
+    'Anmeldestart': stampTxt(s.opensAt, L), 'Anmeldeschluss': stampTxt(s.closesAt, L), 'Ändern-bis': stampTxt(s.editUntil, L),
+    'Für-alle-ab': s.access === 'phase' ? stampTxt(s.publicFrom, L) : '', 'Preise': (s.overnight || s.dayGuests) ? pricesText(s, types, L) : '',
+    'Storno-Frist': cancelText(s, L), 'Anmeldelink': origin + '/c/' + con.slug + '/anmeldung', 'Pinnwand': origin + '/c/' + con.slug,
+    ...purgeTexts(con, L),
   };
   return { ...base, 'Zahlungsinfo': fillText(s.paymentText || '', base), 'Info': infoShort(fillText(s.infoText || '', base)) };
 }
@@ -105,7 +137,8 @@ export function conValues(con: ConRow, s: RegSettings, origin: string, types: Pr
 export const priceTypes = async (env: Env, con: ConRow) => (await env.DB.prepare(
   'SELECT t.name, t.price_night, t.price_night_meals FROM lodging_types t WHERE t.con_id = ? AND EXISTS (SELECT 1 FROM lodgings l WHERE l.type_id = t.id) ORDER BY t.sort, t.name').bind(con.id).all<PriceType>()).results;
 /** conValues mit den Zimmerarten aus der Datenbank. */
-export const conVals = async (env: Env, con: ConRow, s: RegSettings, origin: string) => conValues(con, s, origin, await priceTypes(env, con));
+/** Platzhalter füllen die Texte der Orga – in deren Sprache (Voreinstellung der Instanz). */
+export const conVals = async (env: Env, con: ConRow, s: RegSettings, origin: string, L?: Lang) => conValues(con, s, origin, await priceTypes(env, con), L ?? await defaultLang(env));
 /** Anmeldungs-Einstellungen mit ersetzten Platzhaltern in Infotext, Datenschutz und Zahlungsinfo – für alles, was Teilnehmende sehen. */
 export async function withTexts(env: Env, con: ConRow, s: RegSettings, origin: string): Promise<RegSettings> {
   const v = await conVals(env, con, s, origin);
@@ -127,16 +160,16 @@ export const personValues = (p: PersonVals): Record<string, string> => ({
 /** Anmeldenummer, wie sie im Verwendungszweck steht (z. B. SC-0042). */
 export const refNo = (s: { refPrefix: string }, n: number) => (s.refPrefix ? s.refPrefix + '-' : '') + String(n).padStart(4, '0');
 /** Beispielperson für Vorschau, Probe und die Platzhalter-Knöpfe: Anna Beispiel, Nummer 42, 42 €. */
-export const samplePerson = (s: RegSettings) => personValues({ Vorname: 'Anna', Nachname: 'Beispiel', Nummer: refNo(s, 42), Betrag: euro(4200),
-  Zahlung: paymentBlock({ amount: 4200, amount_override: null, paid_ms: null }, refNo(s, 42), s, euro) });
+export const samplePerson = (s: RegSettings, L: Lang = 'de') => personValues({ Vorname: 'Anna', Nachname: L === 'en' ? 'Example' : 'Beispiel', Nummer: refNo(s, 42), Betrag: euroL(4200, L),
+  Zahlung: paymentBlock({ amount: 4200, amount_override: null, paid_ms: null }, refNo(s, 42), s, c => euroL(c, L), L) });
 /** {Zahlung}: was zu überweisen ist – oder, bei Helfern / kostenlos / schon bezahlt, dass nichts zu tun ist. */
-export function paymentBlock(r: { amount: number; amount_override: number | null; paid_ms: number | null; helper?: number }, ref: string, s: RegSettings, euro: (c: number) => string): string {
-  const amount = r.amount_override ?? r.amount;
-  if (r.paid_ms) return 'Deine Zahlung ist schon bei uns eingegangen – danke!';
+export function paymentBlock(r: { amount: number; amount_override: number | null; paid_ms: number | null; helper?: number }, ref: string, s: RegSettings, euro: (c: number) => string, L: Lang = 'de'): string {
+  const amount = r.amount_override ?? r.amount, T = (x: string, ...a: (string | number)[]) => tf(x, L, ...a);
+  if (r.paid_ms) return T('Deine Zahlung ist schon bei uns eingegangen – danke!');
   const board = s.boardAccess !== false; // ohne Teilnehmer-Konten kein Pinnwand-Zugang per Mail
-  if (r.helper || amount <= 0) return (r.helper ? 'Als Helfer bist du kostenlos dabei' : 'Deine Teilnahme ist kostenlos') + ' – du musst nichts überweisen.' + (board ? ' Dein Zugang zur Pinnwand kommt in einer separaten E-Mail.' : '');
-  return 'Bitte überweise ' + euro(amount) + '.\nVerwendungszweck: ' + ref + (s.paymentText ? '\n\n' + s.paymentText : '') +
-    '\n\nSobald deine Zahlung bei uns eingegangen ist, bekommst du eine Bestätigung' + (board ? ' mit deinem Zugang zur Pinnwand' : '') + '.' + (cancelText(s) ? '\n\n' + cancelText(s) : '');
+  if (r.helper || amount <= 0) return T(r.helper ? 'Als Helfer bist du kostenlos dabei' : 'Deine Teilnahme ist kostenlos') + T(' – du musst nichts überweisen.') + (board ? T(' Dein Zugang zur Pinnwand kommt in einer separaten E-Mail.') : '');
+  return T('Bitte überweise {*}.', euro(amount)) + '\n' + T('Verwendungszweck: {*}', ref) + (s.paymentText ? '\n\n' + s.paymentText : '') +
+    '\n\n' + T(board ? 'Sobald deine Zahlung bei uns eingegangen ist, bekommst du eine Bestätigung mit deinem Zugang zur Pinnwand.' : 'Sobald deine Zahlung bei uns eingegangen ist, bekommst du eine Bestätigung.') + (cancelText(s, L) ? '\n\n' + cancelText(s, L) : '');
 }
 
 /**
@@ -163,6 +196,16 @@ export function checkTexts(kind: Kind, texts: string[], con: Record<string, stri
 }
 
 /** Platzhalter ersetzen (nach der Prüfung; Groß-/Kleinschreibung egal). */
+/** Platzhalter der Con im Text, die mit diesen Werten leer blieben (persönliche zählen nicht). */
+export function emptyUsed(t: string, vals: Record<string, string>): VarDef[] {
+  const seen = new Set<string>(), out: VarDef[] = [];
+  for (const k of tokens(t)) {
+    const v = BY.get(norm(k));
+    if (!v || v.person || seen.has(v.key)) continue;
+    seen.add(v.key); if (!vals[v.key]) out.push(v);
+  }
+  return out;
+}
 export const fillText = (t: string, vals: Record<string, string>) =>
   t.replace(TOKEN, (all, k: string) => { const v = BY.get(norm(k)); return v ? (vals[v.key] ?? '') : all; });
 

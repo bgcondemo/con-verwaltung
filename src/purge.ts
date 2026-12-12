@@ -5,6 +5,7 @@ import { loadRegSettings } from './module/anmeldung/registration';
 import { qrSvg } from './qr';
 import { isDemo } from './demo/demo-basis';
 import { logSystem } from './module/protokoll/protokoll';
+import { isDeleteWord } from './rules';
 
 /**
  * Datenschutz nach der Con (nur Admin; vor dem Ende auch möglich, z. B. für Test- oder importierte Daten – die Oberfläche warnt dann):
@@ -78,7 +79,7 @@ export async function purgeOverview(req: Request, env: Env, old: ConRow) {
 
 async function check(req: Request, env: Env, con: ConRow) {
   await requireAdmin(req, env, con);
-  if (String((await readBody(req)).confirm ?? '').trim().toUpperCase() !== 'LÖSCHEN') fail(400, 'Zur Bestätigung bitte LÖSCHEN eintippen.');
+  if (!isDeleteWord((await readBody(req)).confirm)) fail(400, 'Zur Bestätigung bitte LÖSCHEN eintippen.');
 }
 
 export async function purgeRegistrations(req: Request, env: Env, con: ConRow) {
@@ -166,13 +167,13 @@ async function doMessages(env: Env, con: ConRow) {
 
 /* ---------- Automatisch löschen: je Schritt „X Tage nach der Con“ (Admin schaltet ein, mit Bestätigung) ---------- */
 const DAY = 864e5;
-const STEPS = ['sensitive', 'messages', 'regs', 'board'] as const;
-type Step = typeof STEPS[number];
+export const STEPS = ['sensitive', 'messages', 'regs', 'board'] as const;
+export type Step = typeof STEPS[number];
 export const AUTO_DAYS = [1, 3, 7, 14, 30, 60, 90, 180, 365] as const;
 const STEP_NAME: Record<Step, string> = { sensitive: 'Sensible Daten', messages: 'Private Nachrichten', regs: 'Anmeldedaten', board: 'Pinnwand-Daten' };
 const RUN: Record<Step, (env: Env, con: ConRow) => Promise<void>> = { sensitive: doSensitive, messages: doMessages, regs: doRegistrations, board: doBoard };
 /** Eingestellte Automatik einer Con: Schritt → Tage nach dem Ende (fehlt = aus). */
-function autoOf(con: ConRow): Partial<Record<Step, number>> {
+export function autoOf(con: ConRow): Partial<Record<Step, number>> {
   const a = (settingsOf(con) as unknown as { autoPurge?: Record<string, unknown> }).autoPurge || {};
   const out: Partial<Record<Step, number>> = {};
   for (const k of STEPS) { const n = Number(a[k]); if ((AUTO_DAYS as readonly number[]).includes(n)) out[k] = n; }
@@ -191,7 +192,7 @@ export async function purgeAuto(req: Request, env: Env, con: ConRow) {
   const b = await readBody(req), step = String(b.step ?? '') as Step, days = Number(b.days ?? 0);
   if (!STEPS.includes(step)) fail(400, 'Unbekannter Schritt.');
   if (days && !(AUTO_DAYS as readonly number[]).includes(days)) fail(400, 'Bitte eine der angebotenen Fristen wählen.');
-  if (days && String(b.confirm ?? '').trim().toUpperCase() !== 'LÖSCHEN') fail(400, 'Zur Bestätigung bitte LÖSCHEN eintippen.');
+  if (days && !isDeleteWord(b.confirm)) fail(400, 'Zur Bestätigung bitte LÖSCHEN eintippen.');
   await env.DB.batch([
     days ? env.DB.prepare(`UPDATE cons SET settings = json_set(COALESCE(NULLIF(settings, ''), '{}'), '$.autoPurge.${step}', ?) WHERE id = ?`).bind(days, con.id)
       : env.DB.prepare(`UPDATE cons SET settings = json_remove(COALESCE(NULLIF(settings, ''), '{}'), '$.autoPurge.${step}') WHERE id = ?`).bind(con.id),

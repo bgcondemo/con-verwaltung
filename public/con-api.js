@@ -4,7 +4,7 @@
 'use strict';
 window.createConBackend = function (slug, opts) {
   const API = '/api/c/' + encodeURIComponent(slug) + '/';
-  const ls = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* privat */ } } };
+  const ls = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* privat */ } if (k === 'cv.adminToken') dispatchEvent(new Event('cv-admin')); } };
   const KEY_PEOPLE = 'cv.' + slug + '.people', KEY_ORGA = 'cv.' + slug + '.orgaSession';
   const nameKey = s => { const n = String(s || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('de-DE').normalize('NFKD').replace(/[̀-ͯ]/g, ''); return n.replace(/[^\p{L}\p{N}]+/gu, '') || n; };
   /** Eigene Personen auf diesem Gerät: {nameKey: {token, id, name, nickname}} */
@@ -165,7 +165,7 @@ window.createConBackend = function (slug, opts) {
   let orgaOk = false;
   const tablesOf = b => b.tables.filter(t => !isArchived(t)).map(t => oldTable(t, orgaOk));
   async function writeThen(fn) { const result = await fn(); const b = await loadBoard(true); return { result, tables: tablesOf(b), mittag: null }; }
-  const DAY_WD = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
+  const DAY_WD = window.CV?.lang === 'en' ? ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] : ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
 
   /* ---------- Schreibende Aktionen (wie writeAndList früher) ---------- */
   const W = {

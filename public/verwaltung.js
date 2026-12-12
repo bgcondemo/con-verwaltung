@@ -5,7 +5,8 @@ import { pinSections } from './verwaltung-pinnwand.js';
 import { nameBadges, themeColors } from './verwaltung-druck.js';
 import { protokollSection } from './verwaltung-protokoll.js';
 import { moduleSection } from './verwaltung-module.js';
-import { forgetTemplates, placeholderPicker, problems, textEditor } from './textbausteine.js';
+import { forgetTemplates, placeholderPicker, problems, textEditor, varInfo } from './textbausteine.js';
+import { loadChecks, showChecks } from './pruefung.js';
 import { csvBlob, inviteRows, readTable, xlsxBlob } from './verwaltung-tabelle.js';
 const $ = id => document.getElementById(id);
 const SLUG = (location.pathname.match(/^\/c\/([a-z0-9-]{3,40})/) || [])[1] || '';
@@ -59,8 +60,10 @@ function toast(msg, ms = 3500) {
 }
 
 /* ---------- Geld und Zeit ---------- */
-const euro = c => (c / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const euroTxt = c => euro(c) + ' €';
+/** Vorgabetext in der Sprache der Oberfläche (Felder werden vom Übersetzer nicht angefasst). */
+const T = s => (window.CV ? CV.t(s) : s);
+const euro = c => (c / 100).toLocaleString((window.CV?.locale || 'de-DE'), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const euroTxt = c => window.CV?.lang === 'en' ? (c < 0 ? '−€' + euro(-c) : '€' + euro(c)) : euro(c) + ' €';
 function parseEuro(s) {
   const t = String(s ?? '').trim().replace(/\s|€/g, '');
   if (!t) return 0;
@@ -69,7 +72,7 @@ function parseEuro(s) {
 }
 const toLocal = s => s ? s.replace(' ', 'T') : '';
 const fromLocal = s => s ? s.replace('T', ' ').slice(0, 16) : '';
-const fmtDate = d => new Date(d + 'T12:00:00Z').toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric', timeZone: 'UTC' });
+const fmtDate = d => new Date(d + 'T12:00:00Z').toLocaleDateString((window.CV?.locale || 'de-DE'), { weekday: 'short', day: 'numeric', month: 'numeric', timeZone: 'UTC' });
 
 /* ---------- Zustand ---------- */
 let data = null;        // Antwort von GET orga/anmeldung
@@ -83,6 +86,13 @@ const forms = [{
   label: 'Anmeldung', dirty,
   async save() {
     if (bad.size) throw new Error('Bitte die rot markierten Eingaben prüfen (Preise wie „35,00“).');
+    // Anmeldung wird geöffnet: erst die Vorabprüfung mit den ungespeicherten Einstellungen
+    if (draft.enabled && !JSON.parse(saved).enabled) {
+      let go;
+      try { go = await showChecks(await loadChecks(SLUG, token(), draft), { action: 'Anmeldung öffnen', title: 'Vor dem Öffnen der Anmeldung' }); }
+      catch (e) { go = confirm(e.message + '\n\nTrotzdem speichern und die Anmeldung öffnen?'); }
+      if (!go) throw new Error('Nicht gespeichert – die Anmeldung bleibt zu.');
+    }
     accept(await api('orga/anmeldung/einstellungen', draft));
   },
   discard() { draft = JSON.parse(saved); bad.clear(); },
@@ -159,10 +169,10 @@ function firstSentence(t) {
 const moreBtn = (open, onclick) => el('button', { type: 'button', class: 'more-btn', 'aria-expanded': String(open),
   onclick: e => { e.preventDefault(); e.stopPropagation(); onclick(); } }, open ? 'weniger' : 'mehr');
 function help(t) {
-  const s = String(t ?? '');
-  const cut = s.length > 200 && !KEEP_FULL.test(s) ? firstSentence(s) : -1;
+  const de = String(t ?? ''), s = window.CV ? CV.t(de) : de; // erst übersetzen, dann kürzen (sonst passt der gekürzte Satz zu keinem Eintrag)
+  const cut = s.length > 200 && !KEEP_FULL.test(de) ? firstSentence(s) : -1;
   if (cut < 0 || s.length - cut < 60) return el('p', { class: 'help', text: s });
-  const key = s.slice(0, 60), p = el('p', { class: 'help' });
+  const key = de.slice(0, 60), p = el('p', { class: 'help' });
   const draw = () => { const open = OPENED.has(key);
     p.replaceChildren(open ? s : s.slice(0, cut), ' ', moreBtn(open, () => { open ? OPENED.delete(key) : OPENED.add(key); draw(); p.querySelector('.more-btn').focus(); })); };
   draw();
@@ -400,6 +410,9 @@ function secGeneral() {
       sw('Anmeldung ist offen', onOff(!!draft.enabled, 'Das Formular ist im Zeitraum unten erreichbar.', 'Niemand sieht das Formular – vorbereiten kannst du trotzdem.'), () => draft.enabled, v => { draft.enabled = v; }),
       regStatusLine(),
       regLink(),
+      el('div', { class: 'actions' }, el('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: async () => {
+        try { await showChecks(await loadChecks(SLUG, token(), dirty() ? draft : null)); } catch (e) { toast(e.message, 6000); }
+      } }, 'Vorab prüfen')),
       el('div', { class: 'stat' }, total
         ? [c.pending ? toRegs(pers(c.pending) + ' zu entscheiden', 'pending') : null, toRegs(pers(c.confirmed || 0) + ' zugesagt', 'confirmed'), toRegs(pers(c.waitlist || 0) + ' auf der Warteliste', 'waitlist'), c.ghost ? toRegs(pers(c.ghost) + ' geghostet', 'ghost') : null, c.cancelled ? toRegs(pers(c.cancelled) + ' storniert', 'cancelled') : null]
         : el('span', { text: 'Noch keine Anmeldungen' }))),
@@ -471,6 +484,21 @@ function nextBracket(t) {
   const lh = parseFloat(getComputedStyle(t).lineHeight) || 20, line = v.slice(0, m.index).split('\n').length - 1;
   t.scrollTop = Math.max(0, line * lh - t.clientHeight / 3);
 }
+/** Ältere Datenschutztexte (aus der Vorlage vor 0.49): Fristen-Sätze, die sich durch die Löschfristen-Platzhalter ersetzen lassen.
+ *  Nur Schritte, für die automatisches Löschen an ist – sonst bliebe der Platzhalter leer. */
+const PURGE_FIX = [
+  ['Löschung sensible Daten', /(Tarif\*{0,2} – löschen wir )([^.;\n]{1,80}?) nach der Con, die am \{Enddatum\} endet;/, '$1{Löschung sensible Daten}; die Con endet am {Enddatum},'],
+  ['Löschung Nachrichten', /(Push-Abos löschen wir )([^.;\n]{1,80}?) nach der Con\./, '$1{Löschung Nachrichten}.'],
+  ['Löschung Anmeldedaten', /(Anmeldedaten\*{0,2} löschen wir )([^.;\n]{1,80}?) nach der Con\./, '$1{Löschung Anmeldedaten}.'],
+  ['Löschung Pinnwand', /(\(Archiv\) und werden )([^.;\n]{1,80}?) nach der Con gelöscht\./, '$1{Löschung Pinnwand} gelöscht.'],
+];
+const purgeFixes = v => PURGE_FIX.filter(([k, re]) => re.test(v) && !(varInfo('seite', k)?.empty ?? true));
+function applyPurgeFixes(t) {
+  const fx = purgeFixes(t.value); let v = t.value;
+  for (const [, re, rep] of fx) v = v.replace(re, rep);
+  t.value = v; t.dispatchEvent(new Event('input'));
+  toast(fx.length === 1 ? 'Eine Frist ersetzt. Bitte prüfen und speichern.' : fx.length + ' Fristen ersetzt. Bitte prüfen und speichern.', 7000);
+}
 /** Datenschutz-Vorlage (Klartext aus docs/Datenschutz-Vorlage.md) ins Feld setzen – ersetzt einen vorhandenen Text erst nach Rückfrage. */
 async function insertPrivacyTemplate(t) {
   try {
@@ -487,8 +515,11 @@ function secTexts() {
     const check = () => {
       const p = problems('seite', [t.value]), open = key === 'privacyText' ? openBrackets(t.value) : 0;
       if (open) p.push('Noch ' + (open === 1 ? 'eine Stelle' : open + ' Stellen') + ' in [eckigen Klammern] aus der Vorlage (im Feld farbig hinterlegt): bitte ausfüllen oder streichen.');
+      const fix = key === 'privacyText' ? purgeFixes(t.value) : [];
+      if (fix.length) p.push('Fristen automatisch einsetzen? Automatisches Löschen ist eingeschaltet – mit Platzhaltern wie {' + fix[0][0] + '} nennt der Text immer den echten Termin.');
       warn.hidden = !p.length; warn.replaceChildren(...[el('ul', null, p.map(x => el('li', { text: x }))),
-        open ? el('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: () => nextBracket(t) }, 'Zur nächsten offenen Stelle') : null].filter(Boolean));
+        open ? el('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: () => nextBracket(t) }, 'Zur nächsten offenen Stelle') : null,
+        fix.length ? el('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: () => applyPurgeFixes(t) }, 'Fristen einsetzen') : null].filter(Boolean));
     };
     fields.push({ key: 'seite:' + key, label: { infoText: 'Infotext', privacyText: 'Datenschutz', paymentText: 'Zahlungsinfo' }[key], field: t });
     setTimeout(check);
@@ -741,8 +772,8 @@ let list = null, listLoading = null, listErr = '', boardPeople = [], regFilter =
 const selRegs = new Set();
 let decideMode = null;
 const decideDraft = {
-  zusage: { subject: 'Zusage: {Con}', tpl: '', body: 'Hallo {Vorname},\n\ngute Nachricht: Du bist bei {Con} ({Con-Datum}) dabei!\n\n{Zahlung}\n\nViele Grüße\nDie Orga' },
-  warteliste: { subject: 'Deine Anmeldung zu {Con}: Warteliste', tpl: '', body: 'Hallo {Vorname},\n\nvielen Dank für deine Anmeldung zu {Con}. Leider sind alle Plätze vergeben – das tut uns sehr leid.\n\nWir haben dich auf die Warteliste gesetzt (Anmeldung {Nummer}). Wird ein Platz frei, melden wir uns sofort bei dir.\n\nViele Grüße\nDie Orga' },
+  zusage: { subject: T('Zusage: {Con}'), tpl: '', body: T('Hallo {Vorname},\n\ngute Nachricht: Du bist bei {Con} ({Con-Datum}) dabei!\n\n{Zahlung}\n\nViele Grüße\nDie Orga') },
+  warteliste: { subject: T('Deine Anmeldung zu {Con}: Warteliste'), tpl: '', body: T('Hallo {Vorname},\n\nvielen Dank für deine Anmeldung zu {Con}. Leider sind alle Plätze vergeben – das tut uns sehr leid.\n\nWir haben dich auf die Warteliste gesetzt (Anmeldung {Nummer}). Wird ein Platz frei, melden wir uns sofort bei dir.\n\nViele Grüße\nDie Orga') },
 };
 const openRegs = new Set();
 function loadList(force) {
@@ -758,7 +789,7 @@ function loadList(force) {
 const ST = { pending: ['Zu entscheiden', 'draft'], confirmed: ['Zugesagt', 'active'], waitlist: ['Warteliste', 'draft'], ghost: ['Geghostet', 'ghost'], cancelled: ['Storniert', 'cancelled'] };
 const DIET = { normal: '', veg: 'vegetarisch', vegan: 'vegan' };
 const plus1 = d => new Date(Date.parse(d + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10);
-const whenTxt = ms => new Date(ms).toLocaleString('de-DE', { timeZone: list.timeZone, weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
+const whenTxt = ms => new Date(ms).toLocaleString((window.CV?.locale || 'de-DE'), { timeZone: list.timeZone, weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
 const fullName = p => p.firstName + ' ' + p.lastName + (p.nickname ? ' (' + p.nickname + ')' : '');
 function nightsTxt(days) {
   if (!days || !days.length) return 'keine Nächte';
@@ -814,7 +845,7 @@ function secRegs() {
     const n = count(key);
     if (!n && !opts.always && regFilter !== key) return null;
     return el('button', { type: 'button', class: 'fchip' + (regFilter === key ? ' on' : '') + (opts.attention && n ? ' attention' : ''), 'aria-pressed': String(regFilter === key),
-      'aria-label': label.replace(/^\W+\s*/u, '') + ': ' + n + (n === 1 ? ' Anmeldung' : ' Anmeldungen') + (regFilter === key ? ' – angetippt: wieder alle zeigen' : ''), onclick: () => { regFilter = regFilter === key ? 'active' : key; render(); } },
+      'aria-label': label.replace(/^[^\p{L}\p{N}]+\s*/u, '') + ': ' + n + (n === 1 ? ' Anmeldung' : ' Anmeldungen') + (regFilter === key ? ' – angetippt: wieder alle zeigen' : ''), onclick: () => { regFilter = regFilter === key ? 'active' : key; render(); } },
       el('span', { text: label }), el('span', { class: 'n', text: String(n) }));
   };
   const frow = (label, ...chips) => { const c = chips.filter(Boolean); return c.length ? el('div', { class: 'frow' }, el('span', { class: 'frow-l', text: label }), el('div', { class: 'fchips' }, c)) : null; };
@@ -938,7 +969,7 @@ const mailTargets = r => [{ email: r.email, label: (r.persons[0] ? r.persons[0].
 function mailButton(r) {
   if (!list.mailReady) return el('a', { class: 'btn btn-soft btn-sm', href: 'mailto:' + r.email, title: 'Öffnet dein Mailprogramm (der Mailversand der App ist nicht eingerichtet)' }, '✉️ Mail schreiben');
   return el('button', { class: 'btn btn-soft btn-sm', type: 'button', 'aria-expanded': String(!!(mailOpen && mailOpen.id === r.id)), onclick: () => {
-    mailOpen = mailOpen && mailOpen.id === r.id ? null : { id: r.id, to: r.email, draft: { subject: '{Con}: ', tpl: '', body: 'Hallo {Vorname},\n\n\n\nViele Grüße\nDie Orga' } };
+    mailOpen = mailOpen && mailOpen.id === r.id ? null : { id: r.id, to: r.email, draft: { subject: T('{Con}: '), tpl: '', body: T('Hallo {Vorname},\n\n\n\nViele Grüße\nDie Orga') } };
     openRegs.add(r.id); render();
   } }, '✉️ Mail schreiben');
 }
@@ -993,7 +1024,7 @@ function regCard(r, pos) {
       el('span', { class: 'reg-ref', text: (pos ? pos + '. ' : '') + r.ref }),
       el('span', { class: 'reg-names' }, el('b', { text: names[0] || '–' }), names.length > 1 ? ' + ' + (names.length - 1) : null,
         r.persons.some(p => p.allergies) ? el('span', { class: 'allergy-tag', title: r.persons.filter(p => p.allergies).map(p => fullName(p) + ': ' + p.allergies).join(' · '), text: '🌾 Allergie!' }) : null,
-        el('small', { text: 'angemeldet ' + whenTxt(r.createdMs) + (r.invited ? ' · mit Einladung' : '') + (r.status !== 'confirmed' && r.statusMs !== r.createdMs ? ' · ' + stTxt.toLowerCase() + ' seit ' + whenTxt(r.statusMs) : '') })),
+        el('small', { text: 'angemeldet ' + whenTxt(r.createdMs) + (r.invited ? ' · mit Einladung' : '') + (r.status !== 'confirmed' && r.statusMs !== r.createdMs ? ' · ' + T(stTxt).toLowerCase() + ' seit ' + whenTxt(r.statusMs) : '') })),
       el('span', { class: 'badge ' + stCls, text: stTxt }),
       el('span', { class: 'reg-money' + (r.paidMs || r.helper ? ' paid' : ''), text: r.helper ? 'Helfer · kostenlos' : r.refund ? REFUND_SHORT[r.refund.state] : (r.paidMs ? '✓ ' : '') + euroTxt(r.amount) }),
       el('span', { class: 'chev', 'aria-hidden': 'true', text: '›' })));
@@ -1024,7 +1055,7 @@ function regCard(r, pos) {
     el('div', { class: 'actions' }, statusButtons(r))));
   // ✉️ direkt neben dem Namen: Mail an diese Anmeldung (klappt die Karte mit dem Mailfeld auf)
   const quick = list.mailReady ? el('button', { class: 'btn btn-ghost btn-sm reg-mail', type: 'button', title: 'Mail an ' + r.email, 'aria-label': 'Mail an ' + (names[0] || r.email),
-      onclick: () => { mailOpen = { id: r.id, to: r.email, draft: { subject: '{Con}: ', tpl: '', body: 'Hallo {Vorname},\n\n\n\nViele Grüße\nDie Orga' } }; openRegs.add(r.id); render(); } }, '✉️')
+      onclick: () => { mailOpen = { id: r.id, to: r.email, draft: { subject: T('{Con}: '), tpl: '', body: T('Hallo {Vorname},\n\n\n\nViele Grüße\nDie Orga') } }; openRegs.add(r.id); render(); } }, '✉️')
     : el('a', { class: 'btn btn-ghost btn-sm reg-mail', href: 'mailto:' + r.email, title: 'Mail an ' + r.email + ' (Mailprogramm)', 'aria-label': 'Mail an ' + (names[0] || r.email) }, '✉️');
   return el('div', { class: 'reg-row' }, pick || el('span'), d, quick);
 }
@@ -1246,9 +1277,9 @@ const escH = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': 
 function printList(title, head, rows, o = {}) {
   const w = window.open('', '_blank');
   if (!w) { toast('Bitte Pop-ups für diese Seite erlauben.', 6000); return; }
-  const stamp = new Date().toLocaleString('de-DE', { timeZone: list.timeZone, day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const stamp = new Date().toLocaleString((window.CV?.locale || 'de-DE'), { timeZone: list.timeZone, day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   w.document.write('<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + escH(title) + '</title><style>' +
-    '@page{size:A4 landscape;margin:12mm 12mm 14mm;@bottom-left{content:' + JSON.stringify(list.conName + ' · ' + title + ' · Stand ' + stamp).replace(/</g, '\\3c ') + ';font:8pt system-ui,sans-serif;color:#555}@bottom-right{content:"Seite " counter(page) " von " counter(pages);font:8pt system-ui,sans-serif;color:#555}}body{font:11pt/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#111;margin:16px}h1{font-size:17pt;margin:0 0 2px}p{margin:0 0 12px;color:#555;font-size:9.5pt}' +
+    '@page{size:A4 landscape;margin:12mm 12mm 14mm;@bottom-left{content:' + JSON.stringify(list.conName + ' · ' + (window.CV ? CV.t(title) : title) + (window.CV && CV.lang === 'en' ? ' · as of ' : ' · Stand ') + stamp).replace(/</g, '\\3c ') + ';font:8pt system-ui,sans-serif;color:#555}@bottom-right{content:' + (window.CV && CV.lang === 'en' ? '"Page " counter(page) " of " counter(pages)' : '"Seite " counter(page) " von " counter(pages)') + ';font:8pt system-ui,sans-serif;color:#555}}body{font:11pt/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#111;margin:16px}h1{font-size:17pt;margin:0 0 2px}p{margin:0 0 12px;color:#555;font-size:9.5pt}' +
     'table{width:100%;border-collapse:collapse}th,td{border:1px solid #999;padding:6px 7px;text-align:left;vertical-align:top}th{background:#eee;font-size:9.5pt}tr{break-inside:avoid}td.box{width:16mm;text-align:center;font-size:14pt}' +
     '.head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin:0 0 12px}.head p{margin:0}.legend{font-size:9pt;color:#333;border:1px solid #bbb;border-radius:4px;padding:2px 7px;white-space:nowrap}' +
     'tr.grp{break-after:avoid}tr.grp th{background:#ddd;font-size:10.5pt;text-align:left;padding:6px 7px}body.compact{font-size:9.5pt}body.compact th,body.compact td{padding:4px 5px}body.compact td.box{width:11mm;font-size:13pt}td.na{text-align:center;color:#999}thead{display:table-header-group}' +
@@ -1362,8 +1393,8 @@ function secExport() {
 let inv = null, invErr = null, invLoading = null, invFrom = '', invScope = '', invLines = '', invResult = null, invHelper = false;
 /** Prüfseite vor dem Versand: { what, count, example, send } – erst dort wird wirklich verschickt. */
 let invReview = null;
-const invDraft = { subject: 'Einladung: {Con}', tpl: '',
-  body: 'Hallo {Vorname},\n\nwir laden dich herzlich ein:\n\n{Con}\n{Con-Datum}\n\nWir würden uns freuen, dich wiederzusehen!' };
+const invDraft = { subject: T('Einladung: {Con}'), tpl: '',
+  body: T('Hallo {Vorname},\n\nwir laden dich herzlich ein:\n\n{Con}\n{Con-Datum}\n\nWir würden uns freuen, dich wiederzusehen!') };
 /** Vor dem Abschicken: was der Server sicher ablehnen würde, gleich hier melden. */
 const invCheck = () => { const p = problems('einladung', [invDraft.subject, invDraft.body]); if (p.length) { toast('Nicht verschickt: ' + p.join('; ') + '.', 8000); return false; } return true; };
 function loadInv(force) {
@@ -1434,8 +1465,8 @@ function secInvites() {
       inv.invites.length ? el('details', { class: 'more' }, el('summary', { text: 'Alle Einladungen (' + inv.invites.length + ')' }),
         el('div', { class: 'persons' }, inv.invites.map(x => el('div', { class: 'per' },
           el('div', { class: 'per-h' }, el('b', { text: x.name || x.email }), el('small', { text: x.email })),
-          el('div', { class: 'help', text: [INV_ST[x.status] || x.status, x.sentMs ? new Date(x.sentMs).toLocaleString('de-DE', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : '',
-            x.remindedMs ? 'erinnert ' + new Date(x.remindedMs).toLocaleString('de-DE', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : '',
+          el('div', { class: 'help', text: [INV_ST[x.status] || x.status, x.sentMs ? new Date(x.sentMs).toLocaleString((window.CV?.locale || 'de-DE'), { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : '',
+            x.remindedMs ? 'erinnert ' + new Date(x.remindedMs).toLocaleString((window.CV?.locale || 'de-DE'), { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : '',
             x.registered ? 'angemeldet ✓' : '', x.optout ? 'möchte keine Einladungen mehr' : ''].filter(Boolean).join(' · ') }))))) : help('Noch keine Einladungen verschickt.')));
 }
 
@@ -1481,7 +1512,7 @@ function reviewPage() {
     meals.offered ? yes('Verpflegung', 'Übernachtung: ' + ({ none: 'keine', optional: 'wählbar', included: 'immer dabei' }[meals.overnight] || 'immer dabei') + (s.dayGuests ? ' · Tagesgäste: ' + ({ none: 'keine', optional: 'wählbar', required: 'immer dabei' }[meals.dayGuests] || '') : ''), '#essen') : no('Verpflegung', 'kein Essen über die Anmeldung', '#essen'),
     meals.offered ? (meals.veg || meals.vegan ? yes('Ernährungsform', [meals.veg ? 'vegetarisch' : '', meals.vegan ? 'vegan' : ''].filter(Boolean).join(', ') + ' zur Auswahl', '#essen') : no('Ernährungsform', 'vegetarisch/vegan nicht zur Auswahl', '#essen')) : null,
     yes('Allergien, Unverträglichkeiten', 'freiwilliger Freitext (immer)', null),
-    sq.length ? yes('Essensfrage bei der Anmeldung', sq.map(q => q.title + (q.editUntilMs ? ' (änderbar bis ' + new Date(q.editUntilMs).toLocaleDateString('de-DE') + ')' : ' (danach nur Orga)')).join(' · '), '#essensplan') : no('Essensfrage bei der Anmeldung', 'z. B. Mittag am letzten Tag – nicht gestellt', '#essensplan'),
+    sq.length ? yes('Essensfrage bei der Anmeldung', sq.map(q => q.title + (q.editUntilMs ? ' (änderbar bis ' + new Date(q.editUntilMs).toLocaleDateString((window.CV?.locale || 'de-DE')) + ')' : ' (danach nur Orga)')).join(' · '), '#essensplan') : no('Essensfrage bei der Anmeldung', 'z. B. Mittag am letzten Tag – nicht gestellt', '#essensplan'),
     s.minors ? yes('„Unter 18“', 'mit volljähriger Aufsichtsperson', '#anmeldung') : no('„Unter 18“', 'wird nicht abgefragt', '#anmeldung'),
     yes('Einladungen zu künftigen Cons', 'Pflichtfrage ja/nein (immer)', null),
     priced ? yes('Preise', [s.dayGuests ? 'Tagesgast ' + euroTxt(s.prices.dayGuest) + '/Tag' : '', s.overnight ? (s.roomChoice === false || s.priceByType === false ? 'Übernachtung ' + euroTxt(s.prices.night) + '/Nacht' : 'Übernachtung je Zimmerart') : ''].filter(Boolean).join(' · '), '#essen') : no('Preise', 'alles kostenlos', '#essen'),
