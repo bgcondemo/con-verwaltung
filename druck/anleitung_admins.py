@@ -165,8 +165,9 @@ def build():
                           '<b>Löschen</b> (nur mit Eingabe des Kürzels – löscht alles endgültig).'),
         ('Darunter', 'E-Mail-Versand (einrichten/ändern), Hinweise zu Updates, der <b>Name der Con-Verwaltung</b> (Kopfzeile, Browser-Tab), das Farbschema der Startseite und die <b>Sprache für alle</b>.'),
     ])
-    y = text(y, '<b>Neue Con:</b> „+ Neue Con“, Name, Kürzel für die Adresse (z. B. sommertreffen-2027), Zeitraum. Unter <b>„Einstellungen übernehmen von“</b> '
-                'eine frühere Con oder eine gesicherte Vorlage wählen – dann kommen Räume, Aussehen, Module, Anmeldung mit Texten und Preisen, Essensplan und Löschfristen mit (keine Personen, keine Anmeldungen). '
+    y = text(y, '<b>Neue Con:</b> „+ Neue Con“ – leer oder aus einer Vorlage beginnen, dann Name, Kürzel für die Adresse (z. B. sommertreffen-2027), Zeitraum, '
+                'zuletzt per Frage, was die Con nutzt (Pinnwand, Anmeldung, Essen; „Genauer einstellen“ zeigt alle Module). Danach geht es direkt in ihre Verwaltung. Mit Vorlage '
+                '(frühere Con oder gesicherte Vorlage) kommen Räume, Aussehen, Module, Anmeldung mit Texten und Preisen, Essensplan und Löschfristen mit (keine Personen, keine Anmeldungen). '
                 'Termine rücken um den Abstand der ersten Tage; eine <b>Vorschau</b> zeigt sie vor dem Anlegen. <b>„Als Vorlage sichern“</b> (Verwaltung › Zeitraum) hebt die Einstellungen auf, auch wenn die Con gelöscht wird.')
 
     # ---------- Verwaltung ----------
@@ -192,7 +193,7 @@ def build():
     y = sub(y, 'Monate vorher: Con vorbereiten')
     y = bullets(y, [
         'Con anlegen (Entwurf). Unter <b>Con</b>: Zeitraum, <b>Name &amp; Aussehen</b> (Logo und Favicon als https-Adresse eines Bildes); unter <b>Essen</b> den Essensplan.',
-        'Unter <b>Con › Module</b> festlegen, was die Con nutzt (Standard: alles): Pinnwand, Tisch-Chat, Spiele, Flohmarkt, Statistik, Programm, Mein Plan, Anmeldung, Zimmer, Konten, '
+        'Unter <b>Con › Module</b> festlegen, was die Con nutzt (Standard: alles): Pinnwand, Räume, Tisch-Chat, Spiele, Flohmarkt, Statistik, Programm, Mein Plan, Anmeldung, Zimmer, Preise (aus: kostenlos), Konten, '
         'Einladungen, Rundmail, Essen, Kochen &amp; Einkaufen, Rezepte, Protokoll – jedes mit kurzer Beschreibung, „Schnell wählen“: Alles / Nur Pinnwand / Schlank / Nur Anmeldung. '
         'Ausgeschaltetes verschwindet aus Verwaltung, Pinnwand und Anmeldung; die Daten bleiben. Umschalten darf nur ein Admin.',
         'Unter <b>Pinnwand</b>: <b>Spielräume &amp; Tische</b> (dazu auf Wunsch eine <b>Tischliste</b>; bis zu drei <b>eigene Felder</b> beim Tisch eröffnen, z. B. „Sprache“ oder „Level“), <b>Schnellauswahl</b> (Kneipenquiz, Clocktower, Fillergames, '

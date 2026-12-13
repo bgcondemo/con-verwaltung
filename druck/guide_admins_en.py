@@ -165,8 +165,9 @@ def build():
                             '<b>Delete</b> (only by typing the short name – deletes everything for good).'),
         ('Below that', 'Email sending (set up/change), notes on updates, the <b>name of the Con-Verwaltung</b> (header, browser tab), the colour scheme of the start page and the <b>language for everyone</b>.'),
     ])
-    y = text(y, '<b>New con:</b> “+ New con”, name, short name for the address (e.g. summer-meet-2027), period. Under <b>“Copy settings from”</b> '
-                'choose an earlier con or a saved template – then rooms, appearance, modules, registration with texts and prices, meal plan and deletion periods come along (no people, no registrations). '
+    y = text(y, '<b>New con:</b> “+ New con” – start empty or from a template, then name, short name for the address (e.g. summer-meet-2027), period, '
+                'finally a few questions on what the con uses (board, registration, food; “More settings” shows all modules). Then you land in its management. With a template '
+                '(earlier con or saved template), rooms, appearance, modules, registration with texts and prices, meal plan and deletion periods come along (no people, no registrations). '
                 'Dates move by the gap between the first days; a <b>preview</b> shows them before creating. <b>“Save as template”</b> (Management › Period) keeps the settings even after the con is deleted.')
 
     # ---------- Management ----------
@@ -192,7 +193,7 @@ def build():
     y = sub(y, 'Months before: preparing the con')
     y = bullets(y, [
         'Create the con (draft). Under <b>Con</b>: period, <b>Name &amp; appearance</b> (logo and favicon as the https address of an image); under <b>Food</b> the meal plan.',
-        'Under <b>Con › Modules</b> decide what the con uses (default: everything): board, table chat, games, programme, my plan, registration, rooms, '
+        'Under <b>Con › Modules</b> decide what the con uses (default: everything): board, rooms &amp; tables, table chat, games, programme, my plan, registration, prices (off: free), '
         'food, cooking &amp; shopping, log and more – each with a short description; “Quick choice”: everything / board only / lean / registration only. '
         'Switched-off parts disappear from management, board and registration; the data stays. Only an admin may switch.',
         'Under <b>Board</b>: <b>Game rooms &amp; tables</b> (optionally a <b>table list</b>; up to three <b>custom fields</b> when opening a table, e.g. “Language” or “Level”), <b>Quick picks</b> (pub quiz, Clocktower, filler games, '
