@@ -35,7 +35,31 @@
   $('ro-next').addEventListener('click', () => stepRooms(30));
   $('ro-now').addEventListener('click', () => { if (dayKeys.includes(todayKey)) roDay = todayKey; roMin = nowSlot(); renderRooms(); });
 
+  // Auf Fotos liegen hintere Tische oft sehr dicht beieinander. Nur das Schild
+  // anheben, nicht die gespeicherte Tischposition. Eine Linie zeigt auf das Ziel.
+  const planSize = new ResizeObserver(entries => {
+    for (const { target: box } of entries) {
+      const pins = [...box.querySelectorAll('.ro-pin')].map(pin => ({
+        pin, x: pin.offsetLeft, y: pin.offsetTop, w: pin.offsetWidth, h: pin.offsetHeight
+      })).sort((a, b) => b.y - a.y);
+      const placed = [];
+      for (const item of pins) {
+        const { pin, x, y, w, h } = item;
+        let top = y;
+        for (const other of placed) {
+          if (Math.abs(x - other.x) < (w + other.w) / 2 + 3 && Math.abs(top - other.y) < (h + other.h) / 2 + 3)
+            top = other.y - (h + other.h) / 2 - 3;
+        }
+        if (top < h / 2) top = y;
+        pin.classList.toggle('raised', top < y);
+        pin.style.setProperty('--y', (y - top) + 'px');
+        placed.push({ x, y: top, w, h });
+      }
+    }
+  });
+
   function renderRooms(){
+    planSize.disconnect();
     $('ro-days').replaceChildren(...dayKeys.map(k => {
       const b = el('button', null, SHORT[k]); b.type = 'button'; b.setAttribute('aria-pressed', String(k === roDay));
       b.addEventListener('click', () => { roDay = k; renderRooms(); }); return b;
@@ -77,8 +101,10 @@
       });
       out.push(seg);
     }
+    const noPlan = []; // Plan-Ansicht: Räume ohne Plan nicht als Kacheln dazwischen, nur als Hinweis
     for (const [room, spots] of groups) {
       if (!spots.length) continue;
+      if (anyPlan && roView === 'plan' && !planOf(room)) { noPlan.push(roomsOn ? (room || 'Ohne festen Raum') : 'Tische'); continue; }
       const h = roomsOn ? (room || 'Ohne festen Raum') : 'Tische';
       const p = roView === 'plan' ? planOf(room) : null, placed = p ? spots.filter(s => s.x != null && s.y != null) : [];
       out.push(el('h3', 'ro-h', h));
@@ -94,10 +120,17 @@
           pin.addEventListener('click', () => openSpot(s.id));
           box.append(pin);
         }
+        planSize.observe(box);
         out.push(box);
       }
       const rest = p && placed.length ? spots.filter(s => !placed.includes(s)) : spots;
       if (rest.length) { const grid = el('div', 'ro-grid'); rest.forEach(s => grid.append(tileOf(s))); out.push(grid); }
+    }
+    if (noPlan.length) {
+      const np = el('p', 'ro-noplan', 'Ohne Raumplan: ' + noPlan.join(', ') + ' ');
+      const sw = el('button', 'link', 'Als Kacheln zeigen'); sw.type = 'button';
+      sw.addEventListener('click', () => { roView = 'tiles'; ls.set(KP + 'roView', 'tiles'); renderRooms(); });
+      np.append(sw); out.push(np);
     }
     out.push(el('p', 'ro-legend', 'Grün: frei · Gelb: Partie mit freien Plätzen · Grau: voll. Antippen zeigt den Tisch.'));
     body.replaceChildren(...out);
