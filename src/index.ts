@@ -1,9 +1,12 @@
 import type { Env } from './env';
 import { handleApi } from './api';
+import { calendarFeed } from './module/pinnwand/programm';
 import { errorResponse } from './http';
 import { langOf, t, type Lang } from './i18n/i18n';
 import { processInvites, processReminders } from './module/einladungen/invites';
 import { scheduledModules } from './modules';
+import { kickAllReminders } from './module/pinnwand/benachrichtigungen';
+import { pruneSeeks } from './module/spielpartner/runde';
 import { logSystem } from './module/protokoll/protokoll';
 import { processMailings } from './module/rundmail/rundmail';
 import { processAccess } from './module/konten/accounts';
@@ -68,6 +71,9 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       catch (e) { return errorResponse(e, await langOf(req, env)); }
     }
     // Pinnwand einer Con: /c/<kürzel> liefert immer dieselbe Seite (con.html); sie liest das Kürzel aus der Adresse.
+    // Kalender-Abo einer Person (geheimer Schlüssel in der Adresse)
+    const ck = url.pathname.match(/^\/c\/([a-z0-9-]{3,40})\/kalender\/([A-Za-z0-9_-]{20,80})\.ics$/);
+    if (ck) return calendarFeed(env, url.origin, ck[1], ck[2]);
     const cm = url.pathname.match(/^\/c\/([a-z0-9-]{3,40})\/manifest\.webmanifest$/);
     if (cm) return conManifest(env, cm[1]);
     // Farbschema der Con: Symbol (Logo/Favicon) und CSS, für Live-Wechsel nach dem Speichern auch einzeln abrufbar
@@ -130,6 +136,8 @@ export default {
       try { const gone = await autoDeleteArchived(env); if (gone.length) { console.log('Archiv gelöscht', gone.join(', ')); await logSystem(env, 'Cons', 'Archivierte Cons automatisch gelöscht: ' + gone.join(', ')); } } catch (e) { console.error('Archiv löschen', e); }
       try { const done = await autoPurge(env); if (done.length) console.log('Automatisch gelöscht', done.join('; ')); } catch (e) { console.error('Automatisch löschen', e); } // je Con im Protokoll (purge.ts)
       await scheduledModules(env); // z. B. Protokoll: alte Einträge löschen
+      try { await pruneSeeks(env); } catch (e) { console.error('Spielpartner (abgelaufen)', e); }
+      try { await kickAllReminders(env); } catch (e) { console.error('Erinnerungen (Push)', e); } // Sicherheitsnetz: Wecker der Live-Objekte
       // Datensparsamkeit: Sperr-Einträge (enthalten IP-Adressen) und alte Tageszähler nach 24 Stunden löschen
       try { await env.DB.prepare('DELETE FROM lockouts WHERE locked_until < ?1 AND last_ms < ?1').bind(Date.now() - 864e5).run(); } catch (e) { console.error('Aufräumen', e); }
     })());

@@ -88,6 +88,11 @@ it('Demo-Modus: Besucher-Admin, Sperren, Postausgang, Demo-Daten und Zurücksetz
     expect(z.status).toBe(200);
     const cons = (await call('cons', undefined, owner)).data.cons.map((c: any) => c.slug).sort();
     expect(cons).toEqual(['demo', 'demo-sommer']);
+    // eine gesicherte Con-Vorlage aus der Demo-Con (Vorlagen von Besuchern räumt der Reset weg)
+    expect((await call('admin/vorlagen', undefined, owner)).data.templates.map((t: any) => t.name)).toEqual(['Demo-Con (Vorlage)']);
+    // laufende Demo-Con (Stand jetzt) und zwei frühere, schon gelöschte Cons für den Vergleich
+    expect((await call('admin/kennzahlen', undefined, owner)).data.stats).toMatchObject([{ conName: 'Demo-Con', deleted: false },
+      { conName: 'Demo-Con (Vorjahr)', deleted: true, regs: { persons: 23 } }, { conName: 'Demo-Con (vor zwei Jahren)', deleted: true, regs: { persons: 19 } }]);
     expect((await DB().prepare('SELECT COUNT(*) AS n FROM admins').first<{ n: number }>())!.n).toBe(adminsBefore);
     expect((await call('status')).data.instanceName).toBe('Demo-Instanz');
     expect((await DB().prepare('SELECT COUNT(*) AS n FROM demo_outbox').first<{ n: number }>())!.n).toBe(0);
@@ -95,6 +100,7 @@ it('Demo-Modus: Besucher-Admin, Sperren, Postausgang, Demo-Daten und Zurücksetz
 
     // Pinnwand öffentlich, mit Tischen, Tischen in der Tischliste, Wünschen, Mitbringspielen
     const b = (await call('c/demo/board')).data;
+    expect(b.infos.programm.map((p: any) => p.title)).toEqual(['Begrüßung', 'Kneipenquiz', 'Azul-Turnier', 'Werwolf-Nacht']);
     expect(b.con.firstDay <= day(0) && b.con.lastDay >= day(0), 'Tage ' + b.con.firstDay + ' ' + b.con.lastDay).toBe(true);
     expect(b.tables.length).toBeGreaterThan(15);
     expect(b.spots.length).toBe(7);

@@ -6,13 +6,14 @@ import { qrSvg } from './qr';
 import { isDemo } from './demo/demo-basis';
 import { logSystem } from './module/protokoll/protokoll';
 import { isDeleteWord } from './rules';
+import { captureSafe } from './kennzahlen';
 
 /**
  * Datenschutz nach der Con (nur Admin; vor dem Ende auch möglich, z. B. für Test- oder importierte Daten – die Oberfläche warnt dann):
  *  - Anmeldedaten löschen: Wer Einladungen zu künftigen Cons zugestimmt hat, behält nur Vor-/Nachname und E-Mail
  *    (für die Einladung); alles andere – Begleitpersonen, Tage, Zimmer, Essen, Allergien, Bemerkungen, Zahlung – wird gelöscht.
  *    Rundmails dieser Con und offene Einladungen zu dieser Con werden ebenfalls gelöscht.
- *  - Pinnwand-Daten löschen: Personen, PINs, Tische, Plätze, Chats, Nachrichten, Flohmarkt, Spiele, Essensantworten, Push-Abos.
+ *  - Pinnwand-Daten löschen: Personen, PINs, Tische, Plätze, Chats, Nachrichten, Flohmarkt, Spiele, Essensantworten, Push- und Kalender-Abos.
  *    Einstellungen, Räume, Mitteilungen und Essensplan bleiben; die Con bleibt als leere Hülle bestehen.
  *  - Sensible Daten löschen (für direkt nach der Con): Gesundheitsdaten nach Art. 9 DSGVO (Allergien und Unverträglichkeiten,
  *    Ernährungsform, Rauchen, Hinweise aus Essensabfragen), freie Bemerkungen der Teilnehmenden (können Gesundheitsangaben
@@ -35,8 +36,16 @@ const ended = (con: ConRow) => Date.now() >= range(con).endMs;
 /** Orga: QR-Code als SVG für die Druckansichten (Aushang, Orga-Hinweise). Per POST, damit Orga-Links nicht in Adressen landen. */
 export async function qrCode(req: Request, env: Env, con: ConRow) {
   if (!(await orgaOf(req, env, con)).orga) fail(401, 'Nur für die Orga.');
-  const text = String((await readBody(req)).text ?? '');
-  if (!/^https:\/\/\S{1,200}$/.test(text) && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/\S{1,180}$/.test(text)) fail(400, 'Nur Adressen (https://…) bis 200 Zeichen.');
+  const b = await readBody(req);
+  const ok = (text: string) => /^https:\/\/\S{1,200}$/.test(text) || /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/\S{1,180}$/.test(text);
+  // Mehrere auf einmal (Tischaufsteller, bis 200 Tische)
+  if (Array.isArray(b.texts)) {
+    const texts = b.texts.map(t => String(t ?? ''));
+    if (texts.length > 200 || !texts.every(ok)) fail(400, 'Nur Adressen (https://…) bis 200 Zeichen, höchstens 200 auf einmal.');
+    return json({ svgs: texts.map(t => qrSvg(t, 'QR-Code')) });
+  }
+  const text = String(b.text ?? '');
+  if (!ok(text)) fail(400, 'Nur Adressen (https://…) bis 200 Zeichen.');
   return json({ svg: qrSvg(text, 'QR-Code') });
 }
 
@@ -88,6 +97,7 @@ export async function purgeRegistrations(req: Request, env: Env, con: ConRow) {
   return purgeOverview(req, env, con);
 }
 async function doRegistrations(env: Env, con: ConRow) {
+  await captureSafe(env, con, 'regs'); // Kennzahlen zuerst (nur Zahlen, nach dem Ende; Fehler halten das Löschen nicht auf)
   const keep = "invite_ok = 1 AND status IN ('confirmed', 'waitlist', 'pending', 'purged')";
   const s = await loadRegSettings(env, con);
   await env.DB.batch([
@@ -114,6 +124,7 @@ export async function purgeBoard(req: Request, env: Env, con: ConRow) {
   return purgeOverview(req, env, con);
 }
 async function doBoard(env: Env, con: ConRow) {
+  await captureSafe(env, con, 'board'); // Kennzahlen zuerst (nur Zahlen, nach dem Ende; Fehler halten das Löschen nicht auf)
   const settings = { ...settingsOf(con), boardPurgedMs: Date.now() };
   // Reihenfolge wegen Verweisen: erst Nachrichten/Tische, dann Personen (Rest hängt per CASCADE an Personen und Tischen)
   await env.DB.batch([
@@ -123,7 +134,11 @@ async function doBoard(env: Env, con: ConRow) {
     env.DB.prepare('DELETE FROM game_wishes WHERE con_id = ?').bind(con.id),
     env.DB.prepare('DELETE FROM game_interest WHERE con_id = ?').bind(con.id),
     env.DB.prepare('DELETE FROM brought_games WHERE con_id = ?').bind(con.id),
+    env.DB.prepare('DELETE FROM runde_einladung WHERE con_id = ?').bind(con.id), // Spielpartner: Einladungen (vor den Tischen)
     env.DB.prepare('DELETE FROM game_tables WHERE con_id = ?').bind(con.id),
+    env.DB.prepare('DELETE FROM calendar_keys WHERE con_id = ?').bind(con.id), // Kalender-Abos (Schlüssel je Person)
+    env.DB.prepare('DELETE FROM notify_prefs WHERE con_id = ?').bind(con.id), // Benachrichtigungs-Einstellungen
+    env.DB.prepare('DELETE FROM runde_gesucht WHERE con_id = ?').bind(con.id), // Spielpartner: „Ich suche eine Runde“
     env.DB.prepare('DELETE FROM activity WHERE con_id = ?').bind(con.id),
     env.DB.prepare('DELETE FROM seen WHERE con_id = ?').bind(con.id),
     env.DB.prepare('DELETE FROM people WHERE con_id = ?').bind(con.id),
@@ -180,7 +195,7 @@ export function autoOf(con: ConRow): Partial<Record<Step, number>> {
   return out;
 }
 /** Schon erledigt? (dann läuft der Schritt nicht noch einmal) */
-async function doneMs(env: Env, con: ConRow, k: Step): Promise<number> {
+export async function doneMs(env: Env, con: ConRow, k: Step): Promise<number> {
   if (k === 'regs') return ((await loadRegSettings(env, con)) as unknown as { purgedMs?: number }).purgedMs || 0;
   const cs = settingsOf(con) as unknown as Record<string, number | undefined>;
   return cs[{ sensitive: 'sensitivePurgedMs', messages: 'messagesPurgedMs', board: 'boardPurgedMs' }[k]] || 0;

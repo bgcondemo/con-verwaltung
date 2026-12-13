@@ -4,6 +4,7 @@ import { tfaSetup } from './zwei-faktor.js';
 import { loadChecks, showChecks } from './pruefung.js';
 import { instanceSections } from './verwaltung-instanz.js';
 import { protokollSection } from './verwaltung-protokoll.js';
+import { statsSection } from './kennzahlen.js';
 const KEY_ADMIN = 'cv.adminToken', KEY_USER = 'cv.adminUser', KEY_SENDER = 'cv.feedbackSender';
 const store = {
   get: k => { try { return localStorage.getItem(k) || ''; } catch { return ''; } },
@@ -335,6 +336,7 @@ function settingsSections() {
     { id: 'archiv', ic: '🗄️', title: 'Archiv', sub: 'Archivierte Cons automatisch löschen', render: archiveDeleteCard, real: true },
     { id: 'sprache', ic: '🌐', title: 'Sprache · Language', sub: 'Voreingestellte Sprache für alle', render: langCard, real: true },
     ...instanceSections(kit),
+    statsSection(kit),
     { ...proto, sub: 'Wer hat wann was geändert – alle Cons und die Instanz' },
   ];
   return SETTINGS;
@@ -419,7 +421,7 @@ function themeCard() {
   return box;
 }
 
-/* ---------- Sprache für alle (Voreinstellung der Instanz); jede Person kann mit 🌐 für sich selbst umschalten ---------- */
+/* ---------- Sprache für alle (Voreinstellung der Instanz); jede Person kann mit der Flagge oben für sich selbst umschalten ---------- */
 function langCard() {
   const cur = (status && status.lang) === 'en' ? 'en' : 'de';
   const own = /(?:^|;\s*)cv_lang=(de|en)\b/.exec(document.cookie || '');
@@ -429,12 +431,12 @@ function langCard() {
     try {
       const r = await api('admin/sprache', { lang: v }); status.lang = r.lang;
       if (!own) { location.reload(); return; } // ohne eigene Wahl gilt die neue Voreinstellung sofort auch hier
-      toast('Gespeichert. Für dich selbst gilt weiter deine eigene Wahl (🌐 oben).', 7000);
+      toast('Gespeichert. Für dich selbst gilt weiter deine eigene Wahl (Flagge oben).', 7000);
     } catch (e) { toast(e.message, 6000); }
   };
   return el('div', { class: 'card', style: 'display:grid;gap:12px' },
     el('h2', { style: 'margin:0;font-size:18px', text: 'Sprache für alle (Voreinstellung)' }),
-    el('p', { class: 'help', text: 'In dieser Sprache sehen alle die Startseite, Pinnwand, Anmeldung und Verwaltung – Teilnehmende, Orga und Admins –, solange sie nicht selbst umschalten. Umschalten geht für jede Person mit dem Knopf 🌐 oben rechts; das gilt nur auf ihrem Gerät.' }),
+    el('p', { class: 'help', text: 'In dieser Sprache sehen alle die Startseite, Pinnwand, Anmeldung und Verwaltung – Teilnehmende, Orga und Admins –, solange sie nicht selbst umschalten. Umschalten geht für jede Person mit der Flagge oben rechts; das gilt nur auf ihrem Gerät.' }),
     el('div', { role: 'radiogroup', 'aria-label': 'Sprache für alle · Language for everyone', style: 'display:flex;gap:10px;flex-wrap:wrap' }, opt('de', '🇩🇪 Deutsch'), opt('en', '🇬🇧 English')),
     el('p', { class: 'help', text: 'Was ihr selbst schreibt (Infotexte, Mitteilungen, Mailtexte, Datenschutzhinweise), übersetzt die App nicht – das schreibt ihr in der Sprache, die ihr möchtet.' }));
 }
@@ -643,24 +645,64 @@ async function renderMailSetup(main) {
 }
 
 /* ---------- Neue Con (Admin) ---------- */
+// Termin „JJJJ-MM-TT“ oder „JJJJ-MM-TT HH:MM“ für die Vorschau
+const stampTxt = v => dayTxt(v.slice(0, 10)) + (EN ? ' ' : '') + v.slice(0, 4) + (v.length > 10 ? (EN ? ', ' : ', ') + v.slice(11) + (EN ? '' : ' Uhr') : '');
 function renderNewCon(main) {
   if (!adminToken) { location.hash = '#/'; return; }
   const err = el('div', { class: 'err', role: 'alert' });
   const con = conFields('n-');
   const visible = el('input', { type: 'checkbox', id: 'n-vis' });
   const save = el('button', { class: 'btn btn-primary', type: 'submit', text: 'Con anlegen' });
-  // Vorlage: Räume, Untertitel, Logo/Favicon und „Mitspielen nur während der Con“ von einer bestehenden Con übernehmen
-  const tpl = el('select', { id: 'n-tpl', style: 'width:100%;min-height:46px;border-radius:12px;border:1px solid var(--border-strong);background:var(--bg);color:var(--text);padding:10px 12px;font-size:16px' },
-    el('option', { value: '', text: '– leer beginnen –' }), ...cons.map(x => el('option', { value: x.slug, text: x.name + ' (' + rangeTxt(x) + ')' })));
+  // Vorlage: eine bestehende Con oder eine gesicherte Vorlage; Termine werden um den Abstand der ersten Tage verschoben
+  const tpl = el('select', { id: 'n-tpl', style: 'width:100%;min-height:46px;border-radius:12px;border:1px solid var(--border-strong);background:var(--bg);color:var(--text);padding:10px 12px;font-size:16px' });
+  let saved = [];
+  const fillTpl = () => tpl.replaceChildren(el('option', { value: '', text: '– leer beginnen –' }),
+    cons.length ? el('optgroup', { label: 'Cons' }, ...cons.map(x => el('option', { value: x.slug, text: x.name + ' (' + rangeTxt(x) + ')' }))) : null,
+    saved.length ? el('optgroup', { label: 'Gesicherte Vorlagen' }, ...saved.map(t => el('option', { value: 'tpl:' + t.id, text: t.name + ' (' + rangeTxt(t) + ')' }))) : null);
+  fillTpl();
+  const preview = el('div', { class: 'tpl-preview', 'aria-live': 'polite' });
+  const del = el('button', { class: 'btn btn-ghost btn-sm', type: 'button', hidden: true, text: 'Diese Vorlage löschen' });
+  let shown = ''; // Eingaben, für die die Vorschau gezeigt wurde
+  const key = () => JSON.stringify([con.values(), tpl.value]);
+  const reset = () => { if (shown && shown !== key()) { shown = ''; preview.replaceChildren(); save.textContent = 'Con anlegen'; } };
+  const syncDel = () => { del.hidden = !tpl.value.startsWith('tpl:'); reset(); };
+  tpl.addEventListener('change', syncDel);
+  del.addEventListener('click', async () => {
+    const t = saved.find(x => 'tpl:' + x.id === tpl.value);
+    if (!t || !confirm('Vorlage „' + t.name + '“ löschen? Die Cons selbst bleiben, wie sie sind.')) return;
+    try { await api('admin/vorlagen/loeschen', { id: t.id }); saved = saved.filter(x => x !== t); fillTpl(); syncDel(); toast('Vorlage gelöscht.'); }
+    catch (e) { err.textContent = e.message; }
+  });
+  api('admin/vorlagen').then(r => { saved = r.templates || []; const v = tpl.value; fillTpl(); tpl.value = v; tplField.hidden = !cons.length && !saved.length; }).catch(() => {});
+  const showPreview = p => {
+    const rows = p.changes.map(c => el('li', null, el('span', { text: c.what }), c.name ? ' „' + c.name + '“' : '', ': ', el('s', { text: stampTxt(c.from) }), ' → ', el('b', { text: stampTxt(c.to) })));
+    preview.replaceChildren(el('div', { class: 'card', style: 'background:var(--surface-2)' },
+      el('h3', { style: 'margin:0 0 6px', text: 'Vorschau: verschobene Termine' }),
+      el('p', { class: 'help', text: p.offsetDays === 0 ? 'Gleicher erster Tag – die Termine bleiben.' : p.offsetDays > 0 ? 'Alle Termine ' + p.offsetDays + ' Tage später.' : 'Alle Termine ' + (-p.offsetDays) + ' Tage früher.' }),
+      rows.length ? el('ul', { class: 'tpl-list' }, rows) : el('p', { class: 'help', text: 'Die Vorlage hat keine Termine.' }),
+      p.dropped.length ? el('p', { class: 'tpl-warn', role: 'note', text: 'Diese Tage liegen außerhalb der neuen Con und fallen weg: ' + p.dropped.map(stampTxt).join(', ') }) : null,
+      el('p', { class: 'help', text: 'Die Anmeldung bleibt zu, Essensabfragen auf der Pinnwand kommen ausgeschaltet. Bitte prüfen und dann anlegen.' })));
+    save.textContent = 'So anlegen';
+    preview.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  };
+  const tplField = el('div', { class: 'f', hidden: !cons.length }, el('label', { for: 'n-tpl', text: 'Einstellungen übernehmen von' }), tpl,
+      el('p', { class: 'help', text: 'Übernimmt Aussehen, Module, Räume und Tische, die Anmeldung mit Texten, Preisen, Tarifen und Zimmern, den Essensplan mit Essensabfragen, die Ansprechpersonen für den Aushang und das automatische Löschen. Termine werden um den Abstand der ersten Tage verschoben – vor dem Anlegen gibt es eine Vorschau. Personen, Anmeldungen, PINs, Mails und Nachrichten bleiben bei der alten Con.' }), del);
   const form = el('form', { class: 'card narrow', novalidate: true },
     el('h2', { style: 'margin:0', text: 'Neue Con' }), err,
-    cons.length ? el('div', { class: 'f' }, el('label', { for: 'n-tpl', text: 'Einstellungen übernehmen von' }), tpl, el('p', { class: 'help', text: 'Übernimmt Räume, Untertitel, Logo, Favicon, Farbschema, „Mitspielen nur während der Con“, die Module sowie Zimmerarten und Einstellungen der Anmeldung (ohne Termine). Tische, Personen, Anmeldungen und Nachrichten bleiben bei der alten Con.' })) : null,
+    tplField,
     ...con.nodes,
     el('label', { class: 'f', style: 'display:flex;gap:10px;align-items:center;font-weight:600' }, visible, 'Gleich für alle sichtbar (sonst Entwurf)'),
+    preview,
     el('div', { class: 'row' }, el('a', { class: 'btn btn-ghost', href: '#/', text: 'Abbrechen' }), save));
+  form.addEventListener('input', reset);
   form.addEventListener('submit', async ev => {
     ev.preventDefault(); err.textContent = ''; save.disabled = true;
-    try { await api('cons', { ...con.values(), status: visible.checked ? 'active' : 'draft', copyFrom: tpl.value || undefined }); toast('Con angelegt.'); location.hash = '#/'; await load(); }
+    const body = { ...con.values(), status: visible.checked ? 'active' : 'draft', copyFrom: tpl.value || undefined };
+    try {
+      // mit Vorlage: erst die Vorschau, beim zweiten Klick anlegen
+      if (tpl.value && shown !== key()) { const r = await api('cons', { ...body, dryRun: true }); shown = key(); showPreview(r.preview); return; }
+      await api('cons', body); toast('Con angelegt.'); location.hash = '#/'; await load();
+    }
     catch (e) { err.textContent = e.message; if (e.status === 401) logout(true); }
     finally { save.disabled = false; }
   });

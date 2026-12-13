@@ -3,17 +3,18 @@
   const CTX = Object.freeze({
     // Werkzeuge
     $, el, btn, icon, toast, confirmDialog, pinInput, loginPrompt, personPicker, nameInputs, nameFromInputs, claimMsg,
-    nameKey, gameKey, norm, withNick, fmtWhen, whenTxt, plural, isQuizName, DAYS, SHORT, dayKeys,
+    nameKey, gameKey, norm, withNick, fmtWhen, whenTxt, plural, isQuizName, DAYS, SHORT,
     // Schnittstelle zum Server
     backend, call, auth,
     // Zustand (nur lesen)
     get tables(){ return tables; }, get INFOS(){ return INFOS; }, get conOver(){ return conOver; }, get adminKey(){ return adminKey; },
+    get dayKeys(){ return dayKeys; }, // Con-Tage kommen erst mit dem ersten Abruf (vorher Do–So)
     closedBoard, nameMode, modOn, free, endOf, whereOf, anyOpen,
     // Aktionen des Kerns
     render, refresh, forceRefresh: () => { lastJson = ''; return refresh(); }, focusTable, openNew, renderMsgHint, updateGameList,
   });
   /** Dateien der Module und welches Modul sie einschaltet („Spiele & Flohmarkt“ enthält die Nachrichten, daher mit der Pinnwand). */
-  const MODULE_FILES = [['chat', 'chat'], ['statistik', 'statistik'], ['essen', 'essen'], ['spiele', 'pinnwand']];
+  const MODULE_FILES = [['chat', 'chat'], ['statistik', 'statistik'], ['essen', 'essen'], ['spiele', 'pinnwand'], ['spielpartner', 'spielpartner']];
   const modRequested = new Set();
   /** Eingeschaltete Module nachladen – erst nach bestätigtem Zugang (Aufruf nach dem ersten erfolgreichen Abruf). */
   function loadModules(){
@@ -37,6 +38,7 @@
     if (p.admin && String(p.admin) !== adminKey) await enableAdmin(String(p.admin)); // schon aktiv (z. B. Home-Bildschirm-App) → kein erneuter Hinweis
     paramsDone = true; syncAddress(true);
     if (p.t) focusTable(String(p.t));
+    else if (p.tisch) openSpotLater(String(p.tisch)); // Tischaufsteller mit QR-Code (auch erst nach dem Anmelden)
   });
 
   /* ---------- Kleine Handys: Filterzeile beim Herunterscrollen einklappen ---------- */

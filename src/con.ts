@@ -1,4 +1,5 @@
 import type { Env } from './env';
+import { captureBeforeDelete } from './kennzahlen';
 import { ApiError, bearer } from './http';
 import { sha256Hex } from './crypto';
 import { datePlus, whenText, zonedMs } from './tz';
@@ -38,7 +39,9 @@ export interface TableFields { room: boolean;
   /** Feld „Tisch“: Auswahl aus der Tischliste (Standard aus) */
   spot: boolean; duration: boolean; description: boolean; extra: ExtraField; extra2: ExtraField; extra3: ExtraField;
   /** Dauerspiele (über mehrere Tage) dürfen alle eröffnen – sonst nur Orga/Admin */
-  multiDayAll: boolean }
+  multiDayAll: boolean;
+  /** Standardfelder für „Spielpartner finden“: Schwierigkeit, „Ich erkläre die Regeln“ (Standard aus) */
+  level: boolean; explains: boolean }
 /** Die drei eigenen Felder (Spalten in game_tables, Schlüssel in tableFields) */
 export const EXTRA_KEYS = ['extra', 'extra2', 'extra3'] as const;
 export type ExtraKey = typeof EXTRA_KEYS[number];
@@ -48,7 +51,7 @@ export function tableFieldsOf(v: unknown): TableFields {
     const x = (raw && typeof raw === 'object' ? raw : {}) as Record<string, any>, label = typeof x.label === 'string' ? x.label.trim().slice(0, 20) : '';
     return { on: x.on === true && !!label, label, required: x.required === true };
   };
-  return { room: f.room !== false, spot: f.spot === true, duration: f.duration !== false, description: f.description !== false, extra: one(f.extra), extra2: one(f.extra2), extra3: one(f.extra3), multiDayAll: f.multiDayAll === true };
+  return { room: f.room !== false, spot: f.spot === true, duration: f.duration !== false, description: f.description !== false, extra: one(f.extra), extra2: one(f.extra2), extra3: one(f.extra3), multiDayAll: f.multiDayAll === true, level: f.level === true, explains: f.explains === true };
 }
 /** Eigene Felder eines Tisches als „Beschriftung Wert“ (nur ausgefüllte; ausgeschaltete Felder zeigen ihren alten Wert weiter). */
 export const extrasText = (F: TableFields, t: Record<string, unknown>) =>
@@ -191,7 +194,12 @@ export function deleteConStmts(env: Env, id: string): D1PreparedStatement[] {
     env.DB.prepare('DELETE FROM game_wishes WHERE con_id = ?').bind(id),
     env.DB.prepare('DELETE FROM game_interest WHERE con_id = ?').bind(id),
     env.DB.prepare('DELETE FROM brought_games WHERE con_id = ?').bind(id),
+    env.DB.prepare('DELETE FROM runde_einladung WHERE con_id = ?').bind(id), // vor den Tischen (Fremdschlüssel)
     env.DB.prepare('DELETE FROM game_tables WHERE con_id = ?').bind(id),
+    env.DB.prepare('DELETE FROM calendar_keys WHERE con_id = ?').bind(id),
+    env.DB.prepare('DELETE FROM notify_prefs WHERE con_id = ?').bind(id),
+    env.DB.prepare('DELETE FROM runde_gesucht WHERE con_id = ?').bind(id),
+    env.DB.prepare('DELETE FROM programme WHERE con_id = ?').bind(id),
     env.DB.prepare('DELETE FROM people WHERE con_id = ?').bind(id),
     env.DB.prepare('DELETE FROM cons WHERE id = ?').bind(id),
   ];
@@ -202,7 +210,7 @@ export async function autoDeleteArchived(env: Env, now = Date.now()): Promise<st
   if (!months) return [];
   const { results } = await env.DB.prepare("SELECT id, slug, status, archived_ms FROM cons WHERE status = 'archived' AND archived_ms IS NOT NULL").all<{ id: string; slug: string; status: string; archived_ms: number }>();
   const due = results.filter(c => { const at = deleteAtMs(c, months); return at !== null && now >= at; });
-  for (const c of due) await env.DB.batch(deleteConStmts(env, c.id));
+  for (const c of due) { await captureBeforeDelete(env, c.id); await env.DB.batch(deleteConStmts(env, c.id)); }
   return due.map(c => c.slug);
 }
 

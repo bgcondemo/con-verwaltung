@@ -2,7 +2,7 @@
 // Spieltisch-Pinnwand (Kern): Oberfläche /c/<kürzel>, spricht über die Brücke con-api.js mit der Schnittstelle.
 (() => {
   'use strict';
-  const PINNWAND_BUILD = 'cd48cbcbf64d';
+  const PINNWAND_BUILD = '8d705167c8ff';
 
   // ===== 00-kern.js =====
   const $ = id => document.getElementById(id);
@@ -132,7 +132,7 @@
   const whereOf = t => [t.raum ? roomLabel(t.raum) : '', t.tisch ? spotLabel(t.tisch) : '', ...EXTRAS.map(k => t[k] ? ((FIELDS[k] || OFF).label ? FIELDS[k].label + ' ' : '') + t[k] : '')].filter(Boolean).join(' · ');
   function applyFields(f){
     if (f && typeof f === 'object') FIELDS = { ...FIELDS, ...f };
-    $('raum-f').hidden = !FIELDS.room; $('tisch-f').hidden = !FIELDS.spot; $('beschreibung-f').hidden = !FIELDS.description; syncMulti();
+    $('raum-f').hidden = !FIELDS.room; $('tisch-f').hidden = !FIELDS.spot; syncRoomsChip(); $('level-f').hidden = !FIELDS.level; $('explains-f').hidden = !FIELDS.explains; $('beschreibung-f').hidden = !FIELDS.description; syncMulti();
     EXTRAS.forEach(k => { const x = FIELDS[k] || OFF; $(k + '-f').hidden = !x.on; $(k + '-l').textContent = x.label || 'Feld'; $(k + '-opt').hidden = !!x.required; });
   }
   let conOver = false, eventInfo = null, statsAutoOpened = false;
@@ -176,7 +176,7 @@
     return {
       hard: other.filter(x => x.teilnehmer.some(p => p.me)),
       soft: other.filter(x => !x.teilnehmer.some(p => p.me) && (x.warteliste || []).some(p => p.me)),
-      meals: mealClashOn() ? mealSpans().filter(m => overlap(s, e, m.s, m.e)) : [],
+      meals: mealClashOn() ? [...mealSpans(), ...((INFOS && INFOS.programm) || []).map(p => ({label: p.title, s: p.startMs, e: p.endMs}))].filter(m => overlap(s, e, m.s, m.e)) : [],
     };
   }
   function clashText(c){
@@ -304,7 +304,14 @@
   }
 
   /* ---------- Deine nächste Partie ---------- */
-  function renderNextUp(){ renderNextUpInner(); renderMsgHint(); renderPushHint(); renderMealHint(); }
+  function renderNextUp(){ renderNextUpInner(); renderMsgHint(); renderPushHint(); renderMealHint(); renderSeekHint(); }
+  function renderSeekHint(){
+    const old = $('seek-hint'); if (old) old.remove();
+    if (!loaded) return;
+    const row = modCall('spielpartner', 'hint'); // Modul „Spielpartner“: „Erste Con? Hier findest du eine Runde …“
+    if (!row) return;
+    row.id = 'seek-hint'; const box = $('next-up'); box.hidden = false; box.append(row);
+  }
   function renderMealHint(){
     const old = $('meal-hint'); if (old) old.remove();
     if (!loaded) return;
@@ -361,6 +368,64 @@
     const yes = await confirmDialog('Benachrichtigungen einschalten?', why + (iosTab ? '\n\nAuf dem iPhone geht das nur in der App auf dem Home-Bildschirm.' : '') + '\n\nÄndern kannst du das jederzeit unter „Anmelden & Benachrichtigungen“.', iosTab ? 'Zeig mir, wie' : 'Einschalten', false, 'Nicht jetzt');
     if (yes) enablePush(); else if (!iosTab) { ls.set(KEY_PUSH, 'off'); renderPushHint(); }
   }
+  /* ---------- Favoriten: Stern am Spielnamen (= „Will ich spielen“ bzw. Wunschspiel), Modul „Mitgebrachte Spiele“ ---------- */
+  let favs = null, favLoading = null, favWho = '';
+  const favsOn = () => modOn('spiele') && backend.myPeople().length > 0;
+  async function loadFavs(force){
+    const who = backend.myPeople().map(p => p.id).sort().join(',');
+    if (!favsOn()) { favs = null; favWho = ''; return false; }
+    if (favs && !force && who === favWho) return false;
+    if (!favLoading) favLoading = backend.myGameInterest().then(m => { favs = m; favWho = who; }).catch(() => {}).finally(() => { favLoading = null; });
+    await favLoading; return true;
+  }
+  window.addEventListener('cv-favs', () => { loadFavs(true).then(ch => { if (ch && !anyOpen()) render(); }); });
+  function favStar(title){
+    const k = gameKey(title), on = !!(favs && favs.keys.has(k));
+    const b = el('button', 'fav-star'); b.type = 'button'; b.setAttribute('aria-pressed', String(on));
+    b.setAttribute('aria-label', (on ? 'Nicht mehr merken: ' : 'Als Favorit merken: ') + title); b.title = on ? 'Favorit – nicht mehr merken' : 'Als Favorit merken';
+    b.textContent = on ? '★' : '☆';
+    b.addEventListener('click', async e => {
+      e.stopPropagation();
+      if (!favs) await loadFavs(true);
+      if (!favs || !favs.allowed) { toast(favs ? favs.why : 'Bitte zuerst mit Name und PIN anmelden.', true, 8000); return; }
+      b.disabled = true;
+      try {
+        const r = await backend.setFavorite(favs.personId, title, !on);
+        if (r.on) favs.keys.add(k); else favs.keys.delete(k);
+        const first = r.on && !ls.get(KP + 'favHint'); if (first) ls.set(KP + 'favHint', '1');
+        if (!r.on) toast('Nicht mehr gemerkt.');
+        else if (first) toast(r.wished ? '⭐ Gemerkt – und als Wunschspiel eingetragen. Benachrichtigungen dazu unter „Anmelden & Benachrichtigungen“.' : '⭐ Gemerkt. Benachrichtigungen dazu unter „Anmelden & Benachrichtigungen“.', false, 8000);
+        else toast(r.wished ? '⭐ Gemerkt – und als Wunschspiel eingetragen.' : '⭐ Gemerkt.');
+        render();
+      } catch (err) { toast(err.message, true, 7000); b.disabled = false; }
+    });
+    return b;
+  }
+
+  /* Was soll außerdem kommen? Favoriten (neuer Tisch, Platz frei) und Erinnerung vor eigenen Partien – Standard aus. */
+  async function renderPushPrefs(on){
+    let box = $('push-prefs');
+    if (!box) { box = el('div', 'np-box'); box.id = 'push-prefs'; $('push-actions').after(box); }
+    box.replaceChildren(); if (!on) return;
+    let p; try { p = await backend.notifyPrefs(); } catch (_) { return; }
+    const save = async ch => {
+      Object.assign(p, ch);
+      try { await backend.setNotifyPrefs({ favNew: p.favNew, favFree: p.favFree, remindMin: p.remindMin }); toast('Gespeichert.'); }
+      catch (e) { toast(e.message, true); }
+    };
+    box.append(el('p', 'np-h', 'Außerdem benachrichtigen:'));
+    const chk = (key, label) => {
+      const l = el('label', 'np-row'), c = el('input'); c.type = 'checkbox'; c.checked = !!p[key];
+      c.addEventListener('change', () => save({ [key]: c.checked })); l.append(c, el('span', null, label)); box.append(l);
+    };
+    if (p.favorites) { chk('favNew', 'Neuer Tisch mit einem meiner Favoriten ★'); chk('favFree', 'Platz frei an einem Tisch mit Favorit'); }
+    const row = el('label', 'np-row np-sel'), s = el('select');
+    [['0', 'Keine Erinnerung'], ['30', '30 Minuten vor eigenen Partien'], ['60', '60 Minuten vor eigenen Partien']].forEach(([v, t]) => { const o = el('option', null, t); o.value = v; s.append(o); });
+    s.value = String(p.remindMin || 0); s.addEventListener('change', () => save({ remindMin: Number(s.value) }));
+    row.append(el('span', null, 'Erinnerung'), s); box.append(row);
+    box.append(el('p', 'help', 'Gilt für alle, die auf diesem Gerät angemeldet sind. Nachrücken, Mitteilungen der Orga und Essensabfragen kommen immer.'));
+  }
+
   /* Benachrichtigungen im Dialog „Wiedererkennung & PIN“: Zustand, Einschalten, Test, Ausschalten – jederzeit erreichbar */
   async function renderPushSec(){
     const sec = $('push-sec'), st = $('push-state'), acts = $('push-actions');
@@ -372,8 +437,8 @@
     let sub = null; try { sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription(); } catch (_) {}
     const on = sub && Notification.permission === 'granted';
     const b = (t, cls, fn) => { const x = el('button', 'btn btn-sm ' + cls, t); x.type = 'button'; x.addEventListener('click', () => fn(x)); acts.append(x); return x; };
-    if (!on) { say('Aus. Einschalten, um zu erfahren, wenn du nachrückst oder die Orga etwas mitteilt.'); b('Einschalten', 'btn-primary', () => enablePush()); return; }
-    say('An auf diesem Gerät.');
+    if (!on) { say('Aus. Einschalten, um zu erfahren, wenn du nachrückst oder die Orga etwas mitteilt.'); b('Einschalten', 'btn-primary', () => enablePush()); renderPushPrefs(false); return; }
+    say('An auf diesem Gerät.'); renderPushPrefs(true);
     b('Test senden', 'btn-soft', async x => {
       x.disabled = true;
       try {
@@ -677,7 +742,8 @@
     if (isQuizName(t.spiel)) top.append(el('span','badge quiz','🍻 Quiz'));
     if (isBotcName(t.spiel)) top.append(el('span','badge botc','🩸 Clocktower'));
 
-    const title = noTr(el('h3','game', t.spiel));
+    const title = el('div', 'game-row'); title.append(noTr(el('h3','game', t.spiel)));
+    if (!arch && favsOn()) title.append(favStar(t.spiel));
     const meta = el('div','meta');
     // Startzeit hervorgehoben (Farbschema, fett), Dauer normal dahinter
     const s1 = el('span', 'start');
@@ -685,6 +751,8 @@
     else s1.append(icon('clock'), el('b', 'when', (allDays() || arch ? SHORT[t.tag]+', ' : '')+t.uhrzeit+' Uhr'), FIELDS.duration ? ' · ca. ' + durTxt(t.dauerMin) : '');
     const s2 = el('span'); s2.append(icon('pin'), whereOf(t));
     meta.append(s1); if (whereOf(t)) meta.append(s2);
+    // Spielpartner-Felder: Schwierigkeit und „Regeln werden erklärt“
+    if (t.level || t.erklaert) { const s3 = el('span', 'lv'); s3.append([t.level ? 'Schwierigkeit: ' + t.level : '', t.erklaert ? 'Regeln werden erklärt' : ''].filter(Boolean).join(' · ')); meta.append(s3); }
 
     // Kartenkopf (immer sichtbar, antippen = Details auf/zu) und ausklappbare Details.
     const open = cardOpen(t), head = el('div','card-head'), det = el('div','card-details'); det.id = 'det-' + t.id; det.hidden = !open;
@@ -821,6 +889,8 @@
       actions.append(quickManage);
       actions.append(btn('Verwalten','btn-soft btn-sm', () => openManage(t), 'cog'));
     }
+    const sp = (t.own || t.owner) && !closed && !ended && !conOver ? modCall('spielpartner', 'cardHint', t) : null; // Modul „Spielpartner“: Suchende einladen
+    if (sp) c.append(sp);
     if (actions.childElementCount) c.append(actions);
     return c;
   }
@@ -884,7 +954,7 @@
     try {
       let data, lun;
       if (Array.isArray(given)) { data = given; lun = givenLunch || null; }
-      else { const b = await call('getBoard', auth()); data = b.tables; lun = b.mittag || null; applyInfos(b.infos, b.seenAt); }
+      else { const b = await call('getBoard', auth()); data = b.tables; lun = b.mittag || null; applyInfos(b.infos, b.seenAt); offlineSaved(b.infos); }
       const json = JSON.stringify([data, lun, backend.mealPolls()]);
       const first = !gotServer; loaded = true; gotServer = true;
       document.body.classList.remove('pending'); // Zugang bestätigt
@@ -892,14 +962,15 @@
       setTimeout(() => { checkReminders(); checkCalChanges(); }, 0);
       $('status').classList.remove('stale');
       if (first && !userPickedDay && !todayKey) { const k = dayKeys.find(k => data.some(t => t.tag === k)); if (k) active = k; }
-      if (json !== lastJson || first) { lastJson = json; tables = data; lunch = lun; updateGameList(); if (!anyOpen()) render(); else { pendingRender = true; if ($('groupmodal').open) renderGroups(); } }
+      if (json !== lastJson || first) { if (!first) planBoardChanged(); lastJson = json; tables = data; lunch = lun; updateGameList(); roomsBoardChanged(); if (!anyOpen()) render(); else { pendingRender = true; if ($('groupmodal').open) renderGroups(); } }
       if (archiveMode && !archiveLoading) loadArchive();
       if (paramsDone) syncAddress(); // erst nach Übernahme der neuen Daten
-      syncPins(); syncPush();
+      syncOffBar(null); syncPins(); syncPush(); loadFavs().then(ch => { if (ch && !anyOpen()) render(); });
       $('status').classList.remove('err');
       $('status-txt').textContent = 'Aktualisiert '+fmtClock(Date.now());
       loadModules(); // Zugang bestätigt: eingeschaltete Module nachladen
       modCall('spiele', 'onBoard');
+      modCall('spielpartner', 'onBoard');
       if (manual) toast('Auf dem neuesten Stand');
     } catch (e) {
       if (gateShown || (e && e.data && e.data.closed)) return; // Zugangsseite statt Fehlermeldung
@@ -909,6 +980,8 @@
         if (backend.myPeople().length || adminKey) loadCache(); else clearCache();
         document.body.classList.remove('pending');
       }
+      if (!gotServer && backend.myPeople().length) offlineInfos();
+      syncOffBar(e);
       $('status').classList.add('err'); $('status-txt').textContent = cachedAt && !gotServer ? 'Offline · Stand ' + fmtClock(cachedAt) + ' Uhr' : 'Aktualisierung fehlgeschlagen';
       if (manual || !loaded) toast('Keine Verbindung: '+e.message, true);
       if (!loaded) { loaded = true; render(); }
@@ -941,7 +1014,7 @@
   document.querySelectorAll('dialog').forEach(d => d.addEventListener('close', () => { if (pendingRender && !anyOpen()) { pendingRender = false; render(); } }));
 
   // Schreiben + neue Liste in einem Server-Aufruf. Liefert {result, tables}; die Liste übernimmt danach applyList().
-  const write = (fn, ...args) => call('writeAndList', fn, args, auth());
+  const write = (fn, ...args) => { if (!navigator.onLine) return Promise.reject(new Error('Offline – Ändern geht erst wieder mit Verbindung.')); return call('writeAndList', fn, args, auth()); };
   const applyList = r => refresh(false, r && r.tables, r && r.mittag);
   // Sofort-Anzeige: Änderung erst lokal zeigen, dann speichern; bei Fehler zurück auf den Server-Stand.
   function optimistic(id, mutate){
@@ -1156,7 +1229,7 @@
     $('spiel').value = t.spiel; setRadio('tag', t.tag); $('uhrzeit').value = String(t.uhrzeit).slice(0,5); syncQuick(); ensureRoom(t.raum); setRadio('raum', t.raum); maxSp = t.maxSpieler; syncQuiz();
     $('dauer').value = t.dauer ? 120 : Number(t.dauerMin) || 120; syncDauer();
     $('multi').checked = !!t.dauer; if (t.dauer) { $('bis-tag').value = t.bisTag; $('bis-uhrzeit').value = t.bisUhrzeit; } syncMulti();
-    fillSpots(t.tisch || ''); $('beschreibung').value = t.beschreibung || ''; EXTRAS.forEach(k => { $(k).value = t[k] || ''; }); $('mitleitung').value = t.mitleitung || ''; $('ersteller').value = t.ersteller; $('creator-fields').hidden = true;
+    fillSpots(t.tisch || ''); $('level').value = t.level || ''; $('explains').checked = !!t.erklaert; $('beschreibung').value = t.beschreibung || ''; EXTRAS.forEach(k => { $(k).value = t[k] || ''; }); $('mitleitung').value = t.mitleitung || ''; $('ersteller').value = t.ersteller; $('creator-fields').hidden = true;
     $('modal-title').textContent = 'Spieltisch bearbeiten'; $('save').textContent = 'Änderungen speichern'; $('modal-error').textContent = '';
     syncClash(); showTableModal(); growDesc(); centerSelectedQuick();
   }
@@ -1420,7 +1493,7 @@
   function applyInfos(i, seen){
     if (!i || !Array.isArray(i.meldungen)) return;
     if (seen !== undefined) { serverSeen = Math.max(serverSeen, Number(seen) || 0); boardSeen = true; }
-    INFOS = {meldungen: i.meldungen, essen: i.essen || {}, plan: i.plan || null, menu: i.menu || {}, cooking: i.cooking || null};
+    INFOS = {meldungen: i.meldungen, essen: i.essen || {}, plan: i.plan || null, menu: i.menu || {}, cooking: i.cooking || null, programm: i.programm || []};
     // Gelesen-Liste auf vorhandene Mitteilungen kürzen
     const ids = INFOS.meldungen.map(m => m.id), r = readIds().filter(x => ids.includes(x)); ls.set(KEY_READ, JSON.stringify(r));
     renderNews();
@@ -1543,6 +1616,9 @@
     });
     if (adminKey) { const a = el('a', 'btn btn-soft btn-sm', 'Mitteilungen bearbeiten'); a.href = VW + '#infos'; s1.append(a); }
     body.append(s1);
+    // Programm der Con (Pinnwand › Programm)
+    const sp = programmeSection();
+    if (sp) { if (adminKey) { const a = el('a', 'btn btn-soft btn-sm', 'Programm bearbeiten'); a.href = VW + '#programm'; sp.append(a); } body.append(sp); }
     // Essenszeiten je Con-Tag
     const s2 = el('section', 'inf-sec'), head = el('div'); head.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px';
     const h3 = el('h3', null, 'Essenszeiten'); h3.style.margin = '0'; head.append(h3);
@@ -1632,7 +1708,7 @@
   function applyEventInfo(info){
     if (!info) return;
     eventInfo = info;
-    setRooms(info.rooms); setSpots(info.spots); setDays(info.days); applyLook(info.look); if (info.infos && !boardSeen) INFOS = {meldungen: info.infos.meldungen || [], essen: info.infos.essen || {}, plan: info.infos.plan || null, menu: info.infos.menu || {}, cooking: info.infos.cooking || null};
+    setRooms(info.rooms); setSpots(info.spots); setDays(info.days); applyLook(info.look); if (info.infos && !boardSeen) INFOS = {meldungen: info.infos.meldungen || [], essen: info.infos.essen || {}, plan: info.infos.plan || null, menu: info.infos.menu || {}, cooking: info.infos.cooking || null, programm: info.infos.programm || []};
     if (info.url) APP_URL = info.url;
     conOver = Date.now() >= overAt(info); // Sonntag eine Stunde nach Con-Ende (So 13:00)
     document.body.classList.toggle('over', conOver);
@@ -2097,16 +2173,20 @@
   // im Orga-Modus in der Adresse, damit „Zum Home-Bildschirm“ (eigener Speicher auf dem iPhone) den Orga-Modus mitnimmt.
   // Tische (Liste der Orga; ohne Liste freier Text). Belegt = gleicher Tag, Zeiten überschneiden sich.
   let SPOTS = [];
-  function setSpots(list){ if (Array.isArray(list)) { SPOTS = list; fillSpots(); } }
+  function setSpots(list){ if (Array.isArray(list)) { SPOTS = list; fillSpots(); roomsBoardChanged(); } }
   function fillSpots(keep){
-    const sel = $('tisch'), txt = $('tisch-txt'), cur = keep !== undefined ? keep : (SPOTS.length ? sel.value : txt.value);
+    const sel = $('tisch'), txt = $('tisch-txt'), cur0 = keep !== undefined ? keep : (SPOTS.length ? sel.value : txt.value);
     sel.hidden = !SPOTS.length; txt.hidden = !!SPOTS.length; $('tisch-help').hidden = !SPOTS.length;
-    if (!SPOTS.length) { txt.value = cur || ''; return; }
+    if (!SPOTS.length) { txt.value = cur0 || ''; return; }
     let tag = radio('tag'), mins = null; try { mins = toMin(normalizedTime($('uhrzeit').value)); } catch (_) {}
     const dur = Number($('dauer').value) || 120, multi = $('multi').checked;
     const busy = name => multi || !tag || mins === null ? null : tables.find(x => x.id !== editing && !x.dauer && x.tisch === name && x.tag === tag
       && toMin(x.uhrzeit) < mins + dur && mins < toMin(x.uhrzeit) + (Number(x.dauerMin) || 120));
-    const names = SPOTS.map(s => s.name); if (cur && !names.includes(cur)) names.push(cur);
+    // Tische mit festem Raum nur in diesem Raum (leer = in jedem Raum; ohne Feld „Raum“ alle)
+    const room = FIELDS.room !== false ? (radio('raum') || '') : '';
+    // gewählter Tisch steht in einem anderen Raum: Auswahl zurücksetzen (beim Bearbeiten bleibt der bisherige Tisch)
+    const cs = SPOTS.find(x => x.name === cur0), cur = keep === undefined && cs && cs.room && room && cs.room !== room ? '' : cur0;
+    const names = SPOTS.filter(s => !room || !s.room || s.room === room).map(s => s.name); if (cur && !names.includes(cur)) names.push(cur);
     sel.replaceChildren(el('option', null, '– noch offen –'), ...names.map(n => {
       const s = SPOTS.find(x => x.name === n), b = busy(n), o = el('option', null, spotLabel(n) + (s && s.hint ? ' (' + s.hint + ')' : '') + (b ? ' – belegt: ' + b.spiel + ' ab ' + b.uhrzeit : ''));
       o.value = n; return o;
@@ -2114,7 +2194,7 @@
     sel.firstChild.value = ''; sel.value = cur || '';
   }
   const spotValue = () => (SPOTS.length ? $('tisch').value : $('tisch-txt').value).trim();
-  ['tag-seg', 'quick-times'].forEach(id => $(id).addEventListener('change', () => fillSpots()));
+  ['tag-seg', 'quick-times', 'rooms'].forEach(id => $(id).addEventListener('change', () => fillSpots()));
   $('quick-times').addEventListener('click', () => fillSpots());
   ['uhrzeit', 'dauer'].forEach(id => $(id).addEventListener('input', () => fillSpots()));
   $('multi').addEventListener('change', () => fillSpots());
@@ -2170,7 +2250,7 @@
       const multi = !$('multi-f').hidden && $('multi').checked;
       const bisUhrzeit = multi ? normalizedTime(need('bis-uhrzeit', 'Bitte angeben, bis wann das Dauerspiel läuft.')) : '';
       if (multi && dayKeys.indexOf($('bis-tag').value) < dayKeys.indexOf(radio('tag'))) throw new Error('Das Dauerspiel kann nicht vor seinem Beginn enden – bitte einen späteren Tag wählen.');
-      data = { dauer: multi, bisTag: multi ? $('bis-tag').value : '', bisUhrzeit,spiel, tag:radio('tag'), uhrzeit, raum:radio('raum') || '', tisch: FIELDS.spot ? spotValue() : undefined, extra:$('extra').value.trim(), extra2:$('extra2').value.trim(), extra3:$('extra3').value.trim(), maxSpieler:maxSp, dauerMin:Number($('dauer').value), ersteller, pin, nickname: pin ? $('erstellernick').value.trim() : '', mitspielen:$('mitspielen').checked, beschreibung:$('beschreibung').value, mitleitung:hasMitleitung(spiel) ? $('mitleitung').value.trim().replace(/\s+/g, ' ') : '', kommentar:$('kommentar').value, copyFrom};
+      data = { dauer: multi, bisTag: multi ? $('bis-tag').value : '', bisUhrzeit,spiel, tag:radio('tag'), uhrzeit, raum:radio('raum') || '', tisch: FIELDS.spot ? spotValue() : undefined, extra:$('extra').value.trim(), extra2:$('extra2').value.trim(), extra3:$('extra3').value.trim(), level: FIELDS.level ? $('level').value : undefined, erklaert: FIELDS.explains ? $('explains').checked : undefined, maxSpieler:maxSp, dauerMin:Number($('dauer').value), ersteller, pin, nickname: pin ? $('erstellernick').value.trim() : '', mitspielen:$('mitspielen').checked, beschreibung:$('beschreibung').value, mitleitung:hasMitleitung(spiel) ? $('mitleitung').value.trim().replace(/\s+/g, ' ') : '', kommentar:$('kommentar').value, copyFrom};
     } catch (e) {
       if (e.pinName) { askPin(e.pinName, () => $('editform').requestSubmit()); return; }
       if (e.claimName) { askClaim(e.claimName, () => $('erstellerpin').value.trim(), () => $('editform').requestSubmit(), m => { $('modal-error').textContent = m; }); return; }
@@ -2264,23 +2344,449 @@
   $('mobile-mine').addEventListener('click', toggleMine);
   const bar = $('bar'); new IntersectionObserver(([e]) => bar.classList.toggle('stuck', e.intersectionRatio < 1), {threshold:[1], rootMargin:'-1px 0px 0px 0px'}).observe(bar);
 
+  // ===== 50-plan.js =====
+  // Eigene Termine liegen nur auf diesem Gerät (localStorage), nie auf dem Server – und stehen daher nicht im Kalender-Abo.
+  const KEY_OWN = KP + 'ownEvents', KEY_PLAN_OPTS = KP + 'planOpts', KEY_PLAN_WHO = KP + 'planWho', calFeedKey = id => KP + 'calFeed.' + id;
+  let planData = {}, planErr = '', planLoading = false, planTick = 0, planAdd = null, planReload = 0, planOffAt = 0;
+  const planOpts = () => Object.assign({meal: true, prog: true, past: false}, readJson(KEY_PLAN_OPTS, {}));
+  const hm = ms => { const p = berlinParts(ms); return p.hour + ':' + p.minute; };
+  const dateOfMs = ms => { const p = berlinParts(ms); return p.year + '-' + p.month + '-' + p.day; };
+  const ownEvents = () => (Array.isArray(readJson(KEY_OWN, [])) ? readJson(KEY_OWN, []) : []).filter(e => e && e.id && e.title && Number(e.startMs));
+  const saveOwn = list => ls.set(KEY_OWN, JSON.stringify(list));
+  const KIND = {host: 'Du leitest', player: 'Du spielst mit', wait: 'Warteliste', meal: 'Essen', programm: 'Programm', own: 'Eigener Termin'};
+  const KIND_IC = {host: '🎲', player: '🎲', wait: '⏳', meal: '🍽️', programm: '📅', own: '📝'};
+
+  /** Wer ist ausgewählt? Eine Person-ID oder 'all' (alle Personen dieses Geräts). */
+  function planWho(){ const mine = backend.myPeople(), w = ls.get(KEY_PLAN_WHO) || 'all'; return w === 'all' || mine.some(p => p.id === w) ? w : 'all'; }
+
+  async function loadPlan(){
+    if (planLoading) return; planLoading = true; planErr = '';
+    try {
+      const out = {};
+      for (const p of backend.myPeople()) out[p.id] = await backend.myPlan(p.id);
+      planData = out; planOffAt = 0; saveOffline('plan', out);
+    } catch (e) {
+      // Ohne Netz: zuletzt gespeicherter Stand (nur Personen, die noch auf dem Gerät angemeldet sind)
+      const c = offline().plan, ids = backend.myPeople().map(p => p.id);
+      if (c && c.data && isOffline(e)) { planData = Object.fromEntries(Object.entries(c.data).filter(([id]) => ids.includes(id))); planOffAt = c.at; }
+      else planErr = e.message || 'Der Plan ließ sich nicht laden.';
+    }
+    finally { planLoading = false; if ($('planmodal').open) renderPlan(); }
+  }
+  /** Termine der Auswahl, zusammengeführt (gleiche Partie bei zwei Personen nur einmal, mit beiden Namen). */
+  function planItems(){
+    const mine = backend.myPeople(), who = planWho(), o = planOpts(), map = new Map();
+    for (const p of mine) {
+      if (who !== 'all' && who !== p.id) continue;
+      for (const i of ((planData[p.id] || {}).items || [])) {
+        if (i.kind === 'meal' && !o.meal) continue;
+        if (i.kind === 'programm' && !o.prog) continue;
+        const prev = map.get(i.uid);
+        if (prev) { if (mine.length > 1 && !prev.names.includes(p.name)) prev.names.push(p.name); continue; }
+        map.set(i.uid, {...i, names: i.kind === 'programm' ? [] : [p.name]});
+      }
+    }
+    // Programm auch ohne angemeldete Person (aus den Infos)
+    if (!mine.length && o.prog) ((INFOS && INFOS.programm) || []).forEach(p => map.set('p-' + p.id, {uid: 'p-' + p.id, kind: 'programm', title: p.title, startMs: p.startMs, endMs: p.endMs, room: p.room, note: p.note, names: []}));
+    ownEvents().forEach(e => map.set('o-' + e.id, {uid: 'o-' + e.id, kind: 'own', ownId: e.id, title: e.title, startMs: Number(e.startMs), endMs: Number(e.endMs) || Number(e.startMs) + 3600e3, room: e.room || '', note: '', names: []}));
+    return [...map.values()].sort((a, b) => a.startMs - b.startMs || a.title.localeCompare(b.title));
+  }
+
+  function openPlan(){
+    planAdd = null; $('planmodal').showModal(); renderPlan(); $('plan-body').scrollTop = 0;
+    loadPlan();
+    clearInterval(planTick); planTick = setInterval(() => { if ($('planmodal').open) renderNextOnly(); else clearInterval(planTick); }, 30000);
+  }
+  $('f-plan').addEventListener('click', openPlan);
+  /** Die Pinnwand hat sich geändert (Live-Verbindung): offenen Plan kurz danach neu laden. */
+  function planBoardChanged(){ if (!$('planmodal').open) return; clearTimeout(planReload); planReload = setTimeout(loadPlan, 1200); }
+
+  function nextBox(items){
+    // Lange Dauerspiele (über mehrere Tage) überspringen – sonst stünde tagelang dasselbe oben
+    const now = Date.now(), soon = items.filter(i => i.endMs > now && !i.multiDay && i.endMs - i.startMs <= 12 * 3600e3);
+    const n = soon.find(i => i.kind !== 'meal') || soon[0];
+    const box = el('div', 'pl-next'); box.id = 'pl-next';
+    if (!n) { box.append(el('b', null, 'Keine Termine mehr')); box.append(el('span', 'help', 'Neue Partien und Programmpunkte erscheinen hier automatisch.')); return box; }
+    const m = Math.round((n.startMs - now) / 60000);
+    box.append(el('span', 'help', 'Als Nächstes'));
+    const b = el('b'); b.append(KIND_IC[n.kind] + ' ', noTr(el('span', null, n.title))); box.append(b);
+    const line = el('div');
+    line.append(el('span', 'cd', m <= 0 ? 'läuft seit ' + fmtDur(-m) : 'in ' + fmtDur(m)), ' · ', el('span', null, DAYS[dateOfMs(n.startMs)]), ', ', el('span', null, hm(n.startMs) + ' Uhr'));
+    if (n.room) line.append(' · ', noTr(el('span', null, n.room)));
+    box.append(line);
+    return box;
+  }
+  function renderNextOnly(){ const old = document.getElementById('pl-next'); if (old) old.replaceWith(nextBox(planItems())); }
+
+  function itemRow(i){
+    const now = Date.now(), r = el('div', 'pl-item' + (i.kind === 'wait' ? ' wait' : '') + (i.endMs <= now ? ' past' : ''));
+    const multi = i.multiDay || dateOfMs(i.endMs - 1) !== dateOfMs(i.startMs);
+    const t = el('span', 't', hm(i.startMs) + '–' + hm(i.endMs));
+    if (multi) { t.append(el('br'), el('small', null, 'bis ' + DAYS[dateOfMs(i.endMs)])); }
+    r.append(t);
+    const w = el('div', 'w'), tag = el('span', 'pl-tag' + (i.kind === 'wait' ? ' wait' : ''), KIND[i.kind]);
+    let title;
+    if (i.tableId && tables.some(t => t.id === i.tableId)) { title = el('button', 'link'); title.type = 'button'; title.append(noTr(el('span', null, i.title))); title.addEventListener('click', () => { $('planmodal').close(); focusTable(i.tableId); }); }
+    else title = noTr(el('b', null, i.title));
+    r.append(tag); w.append(KIND_IC[i.kind] + ' ', title);
+    const sub = [];
+    if (i.room) sub.push(noTr(el('span', null, i.room)));
+    if (i.names && i.names.length && backend.myPeople().length > 1) sub.push(noTr(el('span', null, i.names.join(', '))));
+    if (i.note) sub.push(noTr(el('span', null, i.note)));
+    if (sub.length) { const s = el('small'); sub.forEach((x, k) => { if (k) s.append(' · '); s.append(x); }); w.append(s); }
+    r.append(w);
+    if (i.kind === 'own') {
+      const x = el('button', 'x'); x.type = 'button'; x.setAttribute('aria-label', 'Eigenen Termin löschen'); x.append(icon('x'));
+      x.addEventListener('click', () => { saveOwn(ownEvents().filter(e => e.id !== i.ownId)); renderPlan(); toast('Termin gelöscht.'); });
+      r.append(x);
+    } else r.append(el('span'));
+    return r;
+  }
+
+  function ownForm(){
+    const sec = el('section', 'inf-sec');
+    sec.append(el('h3', null, 'Eigener Termin'));
+    if (!planAdd) {
+      sec.append(el('p', 'help', 'Zum Beispiel Abreise, Treffen oder Pause. Eigene Termine bleiben nur auf diesem Gerät und stehen nicht im Kalender-Abo.'));
+      sec.append(btn('Termin hinzufügen', 'btn-soft btn-sm', () => { planAdd = {}; renderPlan(); const f = document.getElementById('pl-own-t'); if (f) f.focus(); }, 'plus'));
+      return sec;
+    }
+    const f = el('div', 'pl-form'), err = el('div', 'err');
+    const t = el('input'); t.id = 'pl-own-t'; t.maxLength = 80; t.placeholder = 'Was? (z. B. Abreise)'; t.setAttribute('aria-label', 'Was?');
+    const days = CON_DAYS.filter(d => d.date).map(d => d.date), day = el('select'); day.setAttribute('aria-label', 'Tag');
+    days.forEach(d => day.append(new Option(DAYS[d] + ', ' + fmtDate(d), d))); if (days.includes(localDate())) day.value = localDate();
+    const from = el('input'); from.type = 'time'; from.setAttribute('aria-label', 'Von');
+    const to = el('input'); to.type = 'time'; to.setAttribute('aria-label', 'Bis (optional)');
+    const room = el('input'); room.maxLength = 60; room.placeholder = 'Wo? (optional)'; room.setAttribute('aria-label', 'Wo?');
+    f.append(t, day, from, to, room);
+    const save = btn('Speichern', 'btn-primary btn-sm', () => {
+      err.textContent = '';
+      if (!t.value.trim()) { err.textContent = 'Bitte eingeben, was ansteht.'; t.focus(); return; }
+      if (!day.value || !/^\d{2}:\d{2}$/.test(from.value)) { err.textContent = 'Bitte Tag und Uhrzeit wählen.'; from.focus(); return; }
+      const s = berlinMs(day.value, from.value);
+      let e = /^\d{2}:\d{2}$/.test(to.value) ? berlinMs(day.value, to.value) : s + 3600e3;
+      if (e <= s) e += 24 * 3600e3; // über Mitternacht
+      const list = ownEvents(); if (list.length >= 50) { err.textContent = 'Es sind schon 50 eigene Termine gespeichert. Bitte zuerst alte löschen.'; return; }
+      list.push({id: Math.random().toString(36).slice(2, 10), title: t.value.trim().slice(0, 80), startMs: s, endMs: e, room: room.value.trim().slice(0, 60)});
+      saveOwn(list); planAdd = null; renderPlan(); toast('Termin gespeichert (nur auf diesem Gerät).');
+    }, 'check');
+    const cancel = btn('Abbrechen', 'btn-ghost btn-sm', () => { planAdd = null; renderPlan(); });
+    const row = el('div', 'pl-cal'); const rr = el('div', 'row'); rr.append(save, cancel); row.append(rr);
+    sec.append(f, err, row);
+    return sec;
+  }
+
+  function calendarSection(){
+    const sec = el('section', 'inf-sec pl-cal'), mine = backend.myPeople(), who = planWho();
+    sec.append(el('h3', null, 'Im Kalender abonnieren'));
+    if (!mine.length) { sec.append(el('p', 'help', 'Melde dich auf der Pinnwand an (Name und PIN bzw. Konto) – dann kannst du deinen Plan als Kalender abonnieren.')); return sec; }
+    sec.append(el('p', 'help', 'Dein Handy-Kalender holt sich Partien, Warteliste, Essen und Programm selbst und bleibt aktuell. Der Link ist geheim – nicht weitergeben. Eigene Termine stehen nicht darin.'));
+    for (const p of mine) {
+      if (who !== 'all' && who !== p.id) continue;
+      const box = el('div', 'pl-calbox');
+      if (mine.length > 1) box.append(noTr(el('b', null, p.name)));
+      const saved = ls.get(calFeedKey(p.id)), has = !!((planData[p.id] || {}).calendar);
+      const url = saved ? location.origin + saved : '';
+      const row = el('div', 'row');
+      if (has && url) {
+        const inp = el('input'); inp.readOnly = true; inp.value = url; inp.setAttribute('aria-label', 'Kalender-Link'); inp.addEventListener('focus', () => inp.select());
+        box.append(inp);
+        if (isApple) { const open = el('a', 'btn btn-primary btn-sm'); open.href = url.replace(/^https?:/, 'webcal:'); open.append(icon('cal'), 'Im Kalender öffnen'); row.append(open); }
+        row.append(btn('Link kopieren', isApple ? 'btn-soft btn-sm' : 'btn-primary btn-sm', async () => { try { await navigator.clipboard.writeText(url); toast('Link kopiert – im Kalender als Abo hinzufügen.'); } catch (_) { inp.select(); } }));
+        if (!isApple) box.append(el('p', 'help', 'Google Kalender: am Computer unter „Weitere Kalender“ › „Per URL“ den Link einfügen – danach erscheint er auch auf dem Handy.'));
+      } else if (has) box.append(el('p', 'help', 'Für diese Person gibt es schon ein Abo (von einem anderen Gerät). Den Link kennt nur das Gerät, das ihn erzeugt hat – hier einen neuen erzeugen macht den alten ungültig.'));
+      const make = btn(has ? 'Neuen Link erzeugen' : 'Kalender-Link erzeugen', has ? 'btn-ghost btn-sm' : 'btn-primary btn-sm', async () => {
+        if (has && !(await confirmDialog('Neuen Link erzeugen?', 'Der bisherige Link hört auf zu funktionieren – auch in Kalendern, die ihn schon abonniert haben.', 'Neuen Link erzeugen'))) return;
+        make.disabled = true;
+        try { const r = await backend.calendarKey(p.id); ls.set(calFeedKey(p.id), r.path); (planData[p.id] = planData[p.id] || {items: []}).calendar = {createdMs: Date.now()}; renderPlan(); toast('Kalender-Link ist bereit.'); }
+        catch (e) { toast(e.message, true); } finally { make.disabled = false; }
+      }, has ? 'refresh' : 'cal');
+      row.append(make);
+      if (has) {
+        const off = btn('Abo beenden', 'btn-ghost btn-sm', async () => {
+          if (!(await confirmDialog('Kalender-Abo beenden?', 'Der Link hört auf zu funktionieren; der Kalender zeigt die Termine nicht mehr.', 'Abo beenden', true))) return;
+          off.disabled = true;
+          try { await backend.calendarOff(p.id); localStorage.removeItem(calFeedKey(p.id)); planData[p.id].calendar = null; renderPlan(); toast('Abo beendet.'); }
+          catch (e) { toast(e.message, true); } finally { off.disabled = false; }
+        });
+        row.append(off);
+      }
+      box.append(row); sec.append(box);
+    }
+    return sec;
+  }
+
+  function renderPlan(){
+    const body = $('plan-body'), mine = backend.myPeople(), o = planOpts();
+    body.replaceChildren();
+    if (planOffAt) body.append(offNote(planOffAt, 'pl-off'));
+    // Wer: Anna / Ben / alle
+    if (mine.length > 1) {
+      const w = el('div', 'pl-who'), who = planWho();
+      [...mine.map(p => [p.id, p.name, true]), ['all', 'Alle', false]].forEach(([id, label, name]) => {
+        const b = el('button', 'chip'); b.type = 'button'; b.setAttribute('aria-pressed', String(who === id)); b.append(name ? noTr(el('span', null, label)) : label);
+        b.addEventListener('click', () => { ls.set(KEY_PLAN_WHO, id); renderPlan(); }); w.append(b);
+      });
+      body.append(w);
+    }
+    if (!mine.length) body.append(el('p', 'help', 'Deine Partien siehst du hier, sobald du dich auf der Pinnwand angemeldet hast (z. B. beim Mitspielen). Programm und eigene Termine gehen schon jetzt.'));
+    if (planErr) { const e = el('div', 'warn'); e.setAttribute('role', 'alert'); e.append(el('p', null, planErr)); e.append(btn('Neu laden', 'btn-soft btn-sm', loadPlan, 'refresh')); body.append(e); }
+    const items = planItems();
+    body.append(nextBox(items));
+    // Was zeigen (gilt für dieses Gerät)
+    const opts = el('div', 'pl-opts');
+    [['meal', 'Essen', modOn('essen')], ['prog', 'Programm', true], ['past', 'Vergangenes', true]].forEach(([k, label, on]) => {
+      if (!on) return;
+      const l = el('label'), c = el('input'); c.type = 'checkbox'; c.checked = !!o[k];
+      c.addEventListener('change', () => { ls.set(KEY_PLAN_OPTS, JSON.stringify({...planOpts(), [k]: c.checked})); renderPlan(); });
+      l.append(c, label); opts.append(l);
+    });
+    body.append(opts);
+    // Zeitleiste je Tag
+    const today = localDate(), byDay = new Map();
+    items.forEach(i => { const d = dateOfMs(i.startMs); if (!o.past && d < today && i.endMs <= Date.now()) return; if (!byDay.has(d)) byDay.set(d, []); byDay.get(d).push(i); });
+    if (planLoading && !Object.keys(planData).length && mine.length) body.append(el('p', 'help', 'Lädt …'));
+    else if (!byDay.size) body.append(el('p', 'help', 'Noch keine Termine. Spiel irgendwo mit oder eröffne einen Tisch – dann steht er hier.'));
+    [...byDay.keys()].sort().forEach(d => {
+      const sec = el('section', 'pl-day');
+      const h = el('h4'); if (d === today) h.append(el('span', null, 'Heute'), ' · '); h.append(el('span', null, DAYS[d] + ', ' + fmtDate(d))); sec.append(h);
+      byDay.get(d).forEach(i => sec.append(itemRow(i)));
+      body.append(sec);
+    });
+    body.append(ownForm(), calendarSection());
+    alignTags(body);
+  }
+  /** Art-Spalte („Du spielst mit“ …) überall gleich breit, damit die Titel untereinander beginnen – in jeder Sprache.
+   *  Erst danach messen: Die Übersetzung tauscht die Texte nach dem Einfügen aus (Mikrotask, also vor diesem Zeitgeber). */
+  function alignTags(body){
+    setTimeout(() => {
+      body.style.removeProperty('--pl-tag-w'); // natürliche Breite messen, sonst wächst die Spalte nie mit
+      const tw = Math.max(0, ...[...body.querySelectorAll('.pl-item .pl-tag')].map(x => x.getBoundingClientRect().width));
+      if (tw) body.style.setProperty('--pl-tag-w', Math.ceil(tw) + 'px');
+    }, 0);
+  }
+
+  /** Infos: Programm der Con je Tag (ab heute). */
+  function programmeSection(){
+    const items = (INFOS && INFOS.programm) || [], today = localDate(), now = Date.now();
+    const list = items.filter(p => p.endMs > now || p.day >= today);
+    if (!items.length) return null;
+    const s = el('section', 'inf-sec'); s.append(el('h3', null, 'Programm'));
+    if (!list.length) { s.append(el('p', 'help', 'Das Programm ist vorbei.')); return s; }
+    let last = '';
+    list.forEach(p => {
+      if (p.day !== last) { last = p.day; const h = el('h4'); if (p.day === today) h.append(el('span', null, 'Heute'), ' · '); h.append(el('span', null, DAYS[p.day] + ', ' + fmtDate(p.day))); s.append(h); }
+      const r = el('div', 'prog-row');
+      r.append(el('b', null, hm(p.startMs) + '–' + hm(p.endMs)));
+      const t = el('span'); t.append(noTr(el('span', null, p.title))); if (p.room) t.append(' · ', noTr(el('span', null, p.room))); r.append(t);
+      if (p.note) r.append(noTr(el('small', null, p.note)));
+      s.append(r);
+    });
+    return s;
+  }
+
+  /* ---------- Offline (Plan 4): eigener Plan und Infos bleiben auf dem Gerät ----------
+   * Gespeichert wird nur, was die Pinnwand ohnehin zeigt (eigene Partien mit Mitspielenden, Mitteilungen, Essenszeiten, Programm) –
+   * und nur, solange hier jemand angemeldet ist. Weg beim Abmelden der letzten Person und spätestens 14 Tage nach dem Ende der Con.
+   * Die Seite selbst hält der Service Worker bereit (sw.js); die Verwaltung gibt es nie offline. */
+  const KEY_OFF = KP + 'offline', OFF_KEEP_MS = 14 * 864e5;
+  const offUntil = () => { const last = CON_DAYS.length ? CON_DAYS[CON_DAYS.length - 1].date : ''; return (last ? berlinMs(last, '23:59') : Date.now()) + OFF_KEEP_MS; };
+  function offline(){
+    const o = readJson(KEY_OFF, null);
+    if (!o || typeof o !== 'object' || !(o.until > Date.now())) { if (o) clearOffline(); return {}; }
+    return o;
+  }
+  function clearOffline(){ try { localStorage.removeItem(KEY_OFF); } catch (_) {} }
+  /** Nur Personen behalten, die noch auf dem Gerät angemeldet sind; ohne Person alles weg. */
+  function pruneOffline(){
+    const ids = backend.myPeople().map(p => p.id);
+    if (!ids.length) { clearOffline(); return null; }
+    const o = offline();
+    if (o.plan && o.plan.data) o.plan.data = Object.fromEntries(Object.entries(o.plan.data).filter(([id]) => ids.includes(id)));
+    return o;
+  }
+  function saveOffline(part, data){
+    const o = pruneOffline(); if (!o) return;
+    o[part] = {at: Date.now(), data}; o.until = offUntil();
+    try { ls.set(KEY_OFF, JSON.stringify(o)); } catch (_) { /* Speicher voll: dann eben nicht */ }
+  }
+  /** Fehler wegen fehlender Verbindung (nicht: Server sagt nein)? */
+  const isOffline = e => !navigator.onLine || !(e && e.status);
+  let netDown = false; // letzter Abruf ging mangels Verbindung nicht (auch wenn der Browser „online“ meint)
+  /** „Offline · Stand Sa 13:23“ (in Teilen, damit die Übersetzung greift). */
+  function offNote(at, cls){
+    const d = dateOfMs(at), n = el('p', 'off-note' + (cls ? ' ' + cls : ''));
+    n.append(el('span', null, 'Offline · Stand'), ' ', el('span', null, SHORT[d] || ''), ' ' + hm(at));
+    return n;
+  }
+  /** Nach erfolgreichem Abruf: Infos sichern; ohne angemeldete Person alles vergessen. */
+  function offlineSaved(infos){ if (!backend.myPeople().length) { clearOffline(); return; } if (infos) saveOffline('infos', infos); }
+  /** Erster Abruf ging nicht: gesicherte Infos zeigen (Mitteilungen, Essen, Programm). */
+  function offlineInfos(){ const c = offline().infos; if (c && c.data && !INFOS.meldungen.length) { applyInfos(c.data); return c.at; } return 0; }
+  /** Leiste oben, solange das Gerät offline ist; mit Verbindung sofort neu laden. */
+  function syncOffBar(err){
+    if (err !== undefined) netDown = !!err && isOffline(err);
+    let bar = $('offbar');
+    if (navigator.onLine && !netDown) { if (bar) bar.remove(); return; }
+    if (!bar) { bar = el('div', 'offbar'); bar.id = 'offbar'; bar.setAttribute('role', 'status'); document.body.prepend(bar); }
+    const o = offline(), at = Math.max(o.infos ? o.infos.at : 0, o.plan ? o.plan.at : 0, cachedAt || 0);
+    bar.replaceChildren();
+    if (at) bar.append(offNote(at)); else bar.append(el('p', 'off-note', 'Offline'));
+    bar.append(el('span', 'off-sub', 'Ändern geht erst wieder mit Verbindung.'));
+  }
+  window.addEventListener('offline', () => syncOffBar());
+  window.addEventListener('cv-people', () => { const o = pruneOffline(); if (o) { try { ls.set(KEY_OFF, JSON.stringify(o)); } catch (_) {} } planData = Object.fromEntries(Object.entries(planData).filter(([id]) => backend.myPeople().some(p => p.id === id))); });
+  window.addEventListener('cv-gone', clearOffline); // Con archiviert oder gelöscht
+  window.addEventListener('online', () => { syncOffBar(); if (!busy) { lastJson = ''; refresh(); } if ($('planmodal').open) loadPlan(); });
+
+  // ===== 60-raeume.js =====
+  // Nur mit Tischliste (Spielräume & Tische › Tische) und eingeschaltetem Feld „Tisch“.
+  function roomsUsable(){ return FIELDS.spot === true && SPOTS.length > 0; } // Funktion: wird schon beim Start aus dem Kern aufgerufen
+  let roDay = '', roMin = 0, roSpot = '';
+  const roDate = k => (CON_DAYS.find(d => d.key === k) || {}).date || localDate();
+  const clockOf = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+  const roMs = () => berlinMs(roDate(roDay), clockOf(roMin));
+  /** Partien an einem Tisch (ohne Dauerspiele), zeitlich sortiert. */
+  const spotGames = name => tables.filter(t => t.tisch === name && !t.dauer && !t.mittag).sort((a, b) => a.startMs - b.startMs);
+  /** Zustand einer Kachel zur gewählten Zeit: läuft (Partie zu dieser Zeit), bald (beginnt in den nächsten 30 Min.), frei. */
+  function spotState(name, at){
+    const list = spotGames(name);
+    const cur = list.find(t => t.startMs <= at && at < endOf(t)) || list.find(t => at <= t.startMs && t.startMs < at + 30 * 60000);
+    const next = list.find(t => t.startMs >= at + (cur ? 0 : 30 * 60000) && t !== cur);
+    return { cur, next, full: !!cur && cur.anzahl >= cur.maxSpieler };
+  }
+  const freeTxt = t => { const n = t.maxSpieler - t.anzahl; return n > 0 ? (n === 1 ? '1 Platz frei' : n + ' Plätze frei') : 'voll'; };
+  const nowSlot = () => { const p = berlinParts(Date.now()); return Math.floor((+p.hour * 60 + +p.minute) / 30) * 30; };
+  function syncRoomsChip(){ const c = $('f-rooms'); if (c) c.hidden = !roomsUsable(); }
+
+  function openRooms(){
+    if (!roomsUsable()) return;
+    if (!roDay || !dayKeys.includes(roDay)) {
+      const today = dayKeys.includes(todayKey) ? todayKey : '';
+      roDay = today || (dayKeys.includes(active) ? active : dayKeys[0]); roMin = today ? nowSlot() : 14 * 60;
+    }
+    renderRooms(); $('roomsmodal').showModal(); $('ro-body').scrollTop = 0;
+  }
+  $('f-rooms').addEventListener('click', openRooms);
+  function stepRooms(d){ roMin = Math.max(0, Math.min(23 * 60 + 30, roMin + d)); renderRooms(); }
+  $('ro-prev').addEventListener('click', () => stepRooms(-30));
+  $('ro-next').addEventListener('click', () => stepRooms(30));
+  $('ro-now').addEventListener('click', () => { if (dayKeys.includes(todayKey)) roDay = todayKey; roMin = nowSlot(); renderRooms(); });
+
+  function renderRooms(){
+    $('ro-days').replaceChildren(...dayKeys.map(k => {
+      const b = el('button', null, SHORT[k]); b.type = 'button'; b.setAttribute('aria-pressed', String(k === roDay));
+      b.addEventListener('click', () => { roDay = k; renderRooms(); }); return b;
+    }));
+    $('ro-time').textContent = clockOf(roMin);
+    $('ro-now').hidden = !dayKeys.includes(todayKey);
+    const at = roMs(), now = Date.now(), body = $('ro-body');
+    // Gruppen: je Raum (Reihenfolge der Raumliste), dann Tische ohne festen Raum; ohne Feld „Raum“ alle zusammen
+    const roomsOn = FIELDS.room !== false && ROOMS.length > 0, known = new Set(ROOMS.map(([v]) => v));
+    const groups = roomsOn
+      ? [...ROOMS.map(([v]) => [v, SPOTS.filter(s => s.room === v)]), ['', SPOTS.filter(s => !s.room || !known.has(s.room))]]
+      : [['', SPOTS.slice()]];
+    const out = [];
+    for (const [room, spots] of groups) {
+      if (!spots.length) continue;
+      const h = roomsOn ? (room || 'Ohne festen Raum') : 'Tische';
+      const grid = el('div', 'ro-grid');
+      for (const s of spots) {
+        const st = spotState(s.name, at), cur = st.cur;
+        const tile = el('button', 'ro-tile ' + (cur ? (st.full ? 'full' : 'open') : 'free')); tile.type = 'button';
+        tile.append(noTr(el('b', null, spotLabel(s.name))));
+        if (cur) {
+          const running = cur.startMs <= now && now < endOf(cur);
+          const when = cur.startMs > at ? 'ab ' + cur.uhrzeit : running ? 'läuft gerade' : 'bis ' + hm(endOf(cur));
+          tile.append(noTr(el('span', 'ro-game', cur.spiel)), el('small', null, when + ' · ' + freeTxt(cur)));
+        } else {
+          const nx = st.next && st.next.tag === roDay ? 'frei bis ' + st.next.uhrzeit : 'frei';
+          tile.append(el('span', 'ro-game', nx));
+        }
+        const say = cur ? cur.spiel + ', ' + freeTxt(cur) : 'frei';
+        tile.setAttribute('aria-label', spotLabel(s.name) + ': ' + say);
+        tile.addEventListener('click', () => openSpot(s.id));
+        grid.append(tile);
+      }
+      out.push(el('h3', 'ro-h', h), grid);
+    }
+    out.push(el('p', 'ro-legend', 'Grün: frei · Gelb: Partie mit freien Plätzen · Grau: voll. Antippen zeigt den Tisch.'));
+    body.replaceChildren(...out);
+  }
+
+  /** Tischansicht: läuft gerade, als Nächstes, später – mit „Ansehen“ und „Tisch hier eröffnen“. */
+  function openSpot(id){
+    const s = SPOTS.find(x => x.id === id);
+    if (!s) { toast('Diesen Tisch gibt es nicht mehr.', true); return; }
+    roSpot = id; renderSpot(); if (!$('spotmodal').open) $('spotmodal').showModal();
+  }
+  function renderSpot(){
+    const s = SPOTS.find(x => x.id === roSpot); if (!s) { $('spotmodal').close(); return; }
+    $('spot-h').textContent = spotLabel(s.name);
+    const sub = [FIELDS.room !== false ? s.room : '', s.hint].filter(Boolean).join(' · ');
+    $('spot-sub').textContent = sub; $('spot-sub').hidden = !sub;
+    const now = Date.now(), list = spotGames(s.name).filter(t => endOf(t) > now);
+    const body = $('spot-body'), out = [];
+    if (!list.length) out.push(el('p', 'muted', 'Hier ist gerade nichts geplant – der Tisch ist frei.'));
+    list.slice(0, 6).forEach((t, i) => {
+      const running = t.startMs <= now;
+      const lbl = running ? 'Läuft gerade' : i === 0 || (i === 1 && list[0].startMs <= now) ? 'Als Nächstes' : 'Später';
+      const row = el('div', 'spot-row');
+      const info = el('div', 'grow');
+      const when = el('small', 'muted'); when.append(el('span', null, lbl), ' · ', el('span', null, SHORT[t.tag]), ' ' + t.uhrzeit + '–' + hm(endOf(t)));
+      info.append(when, noTr(el('b', null, t.spiel)), el('div', 'muted', freeTxt(t)));
+      row.append(info, btn('Ansehen', 'btn-sm', () => { $('spotmodal').close(); if ($('roomsmodal').open) $('roomsmodal').close(); focusTable(t.id); }));
+      out.push(row);
+    });
+    body.replaceChildren(...out);
+  }
+  $('spot-open').addEventListener('click', () => {
+    const s = SPOTS.find(x => x.id === roSpot); if (!s) return;
+    // Zeit: die gewählte Zeit der Raumübersicht, sonst die nächste halbe Stunde
+    const fromRooms = $('roomsmodal').open, day = fromRooms ? roDay : (dayKeys.includes(todayKey) ? todayKey : active);
+    const min = fromRooms ? roMin : Math.min(23 * 60 + 30, nowSlot() + 30);
+    $('spotmodal').close(); if (fromRooms) $('roomsmodal').close();
+    openNew(); if (!$('modal').open) return;
+    setRadio('tag', day); $('uhrzeit').value = clockOf(min); syncQuick();
+    if (FIELDS.room !== false && s.room) { ensureRoom(s.room); setRadio('raum', s.room); }
+    fillSpots(s.name); syncClash();
+  });
+  $('spot-link').addEventListener('click', async () => {
+    const s = SPOTS.find(x => x.id === roSpot); if (!s) return;
+    const url = location.origin + location.pathname + '?tisch=' + encodeURIComponent(s.id);
+    try { await navigator.clipboard.writeText(url); toast('Link zum Tisch kopiert.'); } catch (_) { toast(url, false, 8000); }
+  });
+  /** Tischlink (?tisch=): Die Adresse wird gleich bereinigt, darum merkt sich der Tab den Tisch – bei einer Pinnwand nur für
+   *  Angemeldete öffnet die Tischansicht dann nach dem Anmelden, sobald die Tischliste da ist. */
+  const KEY_SPOT_LINK = KP + 'spotLink';
+  function openSpotLater(id){ try { sessionStorage.setItem(KEY_SPOT_LINK, id); } catch (_) {} pendingSpotLink(); }
+  function pendingSpotLink(){
+    let id = ''; try { id = sessionStorage.getItem(KEY_SPOT_LINK) || ''; } catch (_) {}
+    if (!id || !SPOTS.length || document.body.classList.contains('pending')) return; // Tischliste noch nicht geladen
+    try { sessionStorage.removeItem(KEY_SPOT_LINK); } catch (_) {}
+    openSpot(id);
+  }
+  /** Pinnwand neu geladen: offene Übersicht bzw. Tischansicht mitziehen. */
+  function roomsBoardChanged(){ syncRoomsChip(); if ($('roomsmodal').open) renderRooms(); if ($('spotmodal').open) renderSpot(); pendingSpotLink(); }
+
   // ===== 90-start.js =====
   /* ---------- Kontext für die Module (feste Schnittstelle, siehe PinnwandModul in 00-kern.js) ----------
    * Werkzeuge und Aktionen als Funktionen; was sich zur Laufzeit ändert (Tische, Infos, Con vorbei, Admin), nur lesend über Getter. */
   const CTX = Object.freeze({
     // Werkzeuge
     $, el, btn, icon, toast, confirmDialog, pinInput, loginPrompt, personPicker, nameInputs, nameFromInputs, claimMsg,
-    nameKey, gameKey, norm, withNick, fmtWhen, whenTxt, plural, isQuizName, DAYS, SHORT, dayKeys,
+    nameKey, gameKey, norm, withNick, fmtWhen, whenTxt, plural, isQuizName, DAYS, SHORT,
     // Schnittstelle zum Server
     backend, call, auth,
     // Zustand (nur lesen)
     get tables(){ return tables; }, get INFOS(){ return INFOS; }, get conOver(){ return conOver; }, get adminKey(){ return adminKey; },
+    get dayKeys(){ return dayKeys; }, // Con-Tage kommen erst mit dem ersten Abruf (vorher Do–So)
     closedBoard, nameMode, modOn, free, endOf, whereOf, anyOpen,
     // Aktionen des Kerns
     render, refresh, forceRefresh: () => { lastJson = ''; return refresh(); }, focusTable, openNew, renderMsgHint, updateGameList,
   });
   /** Dateien der Module und welches Modul sie einschaltet („Spiele & Flohmarkt“ enthält die Nachrichten, daher mit der Pinnwand). */
-  const MODULE_FILES = [['chat', 'chat'], ['statistik', 'statistik'], ['essen', 'essen'], ['spiele', 'pinnwand']];
+  const MODULE_FILES = [['chat', 'chat'], ['statistik', 'statistik'], ['essen', 'essen'], ['spiele', 'pinnwand'], ['spielpartner', 'spielpartner']];
   const modRequested = new Set();
   /** Eingeschaltete Module nachladen – erst nach bestätigtem Zugang (Aufruf nach dem ersten erfolgreichen Abruf). */
   function loadModules(){
@@ -2304,6 +2810,7 @@
     if (p.admin && String(p.admin) !== adminKey) await enableAdmin(String(p.admin)); // schon aktiv (z. B. Home-Bildschirm-App) → kein erneuter Hinweis
     paramsDone = true; syncAddress(true);
     if (p.t) focusTable(String(p.t));
+    else if (p.tisch) openSpotLater(String(p.tisch)); // Tischaufsteller mit QR-Code (auch erst nach dem Anmelden)
   });
 
   /* ---------- Kleine Handys: Filterzeile beim Herunterscrollen einklappen ---------- */

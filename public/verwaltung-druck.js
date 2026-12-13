@@ -153,7 +153,6 @@ export function aushang(w, o) {
     ['Infos &amp; Essen', '<b>„Infos“</b>: Mitteilungen, Essenszeiten, Gerichte mit Allergenen. <b>Essensabfrage</b> einmal ausfüllen.'],
   ];
   const helps = zu ? [
-    ['Keine Zugangs-Mail?', 'Sie kommt, sobald deine Anmeldung <b>bezahlt</b> ist – auch im <b>Spam</b> nachsehen. Sonst die Orga fragen.'],
     ['Passwort vergessen?', 'Beim Anmelden <b>„Passwort vergessen?“</b> – der Link kommt per Mail. Benutzername vergessen: die Orga fragen.'],
     ['Neues Handy?', 'Einfach wieder mit <b>Benutzername</b> und <b>Passwort</b> anmelden – deine Tische sind alle noch da.'],
     ['Keine Benachrichtigung?', 'Unten <b>„Anmelden &amp; Benachrichtigungen“</b> › <b>Test senden</b>. iPhone: erst <b>Teilen › „Zum Home-Bildschirm“</b>.'],
@@ -165,9 +164,10 @@ export function aushang(w, o) {
     ['Keine Benachrichtigung?', 'Unten <b>„Anmelden &amp; Benachrichtigungen“</b> › <b>Test senden</b>. iPhone: erst <b>Teilen › „Zum Home-Bildschirm“</b>.'],
     ['Seite bleibt leer?', 'Im <b>WhatsApp-Browser</b>: Menü › <b>„Im Browser öffnen“</b>. Sonst Internet prüfen.'],
   ];
-  const tip = zu
-    ? '<b class="t">Einmal anmelden – angemeldet bleiben</b><p>Benutzername und Passwort-Link kommen per Mail, sobald du bezahlt hast – das Konto gilt auch bei künftigen Cons. <b>Tipp:</b> Zum Home-Bildschirm hinzufügen.</p>'
+  // Mit Konten kein Kasten zur Anmeldung: Der Aushang hängt auf der Con, die Anmeldung (und die Zugangs-Mail) ist dann längst vorbei.
+  const tip = zu ? ''
     : '<b class="t">Deine PIN gut merken!</b><p>Mit ' + (nick ? 'Nickname' : 'Vor- und Nachnamen') + ' und PIN erkennt dich die Pinnwand auf jedem Gerät wieder. <b>Tipp:</b> Zum Home-Bildschirm hinzufügen – dann ist sie mit einem Tipp da. Eine <b>E-Mail</b> (optional) hilft, wenn du die PIN vergisst.</p>';
+  const pinBox = tip ? '<div class="pin">' + tip + '</div>' : '';
   shell(w, con.name + ' – Aushang', c, '<div class="page one">' +
     '<div class="band"><img src="' + esc(logo) + '" alt=""><div><div class="kicker">Spieltisch-Pinnwand</div><h1>' + esc(con.name) + '</h1><div class="sub">' + esc(con.subtitle || span(con)) + '</div></div></div>' +
     '<main><div class="hero"><div class="qr">' + qr + '</div><div><h2>Scannen. Partie wählen.<br>Mitspielen.</h2>' +
@@ -175,7 +175,7 @@ export function aushang(w, o) {
       (zu ? '<b>Ohne App</b> – mit deinem Zugang aus der Zahlungsbestätigung.' : '<b>Ohne App, ohne Konto.</b>') + '</p>' +
     '<p class="url">' + esc(url.replace(/^https?:\/\//, '')) + '</p></div></div>' +
     '<h3>So funktioniert’s</h3><div class="steps">' + steps.map(([t, b], i) => '<div class="step' + (i < 2 ? ' first' : '') + '"><b class="t">' + t + '</b><p>' + b + '</p></div>').join('') + (zu ? '' : '<span class="or">oder</span>') + '</div>' +
-    '<div class="pin">' + tip + '</div>' +
+    pinBox +
     '<h3>Hilfe, es klappt nicht</h3><div>' + helps.map(([t, b]) => '<div class="help"><b class="t">' + t + '</b>  ' + b + '</div>').join('') + '</div></main>' +
     '<footer><span>Fragen oder Probleme? Sprich ' + esc(kontakt || 'die Orga') + ' an.</span></footer></div>');
 }
@@ -287,5 +287,38 @@ export function nameBadges(w, o) {
   w.document.write('<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(conName) + ' – Namensschilder</title><style>' + css(c) + extra + '</style></head><body>' +
     '<div class="bar"><button onclick="print()">Drucken / als PDF sichern</button><span>' + people.length + ' Namensschilder · 90 × 55 mm, an den gestrichelten Linien ausschneiden. Beim Drucken „Tatsächliche Größe“ (100 %) wählen.</span></div>' +
     pages.map(pg => '<div class="sheet">' + pg.map(badge).join('') + '</div>').join('') + '<script>' + BADGE_FIT + '</script></body></html>');
+  w.document.close(); w.focus();
+}
+
+/** Tischaufsteller: je Tisch ein A6-Aufsteller zum Falten (zwei je A4 quer), Tischname, Raum, QR-Code zur Tischansicht. */
+export function tischAufsteller(w, o) {
+  const { conName, logo, c, spots } = o;
+  const face = s => '<div class="face"><div class="top"><img src="' + esc(logo) + '" alt=""><span>' + esc(conName) + '</span></div>' +
+    '<div class="mid"><div class="who"><div class="nr">' + esc(s.label) + '</div>' + (s.room ? '<div class="room">' + esc(s.room) + '</div>' : '') +
+    '<p>Scannen: Wer spielt hier? Mitspielen oder Tisch eröffnen.</p></div><div class="qr">' + s.qr + '</div></div></div>';
+  const tent = s => '<div class="tent"><div class="half up">' + face(s) + '</div><div class="half">' + face(s) + '</div></div>';
+  const pages = [];
+  for (let i = 0; i < spots.length; i += 2) pages.push(spots.slice(i, i + 2));
+  const extra = `@page{size:A4 landscape;margin:0}
+.sheet{width:297mm;height:209mm;margin:12px auto;background:#fff;display:grid;grid-template-columns:148.5mm 148.5mm;box-shadow:0 2px 12px rgb(0 0 0/.2);break-after:page;overflow:hidden}
+.tent{display:grid;grid-template-rows:104.5mm 104.5mm;border-right:.3mm dashed #bbb}
+.tent:last-child{border-right:0}
+.half{position:relative;overflow:hidden}
+.half.up{transform:rotate(180deg);border-bottom:.3mm dashed #888}
+.face{position:absolute;inset:6mm 7mm;display:flex;flex-direction:column;border:1.2pt solid ${c.soft};border-radius:4mm;overflow:hidden}
+.face .top{height:13mm;background:${c.brand};color:#fff;display:flex;align-items:center;gap:3mm;padding:0 5mm;font-weight:700;font-size:11pt}
+.face .top img{width:8mm;height:8mm;border-radius:50%;background:#fff;padding:.4mm;object-fit:contain}
+.face .mid{flex:1;display:flex;align-items:center;gap:5mm;padding:3mm 5mm}
+.face .who{flex:1;min-width:0}
+.face .nr{font-size:34pt;font-weight:900;line-height:1.05;color:#17231c;overflow-wrap:anywhere}
+.face .room{margin-top:1.5mm;font-size:14pt;font-weight:700;color:${c.ink}}
+.face p{margin:3mm 0 0;font-size:9.5pt;color:#5b6a60}
+.face .qr{width:46mm;height:46mm;flex:none;padding:2mm;background:#fff;border:0}
+.face .qr svg{display:block;width:100%;height:100%}
+@media print{.sheet{margin:0;box-shadow:none}.sheet:last-child{break-after:auto}}`;
+  w.document.open();
+  w.document.write('<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(conName) + ' – Tischaufsteller</title><style>' + css(c) + extra + '</style></head><body>' +
+    '<div class="bar"><button onclick="print()">Drucken / als PDF sichern</button><span>' + spots.length + ' Tischaufsteller · A4 quer, je Blatt zwei. An der gestrichelten Linie in der Mitte schneiden, dann jede Hälfte an der Linie falten. Beim Drucken „Tatsächliche Größe“ (100 %) wählen.</span></div>' +
+    pages.map(pg => '<div class="sheet">' + pg.map(tent).join('') + '</div>').join('') + '</body></html>');
   w.document.close(); w.focus();
 }

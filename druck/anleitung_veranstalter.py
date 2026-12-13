@@ -106,7 +106,7 @@ def build():
     y -= 8 * mm
     y = text(y, 'Mit der Con-Verwaltung bekommt deine Con eine <b>Anmeldung</b> (mit Zimmern, Verpflegung, Kosten und Warteliste) und eine '
                 'eigene <b>Spieltisch-Pinnwand</b>: Tische eröffnen, mitspielen, Warteliste mit Benachrichtigung, Tisch-Chat, Mitteilungen '
-                'der Orga, Essen, mitgebrachte Spiele und Wunschspiele, Flohmarkt. Wer bezahlt hat, bekommt ein <b>Konto</b> für die Pinnwand – gültig auch '
+                'und Programm der Orga, „Mein Plan“ mit Kalender-Abo, Essen, mitgebrachte Spiele und Wunschspiele, Flohmarkt. Wer bezahlt hat, bekommt ein <b>Konto</b> für die Pinnwand – gültig auch '
                 'für künftige Cons. Du betreibst sie '
                 '<b>selbst</b>, in deinem eigenen Cloudflare-Konto – die Daten gehören dir, und du kannst beliebig viele Cons anlegen. '
                 'Programmieren musst du nicht. Rechne mit etwa <b>30 Minuten</b>.', 10)
@@ -155,7 +155,7 @@ def build():
              'GitHub-Adresse eintragen, <b>„Update-Funktion einrichten“</b>, auf GitHub <b>„Commit changes“</b> – einmalig, eine Minute.')
     y = step(y, 5, 'Admin-Zugang absichern',
              'Die Pinnwand der Con liegt unter <b>…/c/&lt;kürzel&gt;</b>. Dort ganz unten <b>„Admin-Anmeldung“</b>, danach oben '
-             '<b>„Verwaltung“</b> – das öffnet die <b>Verwaltungsseite</b>. Links stehen sechs Gruppen: <b>Con</b>, <b>Anmeldung einrichten</b>, '
+             '<b>„Verwaltung“</b> – das öffnet die <b>Verwaltungsseite</b>. Oben steht der <b>Überblick</b> (wichtigste Zahlen, „Zu erledigen“), links sechs Gruppen: <b>Con</b>, <b>Anmeldung einrichten</b>, '
              '<b>Teilnehmende</b>, <b>Essen</b>, <b>Pinnwand</b> und <b>Admin</b>; ein Klick klappt eine Gruppe auf (am Handy als Liste). Was für alle Cons gilt, steht auf der Startseite unter <b>„Einstellungen“</b>: Dort unter '
              '<b>Dein Admin-Zugang</b> die <b>Zwei-Faktor-Anmeldung</b> mit einer Authenticator-App einschalten (wird auch gleich nach der Einrichtung angeboten) '
              'und den <b>Wiederherstellungscode</b> ausdrucken. Mehr Admins? Unter <b>Einstellungen › Admins</b> einladen: Jede Person bekommt einen '
@@ -166,7 +166,7 @@ def build():
              'erst eine <b>Testmail</b> schicken, dann speichern.')
     y = step(y, 7, 'Con einrichten',
              'In der Verwaltung unter <b>Con</b>: <b>Module</b> (was die Con nutzt – z. B. nur Pinnwand oder nur Anmeldung; Standard: alles), <b>Zeitraum</b>, <b>Name &amp; Aussehen</b> (Farbschema, Logo, Favicon); unter <b>Essen</b> den <b>Essensplan</b> (bei Selbstversorgern: je Mahlzeit kochen / bestellen / jeder für sich; Einkaufslisten unter Kochen &amp; Einkaufen, 20 Rezeptvorlagen mit Allergenen unter Rezeptsammlung); '
-             'unter <b>Pinnwand</b>: <b>Spielräume &amp; Tische</b> (Räume, auf Wunsch eine Tischliste mit belegt-Anzeige, bis zu drei eigene Felder) und <b>Schnellauswahl</b> (Kneipenquiz, Clocktower, Fillergames, eigene Spiele). Für Helfer unter <b>Admin</b>: <b>Orga-Links</b> (ohne Passwort). '
+             'unter <b>Pinnwand</b>: <b>Spielräume &amp; Tische</b> (Räume, auf Wunsch eine Tischliste mit belegt-Anzeige, bis zu drei eigene Felder) und <b>Schnellauswahl</b> (Kneipenquiz, Clocktower, Fillergames, eigene Spiele). Für Helfer unter <b>Admin</b>: <b>Orga-Links</b> (ohne Passwort). Versehentlich etwas verstellt? Unter <b>Con › Änderungshistorie</b> lässt sich jede geänderte Einstellung wiederherstellen. '
              'Auf der Startseite den Status setzen (Menü mit den drei Punkten an der Con): <b>Entwurf</b> sehen nur Admin und Orga, <b>aktiv</b> alle; nach der Con <b>„Archivieren“</b> – '
              'dann steht sie unter <b>„Archivierte Cons“</b> zum Nachlesen. Auf der Pinnwand führt der Admin-Balken mit <b>„Startseite“</b> zurück.')
     y = step(y, 8, 'Anmeldung öffnen (wenn ihr sie nutzt)',
@@ -199,7 +199,14 @@ def build():
         'alle anderen nach Geschlecht (nie gemischt) und möglichst Nichtraucher zu Nichtrauchern – ansehen, ändern, übernehmen.',
         '<b>Konten</b> gelten für alle Cons, bis die Person sie löscht oder du unter <b>Einstellungen › Teilnehmer-Konten</b>. Dort auch: Zugang '
         'zurücksetzen und die <b>Zwei-Faktor-Anmeldung</b> für Teilnehmende (aus, freiwillig oder Pflicht; Standard: freiwillig).',
-        '<b>Benachrichtigungen</b> prüft man unten unter <b>„Anmelden &amp; Benachrichtigungen“</b> › <b>Test senden</b> (iPhone: nur als App auf dem Home-Bildschirm).',
+        '<b>Programm</b> (Begrüßung, Turniere, Quiz) unter <b>Pinnwand › Programm</b>: steht in „Infos“ und in <b>„Mein Plan“</b> – dort sieht jede Person '
+        'ihre Partien, Warteliste, Mahlzeiten und das Programm als Zeitleiste und kann alles als <b>Kalender abonnieren</b> (aktualisiert sich selbst).',
+        '<b>Benachrichtigungen</b> prüft man unten unter <b>„Anmelden &amp; Benachrichtigungen“</b> › <b>Test senden</b> (iPhone: nur als App auf dem Home-Bildschirm). '
+        'Dort wählt jede Person auch Push bei neuem Tisch oder freiem Platz mit einem <b>Favoriten</b> (Stern am Spielnamen) und eine <b>Erinnerung</b> vor eigenen Partien. '
+        'Ohne Netz zeigt die Pinnwand Plan und Infos mit dem letzten Stand.',
+        'Mit Tischliste zeigt <b>„Räume“</b> je Raum, welcher Tisch wann frei ist; jeder Tisch hat eine eigene Ansicht, '
+        'auch als <b>Tischaufsteller</b> mit QR-Code (Verwaltung › Aushang &amp; Orga-Hinweise). '
+        'Unter <b>„Runde suchen“</b> sagt man, wann man Zeit hat; die Pinnwand zeigt passende Tische, und wer einen Tisch eröffnet hat, lädt Suchende ein.',
     ])
     # ---------- Bilder ----------
     y = heading(y, 'Bilder: Logo und Favicon', 22 * mm)

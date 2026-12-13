@@ -150,8 +150,8 @@ def build():
              'Benutzername, Passwort, Code aus der App. Das Gerät bleibt angemeldet, bis du dich abmeldest.')
     y = step(y, 4, 'Zurechtfinden',
              'Auf der Pinnwand siehst du oben den Balken <b>„Admin“</b> mit <b>„Startseite“</b>, <b>„Verwaltung“</b> und '
-             '<b>„Admin-Modus beenden“</b> (meldet dich auf diesem Gerät ab). In der Verwaltung stehen links sechs Gruppen – '
-             'antippen klappt sie auf (am Handy als Liste).')
+             '<b>„Admin-Modus beenden“</b> (meldet dich auf diesem Gerät ab). In der Verwaltung steht oben der <b>Überblick</b> (Zahlen und „Zu erledigen“ – antippen führt hin), '
+             'darunter sechs Gruppen – antippen klappt sie auf (am Handy als Liste).')
 
     # ---------- Startseite ----------
     y = heading(y, 'Die Startseite')
@@ -166,12 +166,13 @@ def build():
         ('Darunter', 'E-Mail-Versand (einrichten/ändern), Hinweise zu Updates, der <b>Name der Con-Verwaltung</b> (Kopfzeile, Browser-Tab), das Farbschema der Startseite und die <b>Sprache für alle</b>.'),
     ])
     y = text(y, '<b>Neue Con:</b> „+ Neue Con“, Name, Kürzel für die Adresse (z. B. sommertreffen-2027), Zeitraum. Unter <b>„Einstellungen übernehmen von“</b> '
-                'eine frühere Con wählen – dann kommen Räume, Aussehen, Schnellauswahl, Module und Anmelde-Einstellungen mit (keine Personen, keine Anmeldungen).')
+                'eine frühere Con oder eine gesicherte Vorlage wählen – dann kommen Räume, Aussehen, Module, Anmeldung mit Texten und Preisen, Essensplan und Löschfristen mit (keine Personen, keine Anmeldungen). '
+                'Termine rücken um den Abstand der ersten Tage; eine <b>Vorschau</b> zeigt sie vor dem Anlegen. <b>„Als Vorlage sichern“</b> (Verwaltung › Zeitraum) hebt die Einstellungen auf, auch wenn die Con gelöscht wird.')
 
     # ---------- Verwaltung ----------
     y = heading(y, 'Die Verwaltung: sechs Gruppen', 50 * mm)
     y = table(y, [
-        ('Con', '<b>Zeitraum</b> (Beginn, Ende) · <b>Name &amp; Aussehen</b> (Farbschema, Logo, Favicon) · <b>Module</b> (was diese Con nutzt).'),
+        ('Con', '<b>Zeitraum</b> (Beginn, Ende) · <b>Name &amp; Aussehen</b> (Farbschema, Logo, Favicon) · <b>Module</b> (was diese Con nutzt) · <b>Änderungshistorie</b>.'),
         ('Anmeldung einrichten', '<b>Anmeldung</b> (offen von–bis, Plätze, „Plätze vergibt die Orga“, „Wer darf sich anmelden?“, Kürzel für den Verwendungszweck) · '
                                    '<b>Texte</b> (Info, Datenschutz, Zahlung) · <b>Übernachtung &amp; Zimmer</b> · <b>Verpflegung &amp; Preise</b>.'),
          ('Teilnehmende', '<b>Anmeldungen</b> · <b>Zimmerplan</b> · <b>Ankunft</b> · <b>Export &amp; Druck</b> · <b>Rundmail</b> · <b>Einladungen</b>.'),
@@ -206,7 +207,7 @@ def build():
         '<b>Anmeldung</b>: <b>Tagesgäste pro Tag</b> (getrennt von der Übernachtung), <b>„Plätze vergibt die Orga“</b> (Standard) – oder aus: dann automatisch '
         'angemeldet, solange Plätze laut Belegung bzw. Tagesplätze frei sind, danach <b>Warteliste</b> bis zur eingestellten Zahl (0 = keine); ist auch sie voll, '
         'zeigt die Anmeldeseite „ausgebucht“. <b>Verpflegung &amp; Preise</b>: alle Preise – Übernachtung je Zimmerart oder einer für alle; Verpflegung „immer dabei“ = ein Preis inkl., „wählbar“ = ohne und mit, „keine“ = ohne (für Übernachtung und Tagesgäste getrennt), dazu frei benannte <b>Tarife</b> (z. B. „Vereinsmitglied“ −5 € pro Nacht, „Kind“ −50 %). Dazu das Kürzel für den Verwendungszweck.',
-        '<b>Texte</b>: Infotext, Zahlungsinfo (IBAN, Empfänger) und den <b>Datenschutzhinweis</b> (Vorlage: docs/Datenschutz-Vorlage.md im Projekt). '
+        '<b>Texte</b>: Infotext, Zahlungsinfo (IBAN, Empfänger) und den <b>Datenschutzhinweis</b> (Vorlage: docs/Datenschutz-Vorlage.md, englisch Privacy-Template.md). '
         '<b>„Datenschutz-Vorlage einfügen“</b> setzt die Vorlage ins Feld; die offenen [Stellen] sind farbig hinterlegt, „Zur nächsten offenen Stelle“ springt hin. Danach alles in [eckigen Klammern] ausfüllen oder streichen. '
         'Platzhalter wie <b>{Con}</b>, <b>{Startdatum}</b>, <b>{Enddatum}</b>, <b>{Preise}</b> oder <b>{Löschung Anmeldedaten}</b> setzt die App beim Anzeigen ein. So passen die Texte auch nach „Neue Con aus Vorlage“. '
         'Antippen eines Platzhalters zeigt, was eingesetzt wird, in welches Feld und an welche Stelle; <b>„übernehmen“</b> fügt ihn ein (oder „direkt einfügen“ ankreuzen), und <b>„Vorschau“</b> zeigt die Texte so, wie Teilnehmende sie sehen.',
@@ -253,7 +254,7 @@ def build():
         '<b>Ankunft</b> (Teilnehmende): alle alphabetisch – Namen antippen = angekommen, daneben das Zimmer.',
         'Auf der <b>Pinnwand</b> im Admin-Modus: jeden Tisch bearbeiten, schließen, löschen; Mitspieler eintragen und entfernen (die Warteliste rückt nach); '
         'beim Kneipenquiz Gruppen auslosen. Alles steht im Verlauf als „von Orga“.',
-        '<b>Mitteilungen</b>: Ansage an alle, mit Push aufs Handy für alle, die Benachrichtigungen eingeschaltet haben.',
+        '<b>Mitteilungen</b>: Ansage an alle, mit Push. <b>Programm</b>: in „Infos“, „Mein Plan“ und Kalender-Abo.',
         '<b>Essensabfragen</b>: z. B. „Wer isst am Sonntag mittag mit?“ – mit Auswertung für die Küche.',
     ])
     y = sub(y, 'Wenn ihr euch selbst verpflegt', 70 * mm)
@@ -282,11 +283,11 @@ def build():
     y = heading(y, 'Häufige Fragen', 145 * mm)
     y = table(y, [
         ('Jemand hat keine Zugangs-Mail', 'Teilnehmende › Anmeldungen › Anmeldung öffnen › <b>„Zugang erneut schicken“</b>. Ohne Mailversand zeigt der Knopf '
-                                          'die Links zum Weitergeben. Spam-Ordner prüfen lassen.'),
+                                          'die Links zum Weitergeben.'),
         ('Passwort vergessen (Teilnehmende)', 'Selbst auf der Pinnwand unter „Anmelden &amp; Benachrichtigungen“ › „Passwort vergessen?“ – oder '
                                               '<b>Einstellungen › Teilnehmer-Konten</b> › Zugang zurücksetzen.'),
-        ('PIN vergessen (ohne Konto)', 'Mit hinterlegter E-Mail selbst über „PIN vergessen?“. Sonst <b>Pinnwand › Personen &amp; PINs</b> › Person › '
-                                       '„Neue PIN setzen“ und der Person persönlich sagen.'),
+        ('PIN vergessen (ohne Konto)', 'Mit E-Mail selbst über „PIN vergessen?“, sonst <b>Pinnwand › Personen &amp; PINs</b> › Person › '
+                                       '„Neue PIN setzen“ (persönlich sagen).'),
         ('Pinnwand nur für Angemeldete?', '<b>Pinnwand › Personen &amp; PINs › „Wer darf auf die Pinnwand?“</b>: automatisch (zu, sobald es eine '
                                           'Anmeldung gibt), fest zu oder fest offen. Zu: Inhalte sehen nur Angemeldete, Orga und Admins, alle anderen „Einloggen“/„Teilnehmen“. Helfer ohne Anmeldung dort mit „Person anlegen“. '
                                           'Wer den Zugang verliert (storniert, gelöscht), fliegt auch aus der Live-Verbindung. Kalender-Links einzelner Partien gehen ohne Anmeldung.'),
@@ -296,6 +297,7 @@ def build():
         ('Eigenes Passwort vergessen', 'Ein anderer Admin bzw. der Haupt-Admin hilft (neuer Einladungslink). Der Haupt-Admin selbst nutzt '
                                        'Startseite › Admin › „Passwort vergessen?“ mit dem Einrichtungscode.'),
         ('Handy mit Authenticator weg', 'Bei der Anmeldung den <b>Wiederherstellungscode</b> statt des App-Codes eingeben, danach Zwei-Faktor neu einrichten.'),
+        ('Zahlen vom Vorjahr?', 'Startseite › Einstellungen › <b>Kennzahlen</b> (gesichert, mit Vergleich).'),
         ('Fehler gefunden, Wunsch?', '<b>Admin › „Bug melden / Wunsch“</b> – möglichst genau beschreiben (was, wo, welches Gerät).'),
     ], lw=52 * mm)
 

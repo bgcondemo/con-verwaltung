@@ -16,7 +16,7 @@ const fail = (status: number, msg: string): never => { throw new ApiError(status
 const SESSION_MS = 30 * 864e5;
 
 /** Bezeichnungen der Con-Einstellungen fürs Protokoll. */
-const CON_LABELS: Record<string, string> = {
+export const CON_LABELS: Record<string, string> = {
   name: 'Name', subtitle: 'Untertitel', firstDay: 'Erster Tag', lastDay: 'Letzter Tag', startTime: 'Beginn', endTime: 'Ende', status: 'Status',
   signupOnlyDuring: 'Mitspielen nur während der Con', tablesFrom: 'Tische eröffnen ab', logoUrl: 'Logo', faviconUrl: 'Favicon', theme: 'Farbschema',
   boardClosed: 'Pinnwand nur für Angemeldete', nameMode: 'Namen auf der Pinnwand', selfCater: 'Selbstversorger-Con',
@@ -84,14 +84,46 @@ export const saveRooms = (req: Request, env: Env, con: ConRow) => savePlaces(req
 export const saveSpots = (req: Request, env: Env, con: ConRow) => savePlaces(req, env, con, PLACES.spots);
 async function savePlaces(req: Request, env: Env, con: ConRow, K: typeof PLACES[keyof typeof PLACES]) {
   await requireOrga(req, env, con);
-  const b = await readBody(req);
+  return json(await applyPlaces(env, con, K, await readBody(req)));
+}
+/**
+ * Änderungshistorie: Raum- bzw. Tischliste auf einen früheren Stand setzen. Über die gleichen Regeln wie beim Speichern –
+ * Einträge, die es (unter anderem Namen) noch gibt, werden umbenannt, damit Partien und Tische mitziehen.
+ */
+export async function restorePlaces(env: Env, con: ConRow, which: 'rooms' | 'spots', want: { id?: string; name: string; hint?: string; room?: string }[]) {
+  const K = PLACES[which];
+  const now = (await env.DB.prepare(`SELECT id, name FROM ${K.table} WHERE con_id = ?`).bind(con.id).all<{ id: string; name: string }>()).results;
+  const list = want.map(w => ({ name: w.name, hint: w.hint || '', from: now.find(n => n.id === w.id)?.name || '', ...(which === 'spots' ? { room: w.room || '' } : {}) }));
+  await applyPlaces(env, con, K, { [K.key]: list });
+}
+async function applyPlaces(env: Env, con: ConRow, K: typeof PLACES[keyof typeof PLACES], b: Record<string, unknown>) {
   const list = Array.isArray(b[K.key]) ? b[K.key] as Record<string, unknown>[] : fail(400, 'Ungültige Liste.');
   if (list.length > K.max) fail(400, 'Höchstens ' + K.max + ' ' + K.many + '.');
-  const places = list.map((r: Record<string, unknown>, i: number) => ({ name: line(r?.name, 60, K.name), hint: line(r?.hint, 60, 'einen Hinweis', false), from: r?.from ? String(r.from) : '', sort: i }));
+  const places = list.map((r: Record<string, unknown>, i: number) => ({ name: line(r?.name, 60, K.name), hint: line(r?.hint, 60, 'einen Hinweis', false), from: r?.from ? String(r.from) : '', sort: i,
+    room: r?.room === undefined ? undefined : line(r.room, 60, 'einen Raum', false) }));
   const keys = places.map(r => nameKey(r.name));
   if (new Set(keys).size !== keys.length) fail(400, 'Jeder ' + K.one + ' darf nur einmal vorkommen.');
   // Umbenennen: Partien ziehen mit. Entfernte Einträge dürfen keine kommenden Partien mehr haben.
-  const { results: old } = await env.DB.prepare(`SELECT name, name_key FROM ${K.table} WHERE con_id = ?`).bind(con.id).all<{ name: string; name_key: string }>();
+  const { results: old } = await env.DB.prepare(`SELECT * FROM ${K.table} WHERE con_id = ?`).bind(con.id).all<{ id: string; name: string; name_key: string; room?: string }>();
+  // Gleiche Einträge behalten ihre ID (Tischlinks mit QR-Code bleiben beim Umsortieren und Umbenennen gültig)
+  const usedIds = new Set<string>();
+  const keepId = (r: { name: string; from: string }) => {
+    const id = old.find(o => o.name_key === nameKey(r.from || r.name))?.id;
+    if (id && !usedIds.has(id)) { usedIds.add(id); return id; }
+    return crypto.randomUUID(); // z. B. „A“ heißt jetzt „B“ und ein neues „A“ kommt dazu
+  };
+  // Tische: Raum aus der Raumliste (leer = in jedem Raum); ohne Angabe bleibt der bisherige Raum des Tisches
+  const spotRoom = new Map<string, string>();
+  if (K.table === 'table_spots') {
+    const rooms = (await env.DB.prepare('SELECT name, name_key FROM rooms WHERE con_id = ?').bind(con.id).all<{ name: string; name_key: string }>()).results;
+    for (const r of places) {
+      const prev = old.find(o => o.name_key === nameKey(r.from || r.name));
+      const want = r.room === undefined ? (prev?.room || '') : r.room;
+      const hit = want ? rooms.find(x => x.name_key === nameKey(want)) : null;
+      if (want && !hit && r.room !== undefined) fail(400, 'Tisch „' + r.name + '“: Bitte einen Raum aus der Raumliste wählen.');
+      spotRoom.set(r.name, hit ? hit.name : '');
+    }
+  }
   // Löschen mit Umzug: Partien des alten Eintrags ziehen vorher in einen Eintrag der neuen Liste.
   const mv = b.moveTo as { from?: string; to?: string } | undefined;
   if (mv?.from) {
@@ -108,14 +140,31 @@ async function savePlaces(req: Request, env: Env, con: ConRow, K: typeof PLACES[
   }
   await env.DB.batch([
     env.DB.prepare(`DELETE FROM ${K.table} WHERE con_id = ?`).bind(con.id),
-    ...places.map(r => env.DB.prepare(`INSERT INTO ${K.table} (id, con_id, name, name_key, hint, sort) VALUES (?, ?, ?, ?, ?, ?)`).bind(crypto.randomUUID(), con.id, r.name, nameKey(r.name), r.hint, r.sort)),
+    ...places.map(r => K.table === 'table_spots'
+      ? env.DB.prepare('INSERT INTO table_spots (id, con_id, name, name_key, hint, sort, room) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(keepId(r), con.id, r.name, nameKey(r.name), r.hint, r.sort, spotRoom.get(r.name) || '')
+      : env.DB.prepare(`INSERT INTO ${K.table} (id, con_id, name, name_key, hint, sort) VALUES (?, ?, ?, ?, ?, ?)`).bind(keepId(r), con.id, r.name, nameKey(r.name), r.hint, r.sort)),
     ...renamed.map(r => env.DB.prepare(`UPDATE game_tables SET ${K.col} = ? WHERE con_id = ? AND ${K.col} = ?`).bind(r.name, con.id, old.find(o => o.name_key === nameKey(r.from))!.name)),
+    // Räume: Tische ziehen beim Umbenennen mit; gelöschter Raum → Tische in den Raum, in den die Partien umziehen (sonst „jeder Raum“)
+    ...(K.table === 'rooms' ? [
+      ...renamed.map(r => env.DB.prepare('UPDATE table_spots SET room = ? WHERE con_id = ? AND room = ?').bind(r.name, con.id, old.find(o => o.name_key === nameKey(r.from))!.name)),
+      ...old.filter(o => !kept.has(o.name_key)).map(o => env.DB.prepare('UPDATE table_spots SET room = ? WHERE con_id = ? AND room = ?')
+        .bind(mv?.from && nameKey(String(mv.from)) === o.name_key ? (places.find(r => nameKey(r.name) === nameKey(String(mv.to ?? '')))?.name || '') : '', con.id, o.name)),
+    ] : []),
     bump(env, con.id),
   ]);
-  return json({ ok: true, renamed: renamed.length });
+  return { ok: true, renamed: renamed.length };
 }
 
 /* ---------- Con-Einstellungen ---------- */
+/** Ansprechpersonen für die Fußzeile des Aushangs (gespeichert, damit eine Vorlage sie übernimmt). */
+export async function printContact(req: Request, env: Env, con: ConRow) {
+  await requireOrga(req, env, con);
+  if (req.method === 'GET') return json({ kontakt: (settingsOf(con) as unknown as { printContact?: string }).printContact || '' });
+  const kontakt = line((await readBody(req)).kontakt, 80, 'die Ansprechpersonen', false);
+  await env.DB.prepare(`UPDATE cons SET settings = ${kontakt ? "json_set(COALESCE(NULLIF(settings, ''), '{}'), '$.printContact', ?)" : "json_remove(COALESCE(NULLIF(settings, ''), '{}'), '$.printContact')"} WHERE id = ?`)
+    .bind(...(kontakt ? [kontakt, con.id] : [con.id])).run();
+  return json({ kontakt });
+}
 /** Orga: Name, Zeitraum, „Mitspielen nur während der Con“, „Tische ab“. Kommende Tische müssen im Zeitraum bleiben. */
 export async function saveSettings(req: Request, env: Env, con: ConRow) {
   await requireOrga(req, env, con);

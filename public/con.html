@@ -67,9 +67,9 @@
     header.top{padding:28px 0 18px;display:flex;align-items:center;gap:16px}
     .theme-btn{align-self:flex-start;margin-top:4px;border:1px solid var(--border-strong);background:var(--surface);color:var(--text)}
     .theme-btn .i{width:20px;height:20px}
-    .lang-btn{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}.lang-btn .lang-s{display:none}
-    @media (max-width:640px){.lang-btn .lang-l{display:none}.lang-btn .lang-s{display:inline}}
-    .lang-x{width:auto!important;padding:0 10px;font-size:13px;font-weight:600;align-self:flex-start;margin-top:4px;border:1px solid var(--border-strong);background:var(--surface);color:var(--text);border-radius:999px}
+    .lang-btn{display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
+    .lang-flag{width:27px;height:18px;border-radius:3px;box-shadow:0 0 0 1px rgba(128,128,128,.6);display:block;flex:none}
+    .lang-x{width:auto!important;padding:0 9px;align-self:flex-start;margin-top:4px;border:1px solid var(--border-strong);background:var(--surface);color:var(--text);border-radius:999px}
     [data-lang-switch]{display:contents}
     .logo{width:64px;height:64px;border-radius:50%;background:#fff;object-fit:contain;padding:3px;box-shadow:var(--shadow);flex:none}
     .brand-txt{min-width:0;flex:1}
@@ -363,6 +363,53 @@
     .gm-heat.h5{background:#c92a2a;color:#fff;border-color:transparent}
     .gm-want{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:6px 12px;border-radius:999px;border:1px solid var(--border-strong);background:var(--surface);color:var(--text);font:inherit;font-size:14px;font-weight:650;cursor:pointer}
     .gm-want[aria-pressed=true]{background:#e8590c;border-color:#e8590c;color:#fff}
+    /* Offline: Leiste oben und Hinweis im Plan */
+    .offbar{position:sticky;top:0;z-index:30;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;padding:8px 16px;background:#5c4a12;color:#fff6d8;font-size:14px}
+    .offbar .off-note{margin:0;font-weight:700}.offbar .off-sub{opacity:.9}
+    .pl-off{margin:0 0 10px;padding:8px 12px;border-radius:10px;background:rgba(232,180,30,.16);font-size:14px;font-weight:600}
+    .ro-clock{display:flex;align-items:center;gap:8px}
+    .ro-clock b{min-width:3.2em;text-align:center;font-size:18px;font-variant-numeric:tabular-nums}
+    .ro-h{margin:14px 0 8px;font-size:15px}
+    .ro-h:first-child{margin-top:4px}
+    .ro-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px}
+    .ro-tile{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:76px;padding:8px 10px;border-radius:12px;border:1px solid var(--border);text-align:left;color:var(--text);font:inherit;cursor:pointer}
+    .ro-tile b{font-size:15px}
+    .ro-tile .ro-game{font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+    .ro-tile small{font-size:12px;color:var(--muted)}
+    .ro-tile.free{background:rgba(46,160,90,.14);border-color:rgba(46,160,90,.45)}
+    .ro-tile.open{background:rgba(232,180,30,.16);border-color:rgba(232,180,30,.55)}
+    .ro-tile.full{background:var(--surface-2);opacity:.8}
+    .ro-legend{margin:14px 0 0;font-size:13px;color:var(--muted)}
+    .spot-row{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--border)}
+    .spot-row b{display:block}
+    .spot-row .grow{flex:1;min-width:0}
+    .spot-actions{margin-top:14px;flex-wrap:wrap}
+    .sk-sec{margin:0 0 18px}
+    .sk-sec h3{margin:0 0 8px;font-size:16px}
+    .sk-form{display:grid;gap:10px}
+    .sk-row{display:flex;gap:8px;flex-wrap:wrap;align-items:end}
+    .sk-row label{display:grid;gap:3px;font-size:13px;color:var(--muted)}
+    .sk-row input,.sk-row select{min-height:40px}
+    .sk-kinds{display:flex;flex-wrap:wrap;gap:6px}
+    .sk-kinds label{display:inline-flex;align-items:center;gap:5px;padding:6px 10px;border:1px solid var(--border);border-radius:999px;font-size:14px;cursor:pointer}
+    .sk-kinds label:has(input:checked){background:var(--brand-soft,rgba(46,160,90,.14));border-color:var(--brand)}
+    .sk-item{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--border)}
+    .sk-item .grow{flex:1;min-width:0}
+    .sk-item b{display:block}
+    .sk-item small{display:block;color:var(--muted);font-size:13px}
+    .sk-btns{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+    .sk-sub{margin:0 0 14px;padding-left:14px;border-left:3px solid var(--border)}
+    .sk-sub .sk-sub-h{display:block;color:var(--muted);font-size:13px;padding-top:8px}
+    .sk-hint{margin:10px 0 0;padding:10px 12px;border-radius:12px;background:rgba(232,180,30,.14);display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:14px}
+    .sk-hint span{flex:1;min-width:12em}
+    .meta .lv{color:var(--muted)}
+    /* Stern (Favorit) an der Tischkarte und Benachrichtigungs-Einstellungen */
+    .game-row{display:flex;align-items:flex-start;gap:8px}.game-row .game{flex:1;min-width:0}
+    .fav-star{flex:none;width:40px;height:40px;margin:-6px -6px 0 0;border:0;border-radius:999px;background:transparent;color:var(--muted);font-size:24px;line-height:1;cursor:pointer;display:grid;place-items:center}
+    .fav-star:hover{background:rgba(127,127,127,.14)}.fav-star[aria-pressed=true]{color:#e8590c}.fav-star:disabled{opacity:.5}
+    .np-box{display:grid;gap:6px;margin-top:12px}.np-box:empty{display:none}.np-h{margin:4px 0 0;font-weight:700;font-size:14px}
+    .np-row{display:flex;align-items:center;gap:10px;min-height:40px;font-size:15px}.np-row input[type=checkbox]{width:20px;height:20px;margin:0;flex:none;accent-color:var(--brand)}
+    .np-sel select{flex:1;min-height:40px}
     .gm-legend{display:inline-flex;align-items:center;gap:3px;vertical-align:middle;margin-left:4px}
     .gm-legend i{display:inline-block;width:12px;height:12px;border-radius:3px}
     @media (max-width:520px){.gm-want .gm-want-t{display:none}.gm-want{padding:6px 10px}}
@@ -449,6 +496,37 @@
     .has-dot{position:relative}
     .has-dot .dot{position:absolute;top:6px;right:8px;min-width:9px;height:9px;border-radius:5px;background:var(--live);box-shadow:0 0 0 2px var(--bg)}
     .inf-sec{margin:0 0 22px}
+    /* Mein Plan und Programm */
+    .pl-who{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}
+    .pl-next{border:1px solid var(--brand);border-radius:14px;padding:12px 14px;margin:0 0 18px;background:var(--brand-soft)}
+    .pl-next b{display:block;font-size:16px}
+    .pl-next .cd{font-weight:750;color:var(--brand-ink)}
+    .pl-day{margin:0 0 16px}
+    .pl-day h4{margin:0 0 6px;font-size:14.5px}
+    .pl-item{display:grid;grid-template-columns:92px var(--pl-tag-w,max-content) minmax(0,1fr) auto;gap:4px 10px;align-items:start;padding:8px 0;border-top:1px solid var(--border)}
+    .pl-item > .pl-tag{justify-self:stretch;text-align:center;margin:2px 0 0;white-space:nowrap}
+    @media (max-width:520px){ /* schmal: Art über dem Titel, beide in derselben Spalte */
+      .pl-item{grid-template-columns:96px minmax(0,1fr) auto;grid-template-areas:"t tag x" "t w x"}
+      .pl-item > .t{grid-area:t} .pl-item > .pl-tag{grid-area:tag;justify-self:start} .pl-item > .w{grid-area:w} .pl-item > :last-child{grid-area:x}
+    }
+    .pl-item .t{font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap}
+    .pl-item .t small{font-weight:500;color:var(--muted)}
+    .pl-item .w{min-width:0}
+    .pl-item .w small{display:block;color:var(--muted)}
+    .pl-item.wait .w b{font-style:italic}
+    .pl-item.past{opacity:.55}
+    .pl-item button.link{background:none;border:0;padding:0;color:inherit;font:inherit;font-weight:700;text-align:left;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+    .pl-tag{display:inline-block;font-size:11.5px;font-weight:700;border-radius:999px;padding:1px 8px;margin-right:6px;background:var(--surface-2)}
+    .pl-tag.wait{background:var(--gold-soft)}
+    .pl-opts{display:flex;flex-wrap:wrap;gap:12px;margin:4px 0 14px}
+    .pl-opts label{display:inline-flex;gap:6px;align-items:center}
+    .pl-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:8px;margin:8px 0}
+    .pl-form input,.pl-form select{min-width:0;width:100%}
+    .pl-cal input{width:100%;font-size:13px}
+    .pl-calbox{margin:10px 0}
+    .pl-cal .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+    .prog-row{display:grid;grid-template-columns:92px minmax(0,1fr);gap:2px 10px;padding:6px 0;border-top:1px solid var(--border)}
+    .prog-row small{grid-column:2;color:var(--muted)}
     .inf-sec h3{margin:0 0 10px;font-size:16px}
     .inf-foot{margin:28px 0 4px;padding-top:12px;border-top:1px solid var(--border);color:var(--faint);font-size:12.5px;line-height:1.5;text-align:center}
     .inf-foot a{color:var(--muted)}
@@ -804,6 +882,9 @@
       </div>
       <button class="chip" id="f-free" aria-pressed="false"><svg class="i"><use href="#i-seat"/></svg>Freie Plätze</button>
       <button class="chip" id="f-mine" aria-pressed="false"><svg class="i"><use href="#i-star"/></svg>Meine</button>
+      <button class="chip" id="f-plan" type="button" aria-haspopup="dialog"><svg class="i"><use href="#i-cal"/></svg>Mein Plan</button>
+      <button class="chip" id="f-rooms" type="button" aria-haspopup="dialog" hidden><svg class="i"><use href="#i-pin"/></svg>Räume</button>
+      <button class="chip" id="f-seek" type="button" aria-haspopup="dialog" hidden><svg class="i"><use href="#i-search"/></svg>Runde suchen</button>
       <button class="btn btn-ghost btn-icon" id="refresh" aria-label="Aktualisieren" title="Aktualisieren"><svg class="i"><use href="#i-refresh"/></svg></button>
     </div>
   </div>
@@ -871,6 +952,8 @@
       <div class="f" id="extra-f" hidden><label for="extra"><span id="extra-l">Feld</span> <span class="opt" id="extra-opt">(optional)</span></label><input type="text" id="extra" maxlength="40" autocomplete="off"></div>
       <div class="f" id="extra2-f" hidden><label for="extra2"><span id="extra2-l">Feld</span> <span class="opt" id="extra2-opt">(optional)</span></label><input type="text" id="extra2" maxlength="40" autocomplete="off"></div>
       <div class="f" id="extra3-f" hidden><label for="extra3"><span id="extra3-l">Feld</span> <span class="opt" id="extra3-opt">(optional)</span></label><input type="text" id="extra3" maxlength="40" autocomplete="off"></div>
+      <div class="f" id="level-f" hidden><label for="level">Schwierigkeit <span class="opt">(optional)</span></label><select id="level"><option value="">– offen –</option><option value="leicht">leicht</option><option value="mittel">mittel</option><option value="schwer">schwer</option></select></div>
+      <div class="f" id="explains-f" hidden><label class="switch"><span><b>Ich erkläre die Regeln</b><small>Gut für alle, die das Spiel noch nicht kennen.</small></span><input type="checkbox" id="explains"></label></div>
       <div class="f"><span class="lbl" id="max-l">Plätze insgesamt <span class="opt">(inkl. dir, falls du mitspielst)</span></span>
         <div class="stepper" aria-labelledby="max-l"><button type="button" id="max-minus" aria-label="Weniger">−</button><input id="maxSpieler" type="number" inputmode="numeric" min="1" max="30" value="4" aria-labelledby="max-l"><button type="button" id="max-plus" aria-label="Mehr">+</button></div>
         <span class="help" id="max-help">Höchstens 30 Plätze.</span></div>
@@ -972,7 +1055,7 @@
     </section>
     <section class="dlg-sec" id="clash-sec">
       <h3>Überschneidungen</h3>
-      <label class="switch"><span><b>Auch Essenszeiten prüfen</b><small>Beim Mitspielen und Tisch eröffnen zeigt die Pinnwand, was sich zeitlich mit deinen Partien überschneidet – mit diesem Schalter auch die Mahlzeiten. Gilt nur auf diesem Gerät.</small></span><input type="checkbox" id="clash-meals" checked></label>
+      <label class="switch"><span><b>Auch Essen und Programm prüfen</b><small>Beim Mitspielen und Tisch eröffnen zeigt die Pinnwand, was sich zeitlich mit deinen Partien überschneidet – mit diesem Schalter auch die Mahlzeiten und das Programm der Orga. Gilt nur auf diesem Gerät.</small></span><input type="checkbox" id="clash-meals" checked></label>
     </section>
     <div class="tipbox"><b>Tipp:</b> Öffne die Pinnwand direkt in Safari oder Chrome (nicht im Browser von WhatsApp &amp; Co.) und füge sie zum Home-Bildschirm hinzu (Safari: Teilen › „Zum Home-Bildschirm“). Dann bleibst du angemeldet und kannst Benachrichtigungen einschalten.</div>
   </div>
@@ -1036,6 +1119,7 @@
       <div class="gm-tools">
         <div class="search"><svg class="i"><use href="#i-search"/></svg><label class="sr" for="mk-q">Flohmarkt durchsuchen</label><input id="mk-q" type="search" placeholder="Spiel oder Verkäufer suchen" autocomplete="off"></div>
         <button class="chip" id="mk-free" aria-pressed="false" type="button"><svg class="i"><use href="#i-check"/></svg>Nur verfügbare</button>
+        <button class="chip" id="mk-mine" aria-pressed="false" type="button" hidden><svg class="i"><use href="#i-seat"/></svg>Nur eigene</button>
       </div>
       <p class="help" id="mk-count"></p>
       <div class="gm-list" id="mk-list"></div>
@@ -1061,8 +1145,43 @@
 </dialog>
 
 <dialog id="infosmodal" class="full" aria-labelledby="infos-h">
-  <div class="dlg-h"><div style="flex:1;min-width:0"><h2 id="infos-h">Infos</h2><p class="sub" id="infos-sub">Mitteilungen der Orga und Essenszeiten</p></div><button type="button" class="x" data-close aria-label="Schließen"><svg class="i"><use href="#i-x"/></svg></button></div>
+  <div class="dlg-h"><div style="flex:1;min-width:0"><h2 id="infos-h">Infos</h2><p class="sub" id="infos-sub">Mitteilungen der Orga, Programm und Essenszeiten</p></div><button type="button" class="x" data-close aria-label="Schließen"><svg class="i"><use href="#i-x"/></svg></button></div>
   <div class="dlg-b" id="infos-body"></div>
+</dialog>
+
+<dialog id="planmodal" class="full" aria-labelledby="plan-h">
+  <div class="dlg-h"><div style="flex:1;min-width:0"><h2 id="plan-h">Mein Plan</h2><p class="sub" id="plan-sub">Partien, Essen, Programm und eigene Termine</p></div><button type="button" class="x" data-close aria-label="Schließen"><svg class="i"><use href="#i-x"/></svg></button></div>
+  <div class="dlg-b" id="plan-body"></div>
+</dialog>
+
+<dialog id="roomsmodal" class="full" aria-labelledby="ro-h">
+  <div class="dlg-h"><div style="flex:1;min-width:0"><h2 id="ro-h">Raumübersicht</h2><p class="sub">Welcher Tisch ist wann frei?</p></div><button type="button" class="x" data-close aria-label="Schließen"><svg class="i"><use href="#i-x"/></svg></button></div>
+  <div class="st-controls">
+    <div class="segbtn small" id="ro-days" role="group" aria-label="Tag"></div>
+    <div class="ro-clock" role="group" aria-label="Uhrzeit">
+      <button type="button" class="btn btn-sm" id="ro-prev" aria-label="30 Minuten früher">−30</button>
+      <b id="ro-time" aria-live="polite">14:00</b>
+      <button type="button" class="btn btn-sm" id="ro-next" aria-label="30 Minuten später">+30</button>
+      <button type="button" class="btn btn-sm btn-ghost" id="ro-now">Jetzt</button>
+    </div>
+  </div>
+  <div class="dlg-b" id="ro-body"></div>
+</dialog>
+
+<dialog id="seekmodal" class="full" aria-labelledby="seek-h">
+  <div class="dlg-h"><div style="flex:1;min-width:0"><h2 id="seek-h">Spielpartner finden</h2><p class="sub">Sag, wann du Zeit hast – die Pinnwand zeigt passende Tische.</p></div><button type="button" class="x" data-close aria-label="Schließen"><svg class="i"><use href="#i-x"/></svg></button></div>
+  <div class="dlg-b" id="seek-body"></div>
+</dialog>
+
+<dialog id="spotmodal" aria-labelledby="spot-h">
+  <div class="dlg-h"><div style="flex:1;min-width:0"><h2 id="spot-h" translate="no">Tisch</h2><p class="sub" id="spot-sub"></p></div><button type="button" class="x" data-close aria-label="Schließen"><svg class="i"><use href="#i-x"/></svg></button></div>
+  <div class="dlg-b">
+    <div id="spot-body"></div>
+    <div class="actions spot-actions">
+      <button type="button" class="btn btn-primary" id="spot-open"><svg class="i"><use href="#i-plus"/></svg>Tisch hier eröffnen</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="spot-link">Link kopieren</button>
+    </div>
+  </div>
 </dialog>
 
 <dialog id="statsmodal" class="full" aria-labelledby="stats-h">

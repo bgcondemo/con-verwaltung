@@ -10,6 +10,7 @@ import { findByFull, freeDisplayName, fullNameIn, nameModeOf } from '../../names
 import { logPromoted, waitIds, type TableRow } from './tables';
 import { cookInput, cookSettings, publicCooking } from '../selbstversorger/cooking';
 import { defaultLang, tf } from '../../i18n/i18n';
+import { programmeOf } from './programm';
 
 const fail = (status: number, msg: string, data?: Record<string, unknown>): never => { throw new ApiError(status, msg, data); };
 
@@ -21,7 +22,7 @@ export async function infosOf(env: Env, con: ConRow) {
   // Essen bzw. Kochen & Einkaufen aus: diese Teile der Infos fehlen
   const mods = modulesOf(con);
   return { meldungen: results.map(m => ({ id: m.id, text: m.text, atMs: m.created_ms })), essen: mods.essen ? st.essen || {} : {}, plan: mods.essen ? st.mealPlan || null : null, menu: mods.essen ? st.menu || {} : {},
-    cooking: mods.selbstversorger ? await publicCooking(env, con) : null };
+    cooking: mods.selbstversorger ? await publicCooking(env, con) : null, programm: await programmeOf(env, con) };
 }
 export async function addMessage(req: Request, env: Env, con: ConRow) {
   await requireOrga(req, env, con);
@@ -57,9 +58,9 @@ export async function seen(req: Request, env: Env, con: ConRow) {
 }
 
 /* ================= Statistik ================= */
-const icsText = (v: string) => v.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
-const icsDate = (ms: number) => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
-function icsFold(line: string) {
+export const icsText = (v: string) => v.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+export const icsDate = (ms: number) => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+export function icsFold(line: string) {
   const out: string[] = []; let cur = '', bytes = 0;
   for (const ch of Array.from(line)) {
     const cp = ch.codePointAt(0)!, b = cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4;
@@ -122,6 +123,10 @@ export async function orgaRemovePin(req: Request, env: Env, con: ConRow, id: str
   await env.DB.batch([
     env.DB.prepare('UPDATE people SET pin_hash = NULL, pin_salt = NULL WHERE id = ?').bind(p.id),
     env.DB.prepare('DELETE FROM person_sessions WHERE person_id = ?').bind(p.id),
+    env.DB.prepare('DELETE FROM notify_prefs WHERE person_id = ?').bind(p.id),
+    env.DB.prepare('DELETE FROM runde_gesucht WHERE person_id = ?').bind(p.id),
+    env.DB.prepare('DELETE FROM runde_einladung WHERE person_id = ?').bind(p.id),
+    env.DB.prepare('DELETE FROM calendar_keys WHERE person_id = ?').bind(p.id), // Kalender-Abo endet mit
     logStmt(env, { con: con.id, action: 'pin-entfernt', person: p.name, actor: 'Orga' }), bump(env, con.id),
   ]);
   await reauthLive(env, [con.id]); // Gerät dieser Person verliert den Zugang zur Live-Verbindung
@@ -152,6 +157,10 @@ export async function orgaDelete(req: Request, env: Env, con: ConRow, id: string
     env.DB.prepare('DELETE FROM direct_messages WHERE from_id = ? OR to_id = ?').bind(p.id, p.id),
     hosts?.n ? env.DB.prepare('UPDATE people SET pin_hash = NULL, pin_salt = NULL, email = NULL WHERE id = ?').bind(p.id) : env.DB.prepare('DELETE FROM people WHERE id = ?').bind(p.id),
     env.DB.prepare('DELETE FROM person_sessions WHERE person_id = ?').bind(p.id),
+    env.DB.prepare('DELETE FROM notify_prefs WHERE person_id = ?').bind(p.id),
+    env.DB.prepare('DELETE FROM runde_gesucht WHERE person_id = ?').bind(p.id),
+    env.DB.prepare('DELETE FROM runde_einladung WHERE person_id = ?').bind(p.id),
+    env.DB.prepare('DELETE FROM calendar_keys WHERE person_id = ?').bind(p.id), // Kalender-Abo endet mit
     logStmt(env, { con: con.id, action: 'benutzer-geloescht', person: p.name, actor: 'Orga' }), bump(env, con.id),
   ]);
   for (const tid of tids) { // Nachgerückte protokollieren und benachrichtigen

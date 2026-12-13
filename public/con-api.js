@@ -10,7 +10,7 @@ window.createConBackend = function (slug, opts) {
   /** Eigene Personen auf diesem Gerät: {nameKey: {token, id, name, nickname}} */
   let people = {}, gameHeat = {}, gameWishes = [];
   try { people = JSON.parse(ls.get(KEY_PEOPLE) || '{}') || {}; } catch { people = {}; }
-  const savePeople = () => { ls.set(KEY_PEOPLE, JSON.stringify(people)); try { registerPersons(); } catch { /* vor dem Start */ } };
+  const savePeople = () => { ls.set(KEY_PEOPLE, JSON.stringify(people)); try { registerPersons(); } catch { /* vor dem Start */ } try { window.dispatchEvent(new CustomEvent('cv-people')); } catch { /* egal */ } };
   // Übergabe von der Anmeldeseite („Auf die Pinnwand“): dort angemeldete Personen übernehmen
   try {
     const KEY_HANDOFF = 'cv.' + slug + '.handoff', h = JSON.parse(ls.get(KEY_HANDOFF) || '[]');
@@ -25,6 +25,8 @@ window.createConBackend = function (slug, opts) {
   let last = null; // letzte vollständige Pinnwand (neues Format)
   /** Modul bei dieser Con an? (Pinnwand-Daten; vor dem ersten Laden: an) */
   const mod = id => !(last && last.con && last.con.modules && last.con.modules[id] === false);
+  /** Favoriten geändert (Stern, „Will ich spielen“, Wunsch): die Pinnwand lädt ihren Stand neu. */
+  const favsChanged = () => { try { window.dispatchEvent(new CustomEvent('cv-favs')); } catch (_) { /* egal */ } };
   let chatUnreadMap = {}, chatTotalMap = {}, mealDone = new Set(), mealDoneLoaded = false, mealReg = [];
   let lastRev = null, seenCache = null, marketUnread = 0, dmUnread = 0, pushed = false, lastFetch = 0, seenSig = null, msgStamp = null;
 
@@ -72,6 +74,7 @@ window.createConBackend = function (slug, opts) {
   function showGone(title, text, icon) {
     if (archivedShown) return;
     archivedShown = true; onLive = null; try { if (ws) ws.close(); } catch { /* egal */ }
+    try { window.dispatchEvent(new CustomEvent('cv-gone')); } catch { /* egal */ } // z. B. Offline-Daten der Pinnwand löschen
     const box = document.createElement('main');
     box.setAttribute('style', 'max-width:520px;margin:12vh auto;padding:28px 20px;text-align:center;display:grid;gap:14px;font-family:inherit');
     const big = document.createElement('div'); big.textContent = icon; big.setAttribute('style', 'font-size:48px');
@@ -137,7 +140,7 @@ window.createConBackend = function (slug, opts) {
     }
     const person = p => ({ id: manage ? p.id : null, personId: p.personId, name: p.name, nick: p.nickname, kommentar: p.comment, me: ids.has(p.personId), manuell: p.manual, vomErsteller: p.viaHost });
     return {
-      id: t.id, tag: t.day, spiel: t.game, raum: t.room, tisch: t.spot || '', extra: t.extra || '', extra2: t.extra2 || '', extra3: t.extra3 || '', uhrzeit: t.clock, startMs: t.startMs, dauerMin: t.durationMin, endMs: t.endMs, dauer: !!t.multiDay, bisTag: t.untilDay || '', bisUhrzeit: t.untilClock || '',
+      id: t.id, tag: t.day, spiel: t.game, raum: t.room, tisch: t.spot || '', extra: t.extra || '', extra2: t.extra2 || '', extra3: t.extra3 || '', level: t.level || '', erklaert: !!t.explains, uhrzeit: t.clock, startMs: t.startMs, dauerMin: t.durationMin, endMs: t.endMs, dauer: !!t.multiDay, bisTag: t.untilDay || '', bisUhrzeit: t.untilClock || '',
       maxSpieler: t.maxPlayers, ersteller: t.host ? t.host.name : '', erstellerNick: t.host ? t.host.nickname : '', hostId: t.host ? t.host.id : null, hostManual: !t.host || !!t.host.manual, mitleitung: t.coLead,
       beschreibung: t.description, status: STATUS[t.status] || t.status, anzahl: t.players.length,
       teilnehmer: t.players.map(person), warteliste: t.waitlist.map(person), owner: manage, own,
@@ -176,10 +179,10 @@ window.createConBackend = function (slug, opts) {
     updateMyComment(id, kommentar) { const tok = seatedToken(id); if (!tok) throw new Error('Du bist bei dieser Partie nicht angemeldet.'); return post('tables/' + id + '/comment', { comment: kommentar }, { person: tok }); },
     async createTable(d) {
       const tok = await tokenFor(d.ersteller, d.pin, d.nickname);
-      return post('tables', { day: d.tag, clock: d.uhrzeit, durationMin: d.dauerMin, multiDay: !!d.dauer, untilDay: d.bisTag || undefined, untilClock: d.bisUhrzeit || undefined, game: d.spiel, room: d.raum, spot: d.tisch, extra: d.extra, extra2: d.extra2, extra3: d.extra3, maxPlayers: d.maxSpieler,
+      return post('tables', { day: d.tag, clock: d.uhrzeit, durationMin: d.dauerMin, multiDay: !!d.dauer, untilDay: d.bisTag || undefined, untilClock: d.bisUhrzeit || undefined, game: d.spiel, room: d.raum, spot: d.tisch, extra: d.extra, extra2: d.extra2, extra3: d.extra3, level: d.level, explains: d.erklaert, maxPlayers: d.maxSpieler,
         description: d.beschreibung, coLead: d.mitleitung, hostPlays: !!d.mitspielen, comment: d.kommentar, copyFrom: d.copyFrom || undefined }, { person: tok });
     },
-    editTable(id, d) { return post('tables/' + id + '/edit', { day: d.tag, clock: d.uhrzeit, durationMin: d.dauerMin, multiDay: !!d.dauer, untilDay: d.bisTag || undefined, untilClock: d.bisUhrzeit || undefined, game: d.spiel, room: d.raum, spot: d.tisch, extra: d.extra, extra2: d.extra2, extra3: d.extra3, maxPlayers: d.maxSpieler, description: d.beschreibung, coLead: d.mitleitung }, { person: hostToken(id) }); },
+    editTable(id, d) { return post('tables/' + id + '/edit', { day: d.tag, clock: d.uhrzeit, durationMin: d.dauerMin, multiDay: !!d.dauer, untilDay: d.bisTag || undefined, untilClock: d.bisUhrzeit || undefined, game: d.spiel, room: d.raum, spot: d.tisch, extra: d.extra, extra2: d.extra2, extra3: d.extra3, level: d.level, explains: d.erklaert, maxPlayers: d.maxSpieler, description: d.beschreibung, coLead: d.mitleitung }, { person: hostToken(id) }); },
     setTableStatus(id, action) { return post('tables/' + id + '/status', { status: { offen: 'open', geschlossen: 'closed', geloescht: 'deleted' }[action] || action }, { person: hostToken(id) }); },
     addParticipant(id, name, kommentar, _auth, same) { const full = !same && fullOf[nameKey(name)]; return post('tables/' + id + '/add', { ...(full || { name }), comment: kommentar, same: same === true }, { person: hostToken(id) }); },
     removeParticipant(id, seatId) { return post('tables/' + id + '/remove', { seatId }, { person: hostToken(id) }); },
@@ -347,8 +350,8 @@ window.createConBackend = function (slug, opts) {
     async listGames() { if (!mod('spiele')) { gameHeat = {}; gameWishes = []; return []; } const d = await get('games'); gameHeat = d.interest || {}; gameWishes = (d.wishes || []).map(w => ({ ...w, mine: myIds().has(w.personId) })); return d.games.map(g => ({ ...g, mine: myIds().has(g.personId) })); },
     /** Wunschspiele (noch von niemandem mitgebracht) – Stand vom letzten listGames(). */
     gameWishes: () => gameWishes,
-    async addWish(personId, title) { const p = Object.values(people).find(x => x.id === personId); if (!p) throw new Error('Bitte zuerst mit Name und PIN anmelden.'); return post('games/wish', { title }, { person: p.token }); },
-    async deleteWish(title, personId) { const p = Object.values(people).find(x => x.id === personId); return post('games/wish/delete', { title }, { person: p ? p.token : undefined }); },
+    async addWish(personId, title) { const p = Object.values(people).find(x => x.id === personId); if (!p) throw new Error('Bitte zuerst mit Name und PIN anmelden.'); return post('games/wish', { title }, { person: p.token }).then(r => { favsChanged(); return r; }); },
+    async deleteWish(title, personId) { const p = Object.values(people).find(x => x.id === personId); return post('games/wish/delete', { title }, { person: p ? p.token : undefined }).then(r => { favsChanged(); return r; }); },
     /** Interesse je Spieltitel (Schlüssel wie gameKey) – Stand vom letzten listGames(). */
     gameHeat: () => gameHeat,
     /** Darf eine meiner Personen Interesse zeigen? Erste berechtigte gewinnt (sonst der Grund der ersten). */
@@ -369,7 +372,36 @@ window.createConBackend = function (slug, opts) {
     async setGameInterest(personId, title, on) {
       const p = Object.values(people).find(x => x.id === personId);
       if (!p) throw new Error('Bitte zuerst mit Name und PIN anmelden.');
-      return post('games/interest', { title, on }, { person: p.token });
+      const r = await post('games/interest', { title, on }, { person: p.token }); favsChanged(); return r;
+    },
+    /** Stern am Spielnamen (Tischkarte): „Will ich spielen“ bzw. neues Wunschspiel. */
+    async setFavorite(personId, title, on) {
+      const p = Object.values(people).find(x => x.id === personId);
+      if (!p) throw new Error('Bitte zuerst mit Name und PIN anmelden.');
+      const r = await post('games/favorit', { title, on }, { person: p.token }); favsChanged(); return r;
+    },
+    /** Benachrichtigungen je Person (Favoriten, Erinnerung) – gelesen von der ersten, gespeichert für alle Personen auf dem Gerät. */
+    async notifyPrefs() { const p = Object.values(people)[0]; if (!p) throw new Error('Bitte zuerst mit Name und PIN anmelden.'); return get('push/einstellungen', { person: p.token }); },
+    /** Spielpartner: aktive „Ich suche eine Runde“-Einträge (aus der letzten Pinnwand). */
+    seekers() { return ((last && last.seekers) || []).filter(s => s.untilMs > Date.now()); },
+    async saveSeek(personId, data) {
+      const p = Object.values(people).find(x => x.id === personId); if (!p) throw new Error('Bitte zuerst mit Name und PIN anmelden.');
+      const r = await post('runde', data, { person: p.token, bearer: '' }); await loadBoard(true); return r;
+    },
+    async endSeek(personId, id) {
+      const p = Object.values(people).find(x => x.id === personId); if (!p) throw new Error('Bitte zuerst mit Name und PIN anmelden.');
+      const r = await post('runde/ende', id ? { id } : {}, { person: p.token, bearer: '' }); await loadBoard(true); return r;
+    },
+    /** Einladen: als Gastgeber (eigener Tisch) oder als Orga. */
+    async inviteSeekers(tableId, hostId, personIds) {
+      const p = Object.values(people).find(x => x.id === hostId);
+      return post('runde/einladen', { tableId, personIds }, p ? { person: p.token } : {});
+    },
+    async setNotifyPrefs(prefs) {
+      let ok = null, err = null;
+      for (const p of Object.values(people)) { try { ok = await post('push/einstellungen', prefs, { person: p.token, bearer: '' }); } catch (e) { err = err || e; } }
+      if (!ok) throw err || new Error('Bitte zuerst mit Name und PIN anmelden.');
+      return ok;
     },
     async addGame(name, title, lendable, note) { const p = people[nameKey(name)]; if (!p) throw new Error('Bitte zuerst mit Name und PIN anmelden.'); return post('games', { title, lendable, note }, { person: p.token }); },
     async updateGame(id, personId, title, lendable, note) { const p = Object.values(people).find(x => x.id === personId); return post('games/' + id + '/update', { title, lendable, note }, { person: p ? p.token : undefined }); },
@@ -412,6 +444,10 @@ window.createConBackend = function (slug, opts) {
     mealDoneLoaded: () => mealDoneLoaded,
     /** Essen laut Anmeldung für die Personen dieses Geräts: [{name, stay, days, meals, diet}] */
     mealRegistrations: () => mealReg,
+    /* Mein Plan und Kalender-Abo (je Person dieses Geräts) */
+    async myPlan(personId) { const p = Object.values(people).find(q => q.id === personId); if (!p) throw new Error('Bitte zuerst mit Name und PIN anmelden.'); return get('plan', { person: p.token, bearer: '' }); },
+    async calendarKey(personId) { const p = Object.values(people).find(q => q.id === personId); if (!p) throw new Error('Bitte zuerst mit Name und PIN anmelden.'); return post('plan/kalender', {}, { person: p.token, bearer: '' }); },
+    async calendarOff(personId) { const p = Object.values(people).find(q => q.id === personId); if (!p) throw new Error('Bitte zuerst mit Name und PIN anmelden.'); return post('plan/kalender/aus', {}, { person: p.token, bearer: '' }); },
     async myMeals(personId) { const p = Object.values(people).find(q => q.id === personId); if (!p) return { entries: [], slots: [] }; return get('meals/mine', { person: p.token, bearer: '' }); },
     async answerMeal(pollId, personId, x) { const p = Object.values(people).find(q => q.id === personId); if (!p) throw new Error('Bitte zuerst mit Name und PIN anmelden.'); return post('meals/' + pollId + '/answer', x, { person: p.token }); },
     /* E-Mail / PIN vergessen */

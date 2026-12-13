@@ -1,9 +1,13 @@
 import type { Env } from '../env';
+import { TPL, snapshotOf } from '../vorlagen';
 import type { Module, Scope } from '../module';
 import { ApiError, bearer, json } from '../http';
 import { randomToken, sha256Hex } from '../crypto';
 import { DEMO_ORGA_KEY, DEMO_SLUG, demoSeed } from './daten';
-import { isDemo } from './demo-basis';
+import { DEMO_BLOCKED_MSG, isDemo } from './demo-basis';
+export { DEMO_BLOCKED_MSG };
+import { captureStats } from '../kennzahlen';
+import type { ConRow } from '../con';
 
 /**
  * Demo-Modus (Modul). Nur aktiv, wenn auf der Instanz das Cloudflare-Secret DEMO_MODE gesetzt ist – sonst tut dieses Modul nichts
@@ -28,6 +32,8 @@ export const DEMO_API_ALLOWED = new Set([
   'POST /api/setup', 'POST /api/admin/invite/accept', 'POST /api/admin/reset',
   'GET /api/demo', 'POST /api/demo/login', 'GET /api/demo/postausgang', 'POST /api/demo/zuruecksetzen', // prüfen selbst
   'GET /api/sprache.js', 'GET /api/i18n-en.js', // eigene Sprache wählt jeder per Cookie
+  'GET /api/admin/vorlagen', 'POST /api/admin/vorlagen/loeschen', // Con-Vorlagen: der Demo-Reset räumt sie auf
+  'GET /api/admin/kennzahlen', 'POST /api/admin/kennzahlen/loeschen', // Kennzahlen: der Demo-Reset legt sie neu an
 ]);
 export const DEMO_API_BLOCKED = new Set([
   'POST /api/admin/update-ausblenden', 'POST /api/admin/github', 'POST /api/admin/name', 'POST /api/admin/theme',
@@ -41,7 +47,6 @@ export const DEMO_API_BLOCKED = new Set([
 /** Adressen einer Con, die nur echte Admins dürfen (alles andere setzt die nächtliche Rückkehr der Demo-Daten zurück). */
 export const DEMO_CON_BLOCKED = new Set(['POST orga/keys', 'POST orga/keys/delete', 'POST orga/module',
   'POST orga/datenschutz/anmeldungen', 'POST orga/datenschutz/pinnwand', 'POST orga/datenschutz/sensibel', 'POST orga/datenschutz/nachrichten', 'POST orga/datenschutz/automatik']);
-export const DEMO_BLOCKED_MSG = 'Das geht in der Demo nicht – hier soll nichts kaputtgehen. In deiner eigenen Con-Verwaltung funktioniert es.';
 
 const DEMO_USER = 'demo-besuch', DEMO_SESSION_MS = 12 * 3600e3, KEEP_SESSIONS = 500;
 /** Diese Tabellen bleiben beim Zurücksetzen: Admins und ihre Sitzungen, Einstellungen der Instanz, Datenbank-Stand, Anmelde-Sperren. */
@@ -77,7 +82,14 @@ export async function demoReset(env: Env, now = Date.now()) {
     env.DB.prepare("DELETE FROM sessions WHERE kind != 'admin'"), // Orga-Sitzungen gehörten zu den alten Cons
     ...await demoSeed(env, now),
     env.DB.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('demo_seeded', ?)").bind(JSON.stringify({ at: now, day })),
+    env.DB.prepare("DELETE FROM settings WHERE key LIKE 'con_template:%'"), // Vorlagen der Besucher weg …
   ]);
+  // … und eine gesicherte Vorlage aus der frischen Demo-Con, damit „Neue Con“ sie zeigt
+  await env.DB.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').bind(TPL + '00000000-0000-4000-8000-00000000de30',
+    JSON.stringify({ name: 'Demo-Con (Vorlage)', from: 'Demo-Con', savedMs: now, snap: await snapshotOf(env, 'demo') })).run();
+  // … und Kennzahlen der laufenden Demo-Con (sonst gäbe es sie erst nach dem Ende), damit Verwaltung › Kennzahlen und der Vergleich etwas zeigen
+  const con = await env.DB.prepare('SELECT * FROM cons WHERE slug = ?').bind(DEMO_SLUG).first<ConRow>();
+  if (con) await captureStats(env, con, undefined, true).catch(e => console.error('Demo-Kennzahlen', e));
   return { day };
 }
 async function seededInfo(env: Env): Promise<{ at: number; day: string } | null> {

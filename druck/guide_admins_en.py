@@ -150,8 +150,8 @@ def build():
              'Username, password, code from the app. The device stays signed in until you sign out.')
     y = step(y, 4, 'Finding your way',
              'On the board you see the <b>“Admin”</b> bar at the top with <b>“Start page”</b>, <b>“Management”</b> and '
-             '<b>“Leave admin mode”</b> (signs you out on this device). In Management there are six groups on the left – '
-             'tap to open them (as a list on a phone).')
+             '<b>“Leave admin mode”</b> (signs you out on this device). At the top of Management is the <b>Overview</b> (figures and “To do” – tap to go there), '
+             'below it six groups – tap to open them (as a list on a phone).')
 
     # ---------- Start page ----------
     y = heading(y, 'The start page')
@@ -166,12 +166,13 @@ def build():
         ('Below that', 'Email sending (set up/change), notes on updates, the <b>name of the Con-Verwaltung</b> (header, browser tab), the colour scheme of the start page and the <b>language for everyone</b>.'),
     ])
     y = text(y, '<b>New con:</b> “+ New con”, name, short name for the address (e.g. summer-meet-2027), period. Under <b>“Copy settings from”</b> '
-                'choose an earlier con – then rooms, appearance, quick picks, modules and registration settings come along (no people, no registrations).')
+                'choose an earlier con or a saved template – then rooms, appearance, modules, registration with texts and prices, meal plan and deletion periods come along (no people, no registrations). '
+                'Dates move by the gap between the first days; a <b>preview</b> shows them before creating. <b>“Save as template”</b> (Management › Period) keeps the settings even after the con is deleted.')
 
     # ---------- Management ----------
     y = heading(y, 'Management: six groups', 50 * mm)
     y = table(y, [
-        ('Con', '<b>Period</b> (start, end) · <b>Name &amp; appearance</b> (colour scheme, logo, favicon) · <b>Modules</b> (what this con uses).'),
+        ('Con', '<b>Period</b> (start, end) · <b>Name &amp; appearance</b> (colour scheme, logo, favicon) · <b>Modules</b> (what this con uses) · <b>Change history</b> (restore settings).'),
         ('Set up registration', '<b>Registration</b> (open from–until, places, “Organisers allocate places”, “Who may register?”, short name for the payment reference) · '
                                 '<b>Texts</b> (info, privacy, payment) · <b>Overnight stay &amp; rooms</b> · <b>Meals &amp; prices</b>.'),
         ('Participants', '<b>Registrations</b> · <b>Room plan</b> · <b>Arrival</b> · <b>Export &amp; print</b> · <b>Group email</b> · <b>Invitations</b>.'),
@@ -206,7 +207,7 @@ def build():
         '<b>Registration</b>: <b>day guests per day</b> (separate from overnight stays), <b>“Organisers allocate places”</b> (default) – or off: then registered '
         'automatically while places by occupancy or day places are free, after that the <b>waiting list</b> up to the set number (0 = none); if that is full too, '
         'the registration page shows “fully booked”. <b>Meals &amp; prices</b>: all prices – overnight stay per room type or one for all; meals “always included” = one price incl., “optional” = without and with, “none” = without (separately for overnight stays and day guests), plus freely named <b>rates</b> (e.g. “Club member” −€5 per night, “Child” −50 %). Plus the short name for the payment reference.',
-        '<b>Texts</b>: info text, payment info (IBAN, recipient) and the <b>privacy notice</b> (template: docs/Datenschutz-Vorlage.md in the project, German). '
+        '<b>Texts</b>: info text, payment info (IBAN, recipient) and the <b>privacy notice</b> (template: docs/Privacy-Template.md, translated from the German version, which applies). '
         '<b>“Insert privacy template”</b> puts the template into the field; open [passages] are highlighted, “To the next open passage” jumps there. Then fill in or delete everything in [square brackets]. '
         'Placeholders such as <b>{Con}</b>, <b>{Startdatum}</b>, <b>{Enddatum}</b>, <b>{Preise}</b> or <b>{Löschung Anmeldedaten}</b> are filled in by the app when displayed – in the language set for everyone. This way the texts still fit after “New con from template”. '
         'Tapping a placeholder shows what is inserted, in which field and where; <b>“apply”</b> inserts it (or tick “insert directly”), and <b>“Preview”</b> shows the texts as participants see them.',
@@ -254,7 +255,7 @@ def build():
         '<b>Arrival</b> (Participants): everyone alphabetically – tap a name = arrived, the room next to it.',
         'On the <b>board</b> in admin mode: edit, close or delete any table; add and remove players (the waiting list moves up); '
         'draw groups for the pub quiz. Everything appears in the history as “by organisers”.',
-        '<b>Announcements</b>: a message to everyone, with a push to the phones of everyone who has switched on notifications.',
+        '<b>Announcements</b>: a message to everyone, with a push to their phones. <b>Programme</b>: shown in “Infos” and in “My plan” with calendar subscription.',
         '<b>Meal polls</b>: e.g. “Who is eating with us on Sunday lunchtime?” – with an overview for the kitchen.',
     ])
     y = sub(y, 'If you cater for yourselves', 70 * mm)
@@ -297,6 +298,7 @@ def build():
         ('Forgot your own password', 'Another admin or the main admin helps (new invitation link). The main admin uses '
                                      'Start page › Admin › “Forgot password?” with the setup code.'),
         ('Phone with authenticator gone', 'When signing in, enter the <b>recovery code</b> instead of the app code, then set up two-factor again.'),
+        ('Figures from last year?', 'Start page › Settings › <b>Figures</b> – saved before deleting, numbers only, with comparison and CSV.'),
         ('Found a bug, have a wish?', '<b>Admin › “Report a bug / wish”</b> – describe it as precisely as possible (what, where, which device).'),
     ], lw=52 * mm)
 
