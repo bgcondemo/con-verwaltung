@@ -6,7 +6,7 @@ import { nameBadges, themeColors } from './verwaltung-druck.js';
 import { protokollSection } from './verwaltung-protokoll.js';
 import { historieSection } from './verwaltung-historie.js';
 import { moduleSection } from './verwaltung-module.js';
-import { forgetTemplates, placeholderPicker, problems, textEditor, varInfo } from './textbausteine.js';
+import { englishTemplate, forgetTemplates, placeholderPicker, problems, textEditor, varInfo } from './textbausteine.js';
 import { loadChecks, showChecks } from './pruefung.js';
 import { csvBlob, inviteRows, readTable, xlsxBlob } from './verwaltung-tabelle.js';
 const $ = id => document.getElementById(id);
@@ -383,7 +383,7 @@ const FOOD_ORDER = ['essensplan', 'essensabfragen', 'kueche', 'kochen', 'rezepte
 function navOrder() {
   const by = g => SECTIONS.filter(s => (s.group || 'reg') === g && shown(s));
   const sorted = (g, order) => by(g).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
-  return [['start', 'Überblick', '🧭', by('start'), 'Zahlen und Zu erledigen'], ['con', 'Con', '🗓️', by('con'), 'Zeitraum, Aussehen, Module, Änderungshistorie'],
+  return [['start', 'Überblick', '🧭', by('start'), 'Zahlen und Zu erledigen'], ['con', 'Con', '🗓️', by('con'), 'Ort & Zeitraum, Aussehen, Module, Änderungshistorie'],
     ['reg', 'Anmeldung einrichten', '📝', by('reg'), mods().zimmer && payOn() ? 'Das Anmeldeformular: Plätze, Zimmer, Preise, Texte' : mods().zimmer ? 'Das Anmeldeformular: Plätze, Zimmer, Texte'
       : payOn() ? 'Das Anmeldeformular: Plätze, Preise, Texte' : 'Das Anmeldeformular: Plätze, Verpflegung, Texte'],
     ['people', 'Teilnehmende', '👥', sorted('people', PEOPLE_ORDER), mods().zimmer ? 'Anmeldungen, Zimmerplan, Ankunft, Mails' : 'Anmeldungen, Ankunft, Export, Mails'],
@@ -667,7 +667,8 @@ const BRACKET = /\[[^\]\n]{2,}\]/g;
 const openBrackets = v => (String(v || '').match(BRACKET) || []).length;
 /** Offene [Stellen] im Textfeld farbig hinterlegen: eine deckungsgleiche Ebene hinter dem durchsichtigen Feld zeigt die Markierungen. */
 function bracketMarks(t) {
-  const back = el('div', { class: 'hl-back', 'aria-hidden': 'true' }), wrap = el('div', { class: 'hl-wrap' }, back, t);
+  // Für deckungsgleiche Markierungen muss die Kopie exakt dem eingegebenen Text entsprechen.
+  const back = el('div', { class: 'hl-back', 'aria-hidden': 'true', translate: 'no' }), wrap = el('div', { class: 'hl-wrap' }, back, t);
   const sync = () => {
     const v = t.value, kids = []; let i = 0;
     for (const m of v.matchAll(BRACKET)) { kids.push(v.slice(i, m.index), el('mark', { text: m[0] })); i = m.index + m[0].length; }
@@ -706,12 +707,14 @@ const PURGE_FIX = [
   // Vorlage vor 0.64: fester Satz zum Pinnwand-Konto (mit der eckigen „3 Jahre“-Klammer) → Satz aus Einstellungen › Teilnehmer-Konten
   ['Löschung Konten', /(Dein Pinnwand-Konto\*{0,2} )bleibt für künftige Cons bestehen, bis du es löschst \([^)\n]*\) oder uns bittest, es zu löschen\.( So musst du dich nicht jedes Jahr neu einrichten\.)(?: ?\[Optional, falls ihr das von Hand[^\]\n]*\])?/, '$1{Löschung Konten}$2'],
 ];
+// Vorlage vor 0.65: [eckige Klammern], die die App jetzt aus den Einstellungen füllt (Daten in datenschutz-umstellung.js)
+import('./datenschutz-umstellung.js').then(m => { for (const f of m.UMSTELLUNG) PURGE_FIX.push(f); }).catch(() => {});
 const purgeFixes = v => PURGE_FIX.filter(([k, re]) => re.test(v) && !(varInfo('seite', k)?.empty ?? true));
 function applyPurgeFixes(t) {
   const fx = purgeFixes(t.value); let v = t.value;
   for (const [, re, rep] of fx) v = v.replace(re, rep);
   t.value = v; t.dispatchEvent(new Event('input'));
-  toast(fx.length === 1 ? 'Eine Frist ersetzt. Bitte prüfen und speichern.' : fx.length + ' Fristen ersetzt. Bitte prüfen und speichern.', 7000);
+  toast(fx.length === 1 ? 'Eine Stelle ersetzt. Bitte prüfen und speichern.' : fx.length + ' Stellen ersetzt. Bitte prüfen und speichern.', 7000);
 }
 /** Datenschutz-Vorlage (Klartext aus docs/Datenschutz-Vorlage.md) ins Feld setzen – ersetzt einen vorhandenen Text erst nach Rückfrage. */
 async function insertPrivacyTemplate(t) {
@@ -719,8 +722,8 @@ async function insertPrivacyTemplate(t) {
     // Vorlage in der Sprache der Oberfläche (englisch: Übersetzung, bei Abweichungen gilt die deutsche)
     const { DATENSCHUTZ_VORLAGE, DATENSCHUTZ_VORLAGE_EN } = await import('./datenschutz-vorlage.js');
     if (t.value.trim() && !confirm('Den bisherigen Datenschutztext durch die Vorlage ersetzen?\n\nDer alte Text geht verloren, sobald du speicherst („Verwerfen“ holt ihn bis dahin zurück).')) return;
-    t.value = window.CV?.lang === 'en' ? DATENSCHUTZ_VORLAGE_EN : DATENSCHUTZ_VORLAGE; t.dispatchEvent(new Event('input')); t.focus(); t.selectionStart = t.selectionEnd = 0; t.scrollTop = 0;
-    toast('Vorlage eingefügt. Bitte alles in [eckigen Klammern] ausfüllen oder streichen, dann speichern. {Platzhalter} setzt die App selbst ein.', 9000);
+    t.value = window.CV?.lang === 'en' ? englishTemplate(DATENSCHUTZ_VORLAGE_EN) : DATENSCHUTZ_VORLAGE; t.dispatchEvent(new Event('input')); t.focus(); t.selectionStart = t.selectionEnd = 0; t.scrollTop = 0;
+    toast('Vorlage eingefügt – nur ein Vorschlag, keine Rechtsberatung. Bitte alles in [eckigen Klammern] ausfüllen oder streichen, den Text prüfen und speichern. {Platzhalter} setzt die App selbst ein.', 10000);
   } catch (e) { toast('Vorlage konnte nicht geladen werden: ' + e.message, 6000); }
 }
 function secTexts() {
@@ -729,13 +732,13 @@ function secTexts() {
     const t = text(() => draft[key], v => { draft[key] = v; check(); }, o), warn = el('div', { class: 'warn', role: 'status', hidden: true });
     const check = () => {
       const off = key === 'privacyText' && draft.privacyOff;
-      const p = off ? [] : problems('seite', [t.value]), open = key === 'privacyText' && !off ? openBrackets(t.value) : 0;
+      const p = off ? [] : problems('seite', [t.value], key), open = key === 'privacyText' && !off ? openBrackets(t.value) : 0;
       if (open) p.push('Noch ' + (open === 1 ? 'eine Stelle' : open + ' Stellen') + ' in [eckigen Klammern] aus der Vorlage (im Feld farbig hinterlegt): bitte ausfüllen oder streichen.');
       const fix = key === 'privacyText' && !off ? purgeFixes(t.value) : [];
-      if (fix.length) p.push('Fristen automatisch einsetzen? Mit Platzhaltern wie {' + fix[0][0] + '} nennt der Text immer die aktuelle Frist aus „Daten nach der Con“ bzw. den Teilnehmer-Konten.');
+      if (fix.length) p.push('Platzhalter einsetzen? Mit Platzhaltern wie {' + fix[0][0] + '} passt die App den Text selbst an die Einstellungen an – z. B. Fristen, Abfragen und Mail-Anbieter.');
       warn.hidden = !p.length; warn.replaceChildren(...[el('ul', null, p.map(x => el('li', { text: x }))),
         open ? el('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: () => nextBracket(t) }, 'Zur nächsten offenen Stelle') : null,
-        fix.length ? el('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: () => applyPurgeFixes(t) }, 'Fristen einsetzen') : null].filter(Boolean));
+        fix.length ? el('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: () => applyPurgeFixes(t) }, 'Platzhalter einsetzen') : null].filter(Boolean));
     };
     fields.push({ key: 'seite:' + key, label: { infoText: 'Infotext', privacyText: 'Datenschutz', paymentText: 'Zahlungsinfo' }[key], field: t });
     setTimeout(check);
@@ -752,7 +755,8 @@ function secTexts() {
         draft.privacyOff ? help('Die Anmeldeseite zeigt dann keinen Datenschutzhinweis und fragt keine Bestätigung ab; die Vorabprüfung meldet nichts. Das passt nur für Treffen im privaten Kreis (Freunde, Familie) – dafür gilt die DSGVO meist nicht. Für öffentliche Cons oder Veranstaltungen eines Vereins ist ein Datenschutzhinweis Pflicht. Keine Rechtsberatung.') : null,
         el('div', { class: 'actions', style: 'justify-content:flex-start' },
         el('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: () => insertPrivacyTemplate(t) }, 'Datenschutz-Vorlage einfügen'),
-        el('a', { class: 'btn btn-ghost btn-sm', href: 'https://github.com/floppi77/con-verwaltung/blob/main/docs/' + (window.CV?.lang === 'en' ? 'Privacy-Template.md' : 'Datenschutz-Vorlage.md'), target: '_blank', rel: 'noopener' }, 'Vorlage mit Erklärungen')))),
+        el('a', { class: 'btn btn-ghost btn-sm', href: 'https://github.com/floppi77/con-verwaltung/blob/main/docs/' + (window.CV?.lang === 'en' ? 'Privacy-Template.md' : 'Datenschutz-Vorlage.md'), target: '_blank', rel: 'noopener' }, 'Vorlage mit Erklärungen')),
+        draft.privacyOff ? null : help('Die Vorlage ist nur ein Vorschlag und keine Rechtsberatung: Sie beschreibt, was die App speichert und weitergibt. Ob der Text für eure Veranstaltung vollständig und richtig ist, prüft ihr selbst – verantwortlich seid ihr als Veranstalter. Viele Stellen (Abfragen, Tarife, Mail-Anbieter, Fristen) füllt die App über Platzhalter aus euren Einstellungen.'))),
     !payOn() ? null : box('Zahlungsinfo', 'paymentText', { multi: true, max: 1000, ph: 'Kontoinhaber, IBAN, Zahlungsfrist …' },
       'Erscheint mit Betrag und Verwendungszweck in der Bestätigung. Die App bucht nichts ab.'),
   ];
@@ -768,6 +772,7 @@ async function pageTextsPreview() {
   try {
     const r = await api('orga/anmeldung/texte-vorschau', { infoText: draft.infoText, privacyText: draft.privacyText, paymentText: draft.paymentText });
     popup('Vorschau der Texte',
+      r.exampleRef ? help('Beispiel – die Zahlungsinfo enthält die Referenz der jeweiligen Anmeldung.') : null,
       r.empty.length ? el('div', { class: 'warn', role: 'note' }, el('b', { text: 'Gerade leer' }), el('ul', null, r.empty.map(x => el('li', { text: x })))) : null,
       ...[['Infotext', r.infoText], ['Datenschutz', r.privacyText], ['Zahlungsinfo', r.paymentText]].map(([h, t]) =>
         el('div', null, el('h3', { text: h, style: 'margin:8px 0 4px' }), t ? el('pre', { class: 'mail-preview', text: t }) : el('p', { class: 'help', text: '(leer)' }))),
@@ -1759,9 +1764,13 @@ function reviewPage() {
     s.privacyOff ? yes('Datenschutztext', 'abgeschaltet (private Veranstaltung)', '#texte') : s.privacyText ? yes('Datenschutztext', 'vorhanden', '#texte') : no('Datenschutztext', 'fehlt', '#texte'),
     priced && payOn() ? (s.paymentText ? yes('Zahlungsinfo', 'vorhanden', '#texte') : no('Zahlungsinfo', 'fehlt', '#texte')) : null,
   ].filter(Boolean);
-  const fillEx = t => t.replace(/\{Vorname\}/gi, R.example.Vorname ?? 'Anna').replace(/\{Nachname\}/gi, R.example.Nachname || '')
-    .replace(/\{Name\}/gi, [R.example.Vorname ?? 'Anna', R.example.Nachname || ''].filter(Boolean).join(' ')).replace(/\{Con\}/g, R.reg.con.name)
-    .replace(/\{Con-Datum\}/g, fmtDate(R.reg.days[0]) + (R.reg.days.length > 1 ? ' – ' + fmtDate(R.reg.days[R.reg.days.length - 1]) : ''));
+  const fillEx = t => t.replace(/\{([^{}\n]+)\}/g, (original, key) => {
+    const v = varInfo('einladung', key);
+    if (v?.key === 'Vorname') return R.example.Vorname ?? 'Anna';
+    if (v?.key === 'Nachname') return R.example.Nachname || '';
+    if (v?.key === 'Name') return [R.example.Vorname ?? 'Anna', R.example.Nachname].filter(Boolean).join(' ');
+    return v?.value ?? original;
+  });
   const back = () => { invReview = null; render(); };
   const send = el('button', { class: 'btn btn-primary', type: 'button', disabled: !count || !inv.mailReady ? true : null, onclick: async () => {
     if (st !== 'open' && !confirm('Die Anmeldung ist gerade nicht offen. Trotzdem verschicken?')) return;
@@ -1846,7 +1855,7 @@ async function importInviteFile(file) {
 /** Persönliche Platzhalter im Einladungstext ohne Wert: [{ key, missing: [E-Mail-Adressen] }] – {Vorname} braucht einen Vornamen,
  *  {Nachname} einen Nachnamen, {Name} wenigstens eins von beiden (wie die Prüfung des Servers). */
 function nameGaps(L) {
-  const used = new Set([...(invDraft.subject + '\n' + invDraft.body).matchAll(/\{\s*(vorname|nachname|name)\s*\}/gi)].map(m => m[1].toLowerCase()));
+  const used = new Set([...(invDraft.subject + '\n' + invDraft.body).matchAll(/\{([^{}\n]+)\}/g)].map(m => (varInfo('einladung', m[1])?.key || m[1]).toLowerCase()));
   const has = { vorname: x => !!x.firstName, nachname: x => !!x.lastName, name: x => !!(x.firstName || x.lastName) };
   return ['vorname', 'nachname', 'name'].filter(k => used.has(k)).map(k => ({ key: { vorname: 'Vorname', nachname: 'Nachname', name: 'Name' }[k], missing: L.filter(x => !x.bad && !has[k](x)).map(x => x.email) }))
     .filter(g => g.missing.length);
