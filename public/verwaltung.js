@@ -323,9 +323,9 @@ const SECTIONS = [
   { id: 'zimmer', ic: '🛏️', title: 'Übernachtung & Zimmer', sub: 'Tagesgäste, Zimmerarten, Zimmer', render: secRooms },
   { id: 'essen', ic: '🍽️', get title() { return payOn() ? 'Verpflegung & Preise' : 'Verpflegung'; }, get sub() { return payOn() ? 'Essen, vegetarisch/vegan, Preise, Tarife' : 'Essen, vegetarisch/vegan'; }, render: secMeals },
   { id: 'anmeldungen', group: 'people', ic: '👥', title: 'Anmeldungen', get sub() { return payOn() ? 'Liste, bezahlt, Warteliste, Bemerkungen' : 'Liste, Warteliste, Bemerkungen'; }, render: secRegs },
-  { id: 'zimmerplan', group: 'people', ic: '🗝️', title: 'Zimmerplan', sub: 'Zimmer zuweisen, Wünsche, Belegung', render: secRoomPlan },
-  { id: 'ankunft', group: 'people', ic: '🧳', title: 'Ankunft', sub: 'Alle alphabetisch: angekommen abhaken, Zimmer sehen', render: secArrival },
-  { id: 'export', group: 'people', ic: '🖨️', title: 'Export & Druck', sub: 'CSV, Schlüsselliste, Teilnehmerliste', render: secExport },
+  { id: 'zimmerplan', group: 'people', ic: '🗝️', title: 'Zimmerplan', sub: 'Zimmer zuweisen, Wünsche, Belegung', keys: 'Zimmerverteilung', render: secRoomPlan },
+  { id: 'ankunft', group: 'people', ic: '🧳', title: 'Ankunft', sub: 'Alle alphabetisch: angekommen abhaken, Zimmer sehen', keys: 'Check-in Checkin einchecken angekommen Schlüssel', render: secArrival },
+  { id: 'export', group: 'people', ic: '🖨️', title: 'Export & Druck', sub: 'CSV, Schlüsselliste, Teilnehmerliste', keys: 'Namensschilder Namen drucken Excel Tabelle Liste', render: secExport },
   { id: 'einladungen', group: 'people', ic: '✉️', title: 'Einladungen', sub: 'Frühere Teilnehmende oder einzelne Adressen', render: secInvites },
 ];
 const PIN = pinSections({ $, el, api, apiUpload, rootApi, toast, help, field, sw, onOff, text, SLUG, rare: (key, d, n) => rare(key, d, n), render: () => render(), changed: (re) => changed(re), mods: () => mods(),
@@ -367,10 +367,11 @@ function navOrder() {
   const by = g => SECTIONS.filter(s => (s.group || 'reg') === g && shown(s));
   const sorted = (g, order) => by(g).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
   return [['start', 'Überblick', '🧭', by('start'), 'Zahlen und Zu erledigen'], ['con', 'Con', '🗓️', by('con'), 'Zeitraum, Aussehen, Module, Änderungshistorie'],
-    ['reg', 'Anmeldung einrichten', '📝', by('reg'), 'Das Anmeldeformular: Plätze, Zimmer, Preise, Texte'],
-    ['people', 'Teilnehmende', '👥', sorted('people', PEOPLE_ORDER), 'Anmeldungen, Zimmerplan, Ankunft, Mails'],
+    ['reg', 'Anmeldung einrichten', '📝', by('reg'), mods().zimmer && payOn() ? 'Das Anmeldeformular: Plätze, Zimmer, Preise, Texte' : mods().zimmer ? 'Das Anmeldeformular: Plätze, Zimmer, Texte'
+      : payOn() ? 'Das Anmeldeformular: Plätze, Preise, Texte' : 'Das Anmeldeformular: Plätze, Verpflegung, Texte'],
+    ['people', 'Teilnehmende', '👥', sorted('people', PEOPLE_ORDER), mods().zimmer ? 'Anmeldungen, Zimmerplan, Ankunft, Mails' : 'Anmeldungen, Ankunft, Export, Mails'],
     ['food', 'Essen', '🍽️', sorted('food', FOOD_ORDER), 'Essensplan, Abfragen, Küche, Kochen'],
-    ['pin', 'Pinnwand', '📌', by('pin'), 'Räume, Personen, Mitteilungen, Aushang'],
+    ['pin', 'Pinnwand', '📌', by('pin'), mods().raeume ? 'Räume, Personen, Mitteilungen, Aushang' : 'Tische, Personen, Mitteilungen, Aushang'],
     ...(isAdmin ? [['admin', 'Admin', '🛡️', by('admin'), 'Orga-Links, Daten nach der Con, Protokoll']] : [])]
     .filter(([, , , list]) => list.length); // Gruppen ohne Bereiche (Modul aus) ganz weglassen
 }
@@ -384,26 +385,75 @@ if (openGroup === undefined && SECTIONS.some(s => s.id === location.hash.slice(1
  * Sucht in Titel, Untertitel und Gruppe, deutsch und in der angezeigten Sprache. Der zuletzt geöffnete Bereich wird je Con gemerkt.
  */
 const JUMP_FROM = 14, KEY_LAST = 'cv.' + SLUG + '.vwLast';
+/** Ausgeschaltete Module, nach denen man trotzdem sucht: Modul, Titel, Suchwörter (deutsch und englisch). */
+const OFF_HINTS = [
+  ['zahlung', 'Preise & Zahlung', 'Preise Preis Zahlung Zahlungseingang bezahlt Tarif Tarife Storno Kosten Betrag prices payment paid rates incoming payments'],
+  ['zimmer', 'Übernachtung & Zimmer', 'Zimmer Zimmerplan Zimmerverteilung Übernachtung Betten Schlüssel rooms lodging beds room allocation'],
+  ['raeume', 'Räume & Tische', 'Räume Raum Tischliste Tischnummer Raumplan Tischaufsteller rooms tables'],
+  ['einladungen', 'Einladungen', 'Einladungen Einladung einladen invitations'],
+  ['rundmail', 'Rundmail', 'Rundmail Mail an alle Zahlungserinnerung newsletter'],
+  ['essen', 'Essen', 'Essen Essensplan Küche Mahlzeiten Allergien meals kitchen'],
+  ['programm', 'Programm', 'Programm Programmpunkte Turnier programme'],
+  ['schnellauswahl', 'Schnellauswahl', 'Schnellauswahl Kneipenquiz quick'],
+  ['konten', 'Teilnehmer-Konten', 'Konten Konto Zugang Benutzername accounts'],
+];
 let jumpQ = '';
+let jumpTarget = null;
+const JUMP_TASKS = {
+  export: { title: 'Namensschilder', heading: 'badge-title' },
+  anmeldungen: { title: 'Zahlungseingang', heading: 'reg-list-title', filter: 'open' },
+};
 const trn = s => (window.CV && window.CV.t ? window.CV.t(s) : s);
 // „räume“, „raume“ und „raeume“ finden dasselbe: Umlaute und ae/oe/ue auf beiden Seiten gleich falten
 const fold = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss').replace(/([aou])e/g, '$1');
 function jumpBox(groups) {
-  const all = groups.flatMap(([g, gt, , list]) => list.map(s => ({ s, hay: fold([s.title, s.sub, gt, trn(s.title), trn(s.sub), trn(gt)].join(' ')) })));
+  // Nur Aufgaben der tatsächlich zugänglichen Bereiche anbieten.
+  const all = groups.flatMap(([, gt, , list]) => list.map(s => {
+    const task = s.id === 'anmeldungen' && !payOn() ? null : JUMP_TASKS[s.id];
+    const terms = task ? [fold(task.title), fold(trn(task.title))] : [];
+    return { s, task, terms, title: [fold(s.title), fold(trn(s.title))],
+      hay: fold([s.title, s.sub, gt, s.keys || '', trn(s.title), trn(s.sub), trn(gt), s.keys ? trn(s.keys) : '', ...terms].join(' ')) };
+  }));
   if (all.length < JUMP_FROM) return null;
   const res = el('ul', { class: 'vw-jump-res', id: 'vw-jump-res', role: 'listbox', 'aria-label': 'Treffer' });
   const input = el('input', { type: 'search', id: 'vw-jump', placeholder: 'Springe zu …', 'aria-label': 'Springe zu Bereich', 'aria-controls': 'vw-jump-res', autocomplete: 'off', value: jumpQ });
-  const hits = () => { const w = fold(jumpQ).split(/\s+/).filter(Boolean); return w.length ? all.filter(x => w.every(q => x.hay.includes(q))).slice(0, 8) : []; };
-  const go = s => { jumpQ = ''; location.hash = '#' + s.id; };
+  // Reihenfolge: Titel genau getroffen, Titel beginnt damit, dann der Rest (z. B. „Küche“ vor „Essensabfragen … für die Küche“)
+  const rank = (x, q) => x.title.includes(q) ? 0 : x.title.some(t => t.startsWith(q)) ? 1 : 2;
+  const hits = () => { const q = fold(jumpQ).trim(), w = q.split(/\s+/).filter(Boolean);
+    return w.length ? all.filter(x => w.every(v => x.hay.includes(v))).sort((a, b) => rank(a, q) - rank(b, q)).slice(0, 8) : []; };
+  // Gesucht, aber das Modul ist aus: Hinweis statt „Nichts gefunden“ (schaltet nichts ein)
+  const offHits = () => { const w = fold(jumpQ).split(/\s+/).filter(Boolean);
+    return w.length ? OFF_HINTS.filter(([id, , words]) => mods()[id] === false && w.every(v => fold(words).includes(v))) : []; };
+  const go = (s, task) => {
+    jumpQ = '';
+    jumpTarget = task;
+    if (task?.filter) { regFilter = task.filter; regQuery = ''; }
+    if (location.hash === '#' + s.id) route();
+    else location.hash = '#' + s.id;
+  };
   const fill = () => {
     const h = hits();
-    res.replaceChildren(...h.map(({ s }) => el('li', null, el('a', { href: '#' + s.id, onclick: () => { jumpQ = ''; } }, el('span', { class: 'ic', 'aria-hidden': 'true', text: s.ic }), s.title))));
-    res.hidden = !h.length;
-    if (jumpQ.trim() && !h.length) res.replaceChildren(el('li', { class: 'muted', text: 'Nichts gefunden.' })), res.hidden = false;
+    const off = offHits();
+    const q = fold(jumpQ).trim();
+    res.replaceChildren(...h.map(({ s, task, terms }) => {
+      const target = q.length >= 3 && terms.some(t => t.includes(q)) ? task : null;
+      return el('li', null, el('a', { href: '#' + s.id, onclick: e => {
+        if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+        e.preventDefault(); go(s, target);
+      } }, el('span', { class: 'ic', 'aria-hidden': 'true', text: s.ic }),
+      target ? el('span', null, target.title, el('small', { text: s.title })) : s.title));
+    }),
+      // Module schalten nur Admins: für sie ein Link, für Orga-Links nur der Hinweis
+      ...off.map(([, title]) => el('li', null, isAdmin ? el('a', { href: '#module', onclick: () => { jumpQ = ''; } }, el('span', { class: 'ic', 'aria-hidden': 'true', text: '🧩' }),
+        el('span', null, el('span', { text: title }), el('small', { text: 'ist ausgeschaltet · zu den Modulen' })))
+        : el('div', { class: 'vw-jump-off' }, el('span', { class: 'ic', 'aria-hidden': 'true', text: '🧩' }),
+          el('span', null, el('span', { text: title }), el('small', { text: 'ist ausgeschaltet – einschalten kann es ein Admin unter „Module“' }))))));
+    res.hidden = !h.length && !off.length;
+    if (jumpQ.trim() && !h.length && !off.length) res.replaceChildren(el('li', { class: 'muted', text: 'Nichts gefunden.' })), res.hidden = false;
   };
   input.addEventListener('input', () => { jumpQ = input.value; fill(); });
   input.addEventListener('keydown', e => {
-    if (e.key === 'Enter') { const h = hits(); if (h.length) { e.preventDefault(); go(h[0].s); } }
+    if (e.key === 'Enter') { e.preventDefault(); res.querySelector('a')?.click(); }
     else if (e.key === 'Escape' && jumpQ) { e.preventDefault(); jumpQ = ''; input.value = ''; fill(); }
   });
   fill();
@@ -449,8 +499,20 @@ function render() {
     !cur.group && data.warnings.length ? el('div', { class: 'warn', role: 'note' }, el('b', { text: 'Hinweise' }), el('ul', null, data.warnings.map(w => el('li', { text: w })))) : null,
     body].filter(Boolean));
   if (keep && $(keep)) $(keep).focus();
+  // Die Liste kann beim ersten Aufruf noch laden. Erst nach dem Aufbau zum Ziel springen.
+  if (jumpTarget && $(jumpTarget.heading)) {
+    const id = jumpTarget.heading;
+    jumpTarget = null;
+    requestAnimationFrame(() => {
+      const heading = $(id);
+      if (!heading || current() !== cur) return;
+      heading.focus({ preventScroll: true });
+      window.scrollBy(0, heading.getBoundingClientRect().top - document.querySelector('.vw-top').getBoundingClientRect().bottom - 24);
+    });
+  }
 }
 function route() {
+  if (jumpTarget !== JUMP_TASKS[location.hash.slice(1)]) jumpTarget = null;
   render();
   if (!current()) return;
   if (location.hash.length > 1) { try { localStorage.setItem(KEY_LAST, current().id); } catch { /* privat */ } }
@@ -825,7 +887,7 @@ function secMeals() {
           help('Allergien und Unverträglichkeiten können immer als Freitext angegeben werden.'))) : null),
     !payOn() ? el('div', { class: 'card vw-sec' }, el('h3', { text: 'Preise' }),
       help('Die Teilnahme ist kostenlos – das Modul „Preise & Zahlung“ ist aus. Wer Preise, Tarife und Zahlungsinfo braucht, schaltet es unter „Module“ ein.'),
-      el('div', { class: 'actions' }, el('a', { class: 'btn btn-soft btn-sm', href: '#module' }, 'Module …'))) :
+      isAdmin ? el('div', { class: 'actions' }, el('a', { class: 'btn btn-soft btn-sm', href: '#module' }, 'Module …')) : null) :
     el('div', { class: 'card vw-sec' },
       el('h3', { text: 'Preise' }),
       help(m.offered ? 'Die Felder richten sich nach der Verpflegung oben: „immer dabei“ = ein Preis inkl. Verpflegung, „wählbar“ = ein Preis ohne und einer mit Verpflegung.' : 'Ohne Verpflegung: nur die Preise für Übernachtung und Tagesgäste.'),
@@ -1024,7 +1086,7 @@ function secRegs() {
         filters.map(([k, t, fn]) => el('option', { value: k, selected: k === base ? true : null }, t + ' (' + regs.filter(fn).length + ')'))),
       el('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => loadList(true).catch(e => toast(e.message, 6000)) }, 'Neu laden')),
     decideBar(shown),
-    base !== 'active' ? el('h3', { class: 'list-h' }, f[1] + ' (' + shown.length + ')', ' ', el('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => { regFilter = 'active'; render(); } }, 'Filter aufheben')) : null,
+    base !== 'active' ? el('h3', { class: 'list-h', id: 'reg-list-title', tabindex: '-1' }, f[1] + ' (' + shown.length + ')', ' ', el('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => { regFilter = 'active'; render(); } }, 'Filter aufheben')) : null,
     shown.length ? el('div', { class: 'regs' }, shown.map((r, i) => regCard(r, regFilter === 'waitlist' ? i + 1 : 0)))
       : el('p', { class: 'help', text: regs.length ? 'Keine Anmeldung passt zu Filter oder Suche.' : 'Noch keine Anmeldungen.' }),
     el('p', { class: 'help' }, 'Jemanden selbst eintragen (z. B. ohne Internet): auf der ', el('a', { href: '/c/' + SLUG + '/anmeldung', target: '_blank', rel: 'noopener' }, 'Anmeldeseite'),
@@ -1514,7 +1576,7 @@ function secExport() {
       el('div', { class: 'actions' }, el('button', { class: 'btn btn-soft', type: 'button', onclick: () => peopleList('name') }, 'Nach Name'),
         el('button', { class: 'btn btn-soft', type: 'button', onclick: () => peopleList('room') }, 'Nach Zimmer'),
         el('button', { class: 'btn btn-soft', type: 'button', onclick: () => peopleList('arrival') }, 'Nach Anreisetag'))),
-    el('div', { class: 'card vw-sec' }, el('h3', { text: 'Namensschilder' }),
+    el('div', { class: 'card vw-sec' }, el('h3', { id: 'badge-title', tabindex: '-1', text: 'Namensschilder' }),
       help('Ein Schild je angemeldeter Person, 90 × 55 mm (passt in übliche Namensschild-Hüllen), 10 pro A4-Seite.'),
       el('div', { class: 'f' }, el('span', { class: 'lbl', id: 'badge-lbl', text: 'Was steht drauf?' }),
         el('div', { class: 'seg', role: 'radiogroup', 'aria-labelledby': 'badge-lbl' }, BADGE_MODES.map(([v, t]) => el('label', null,
