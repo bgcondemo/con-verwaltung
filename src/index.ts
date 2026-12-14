@@ -7,6 +7,7 @@ import { processInvites, processReminders } from './module/einladungen/invites';
 import { scheduledModules } from './modules';
 import { kickAllReminders } from './module/pinnwand/benachrichtigungen';
 import { pruneSeeks } from './module/spielpartner/runde';
+import { processAccountPurge } from './module/konten/aufraeumen';
 import { logSystem } from './module/protokoll/protokoll';
 import { processMailings } from './module/rundmail/rundmail';
 import { processAccess } from './module/konten/accounts';
@@ -16,6 +17,7 @@ import { iconSvg, palette, themeCss, themeOf } from './theme';
 import { modulesOf } from './modulkatalog';
 import { type ConRow, boardClosed } from './con';
 import { isDemo, withDemoBadge } from './demo/demo-basis';
+import { impressumOf, impressumPage } from './impressum';
 
 export { ConHub } from './module/pinnwand/hub';
 
@@ -66,6 +68,8 @@ const conTheme = async (env: Env, slug: string) =>
 
 async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
+    // Impressum der Instanz (§ 5 DDG)
+    if (url.pathname === '/impressum' || url.pathname === '/impressum/') return impressumPage(await impressumOf(env), await langOf(req, env));
     if (url.pathname.startsWith('/api/')) {
       try { return await handleApi(req, { ...env, CTX: ctx, ORIGIN: url.origin }); }
       catch (e) { return errorResponse(e, await langOf(req, env)); }
@@ -96,8 +100,8 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       if (cp[2] === '/anmeldung' && !mods.anmeldung && mods.pinnwand) return Response.redirect(url.origin + '/c/' + cp[1], 302);
       // Ohne Bedingungs-Kopfzeilen holen: die Seite wird je Anfrage angepasst (Farbschema, „verborgen“) – ein 304 auf die Vorlage wäre falsch
       const assetReq = new Request(new URL(cp[2] || '/con', url.origin), { headers: { accept: req.headers.get('accept') || 'text/html' } });
-      const [page, theme, closed] = await Promise.all([env.ASSETS.fetch(assetReq), conTheme(env, cp[1]),
-        cp[2] ? Promise.resolve(false) : boardClosed(env, row)]);
+      const [page, theme, closed, imp] = await Promise.all([env.ASSETS.fetch(assetReq), conTheme(env, cp[1]),
+        cp[2] ? Promise.resolve(false) : boardClosed(env, row), impressumOf(env)]);
       const icon = '/c/' + cp[1] + '/icon.svg?t=' + encodeURIComponent(theme), css = themeCss(theme);
       // Eigenes Manifest je Con: Die App auf dem Home-Bildschirm startet direkt diese Con (und bekommt Push).
       // Farbschema gleich in die Seite, damit nichts erst grün aufblitzt.
@@ -110,6 +114,9 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
         .on('head', { element: e => { e.append('<style id="con-theme" data-theme-key="' + theme + '">' + css + '</style>', { html: true }); } })
         // Geschlossene Pinnwand: Seite bleibt verborgen, bis der Server den Zugang bestätigt (kein Aufblitzen)
         .on('body', { element: e => { if (closed) e.setAttribute('class', 'pending'); } })
+        // Impressum vorhanden: Link zeigen (Fußzeile; die Pinnwand liest data-impressum für „Infos“)
+        .on('html', { element: e => { if (imp.trim()) e.setAttribute('data-impressum', '1'); } })
+        .on('a.impressum-link', { element: e => { if (imp.trim()) e.removeAttribute('hidden'); } })
         .transform(new Response(page.body, page));
       // Nie aus dem Browser-Zwischenspeicher: der Inhalt hängt vom Stand der Con ab (z. B. Pinnwand geschlossen)
       res.headers.set('cache-control', 'no-store'); res.headers.delete('etag'); res.headers.delete('last-modified');
@@ -135,6 +142,7 @@ export default {
       try { const n = await autoArchive(env); if (n) { console.log('Archiviert', n); await logSystem(env, 'Cons', n + (n === 1 ? ' Con' : ' Cons') + ' automatisch archiviert (eine Woche nach dem Ende)'); } } catch (e) { console.error('Archiv', e); }
       try { const gone = await autoDeleteArchived(env); if (gone.length) { console.log('Archiv gelöscht', gone.join(', ')); await logSystem(env, 'Cons', 'Archivierte Cons automatisch gelöscht: ' + gone.join(', ')); } } catch (e) { console.error('Archiv löschen', e); }
       try { const done = await autoPurge(env); if (done.length) console.log('Automatisch gelöscht', done.join('; ')); } catch (e) { console.error('Automatisch löschen', e); } // je Con im Protokoll (purge.ts)
+      try { await processAccountPurge(env); } catch (e) { console.error('Konten löschen', e); } // nach X Jahren ohne Nutzung (Einstellung)
       await scheduledModules(env); // z. B. Protokoll: alte Einträge löschen
       try { await pruneSeeks(env); } catch (e) { console.error('Spielpartner (abgelaufen)', e); }
       try { await kickAllReminders(env); } catch (e) { console.error('Erinnerungen (Push)', e); } // Sicherheitsnetz: Wecker der Live-Objekte
