@@ -2,7 +2,7 @@
 // Spieltisch-Pinnwand (Kern): Oberfläche /c/<kürzel>, spricht über die Brücke con-api.js mit der Schnittstelle.
 (() => {
   'use strict';
-  const PINNWAND_BUILD = '8d705167c8ff';
+  const PINNWAND_BUILD = '7dcadff0eab6';
 
   // ===== 00-kern.js =====
   const $ = id => document.getElementById(id);
@@ -130,6 +130,15 @@
   /** Wo findet die Partie statt? Raum, Tisch und eigene Felder, z. B. „Saal · Tisch 5 · Sprache Englisch“. */
   const spotLabel = s => /^\d/.test(s) ? 'Tisch ' + s : s;
   const whereOf = t => [t.raum ? roomLabel(t.raum) : '', t.tisch ? spotLabel(t.tisch) : '', ...EXTRAS.map(k => t[k] ? ((FIELDS[k] || OFF).label ? FIELDS[k].label + ' ' : '') + t[k] : '')].filter(Boolean).join(' · ');
+  /** Wie whereOf, aber als Element: Raum und eigene Felder sind Eingaben der Orga und bleiben unübersetzt (sonst wird ein Raum „Essen“ zu „Food“). */
+  /** Titel „Spiel · Dienstag, 21:00 Uhr · Raum“ als Element: Spiel und Raum unübersetzt, Tag und Uhrzeit übersetzt. */
+  const gameWhen = t => { const s = el('span'); s.append(noTr(el('span', null, t.spiel)), ' · ', el('span', null, DAYS[t.tag] + ', ' + t.uhrzeit + ' Uhr')); if (whereOf(t)) s.append(' · ', whereEl(t)); return s; };
+  const whereEl = (t, cls) => {
+    const s = el('span', cls), parts = [t.raum ? noTr(el('span', null, roomLabel(t.raum))) : null, t.tisch ? (/^\d/.test(t.tisch) ? el('span', null, spotLabel(t.tisch)) : noTr(el('span', null, t.tisch))) : null,
+      ...EXTRAS.map(k => t[k] ? noTr(el('span', null, ((FIELDS[k] || OFF).label ? FIELDS[k].label + ' ' : '') + t[k])) : null)].filter(Boolean);
+    parts.forEach((p, i) => { if (i) s.append(' · '); s.append(p); });
+    return s;
+  };
   function applyFields(f){
     if (f && typeof f === 'object') FIELDS = { ...FIELDS, ...f };
     $('raum-f').hidden = !FIELDS.room; $('tisch-f').hidden = !FIELDS.spot; syncRoomsChip(); $('level-f').hidden = !FIELDS.level; $('explains-f').hidden = !FIELDS.explains; $('beschreibung-f').hidden = !FIELDS.description; syncMulti();
@@ -295,7 +304,7 @@
   function visibleTables(){
     const q = norm(query.trim()), all = allDays() || archiveMode;
     return (archiveMode ? archive || [] : tables).filter(t => all || onDay(t, active))
-      .filter(t => !filterFree || (t.status === 'offen' && free(t) > 0 && endOf(t) > Date.now() && !t.teilnehmer.some(p => p.me)))
+      .filter(t => !filterFree || (t.status === 'offen' && free(t) > 0 && endOf(t) > Date.now() && (filterMine || !t.teilnehmer.some(p => p.me))))
       .filter(t => !filterMine || isMine(t))
       .filter(t => !q || norm([t.spiel, t.raum, t.tisch || '', t.ersteller, t.mitleitung || '', t.beschreibung, ...t.teilnehmer.map(p => p.name)].join(' ')).includes(q))
       // Chronologisch: erst nach Tag (Do → So), dann Startzeit; 24:00 bleibt beim gewählten Tag.
@@ -304,20 +313,13 @@
   }
 
   /* ---------- Deine nächste Partie ---------- */
-  function renderNextUp(){ renderNextUpInner(); renderMsgHint(); renderPushHint(); renderMealHint(); renderSeekHint(); }
+  function renderNextUp(){ renderNextUpInner(); renderMsgHint(); renderPushHint(); renderSeekHint(); }
   function renderSeekHint(){
     const old = $('seek-hint'); if (old) old.remove();
     if (!loaded) return;
     const row = modCall('spielpartner', 'hint'); // Modul „Spielpartner“: „Erste Con? Hier findest du eine Runde …“
     if (!row) return;
     row.id = 'seek-hint'; const box = $('next-up'); box.hidden = false; box.append(row);
-  }
-  function renderMealHint(){
-    const old = $('meal-hint'); if (old) old.remove();
-    if (!loaded) return;
-    const row = modCall('essen', 'hint'); // Modul „Essen“: Essen laut Anmeldung, „Essen: meine Auswahl“
-    if (!row) return;
-    row.id = 'meal-hint'; const box = $('next-up'); box.hidden = false; box.append(row);
   }
   /* ---------- Push: „Benachrichtigen, wenn ich nachrücke“ ---------- */
   const KEY_PUSH = KP + 'push';
@@ -496,19 +498,19 @@
       const ic = el('span', 'nu-ic'); ic.append(icon(m <= 0 ? 'star' : 'clock'));
       const txt = el('span', 'nu-txt');
       const when = m <= 0 ? 'läuft seit ' + fmtDur(-m) : m < 12*60 ? 'in ' + fmtDur(m) : '';
-      txt.append(el('span', 'nu-k', m <= 0 ? 'Läuft gerade' : m <= 15 ? 'Gleich geht’s los' : playing ? 'Deine nächste Partie' : 'Dein nächster Tisch'),
-        noTr(el('span', 'nu-t', t.spiel)), el('span', 'nu-s', [DAYS[t.tag] + ', ' + t.uhrzeit + ' Uhr', whereOf(t), when].filter(Boolean).join(' · ')));
+      const kind = m <= 0 ? 'Läuft gerade' : m <= 15 ? 'Gleich geht’s los' : playing ? 'Deine nächste Partie' : 'Dein nächster Tisch';
+      txt.append(el('span', 'nu-k', kind),
+        noTr(el('span', 'nu-t', t.spiel)), (() => { const s = el('span', 'nu-s', DAYS[t.tag] + ', ' + t.uhrzeit + ' Uhr'); if (whereOf(t)) s.append(' · ', whereEl(t)); if (when) s.append(' · ', el('span', null, when)); return s; })());
       const go = icon('chev'); go.setAttribute('class', 'i nu-go');
-      b.append(ic, txt, go); b.setAttribute('aria-label', txt.textContent + '. Zur Partie springen');
+      b.append(ic, txt, go); b.setAttribute('aria-label', kind + ': ' + t.spiel + '. Zur Partie springen'); // übersetzbar: Art fest, Spiel bleibt
       b.addEventListener('click', () => focusTable(t.id));
       box.append(b);
     }
     if (pinMissing.length) { const pr = el('div', 'nu-row'), pb = el('button', 'nu-more'); pb.type = 'button'; pb.append(icon('lock'), 'PIN festlegen für ' + pinMissing.join(', ')); pb.addEventListener('click', () => openDevice()); pr.append(pb); box.append(pr); }
     const nextCal = mine.length && minutesUntil(mine[0].startMs) > 15 && !readJson(KEY_CAL, {})[mine[0].id] ? mine[0] : null;
-    if (mine.length > 1 || waiting.length || nextCal) {
+    if (waiting.length || nextCal) {
       const row = el('div', 'nu-row');
       if (nextCal) { const cb = el('button', 'nu-more'); cb.type = 'button'; cb.append(icon('cal'), 'In den Kalender'); cb.addEventListener('click', () => openCal(nextCal)); row.append(cb); }
-      if (mine.length > 1) { const more = el('button', 'nu-more'); more.type = 'button'; more.append(icon('star'), 'Alle ' + mine.length + ' eigenen Partien'); more.addEventListener('click', () => { setMine(true); render(); window.scrollTo({top: $('bar').offsetTop, behavior: 'smooth'}); }); row.append(more); }
       waiting.forEach(t => {
         const pos = t.warteliste.findIndex(p => p.me) + 1, w = el('button', 'nu-wait'); w.type = 'button';
         w.append(el('span', 'badge wait', 'Warteliste ' + pos + '.'), el('span', null, t.spiel + ' · ' + SHORT[t.tag] + ' ' + t.uhrzeit));
@@ -537,7 +539,7 @@
   function markCal(t){ const c = readJson(KEY_CAL, {}); c[t.id] = {s: t.startMs, r: t.raum, p: t.tisch || ''}; ls.set(KEY_CAL, JSON.stringify(c)); }
   async function openCal(t){
     if (live && !APP_URL) { try { APP_URL = await call('getAppUrl'); } catch (_) {} }
-    $('cal-title').textContent = [t.spiel, DAYS[t.tag] + ', ' + t.uhrzeit + ' Uhr', whereOf(t)].filter(Boolean).join(' · ');
+    $('cal-title').replaceChildren(gameWhen(t));
     const link = shareUrl(t);
     const google = 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(t.spiel + ' (' + conName + ')') +
       '&dates=' + gDate(t.startMs) + '/' + gDate(endOf(t)) + '&location=' + encodeURIComponent(whereOf(t)) +
@@ -565,7 +567,10 @@
       const m = minutesUntil(t.startMs);
       if (m > 15 || m < -5 || done.includes(t.id)) return;
       done.push(t.id);
-      toast('⏰ ' + (m > 0 ? 'In ' + fmtDur(m) : 'Jetzt') + ': ' + [t.spiel, whereOf(t)].filter(Boolean).join(' · '), false, 12000);
+      // Spiel und Raum unübersetzt, nur „In 10 Min.“/„Jetzt“ übersetzt
+      const msg = el('span'); msg.append(el('span', null, m > 0 ? '⏰ In ' + m + ' Min.:' : '⏰ Jetzt:'), ' ', noTr(el('span', null, t.spiel)));
+      if (whereOf(t)) msg.append(' · ', whereEl(t));
+      toast(msg, false, 12000);
       try { if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate([200, 100, 200]); } catch (_) {}
     });
     ls.set(KEY_REM, JSON.stringify(done.slice(-50)));
@@ -662,12 +667,12 @@
   /** Programmpunkt als Banner in der Partienliste; antippen zeigt Zeit, Raum und Hinweis. */
   function progBanner(p){
     const b = el('button', 'prog-banner' + (p.startMs <= Date.now() ? ' now' : '')); b.type = 'button';
-    b.append(el('span', null, '📅'), el('b', null, hm(p.startMs) + '–' + hm(p.endMs)), noTr(el('span', 'pt', p.title)));
+    b.append(el('span', null, '📅'), el('b', null, p.point ? hm(p.startMs) : hm(p.startMs) + '–' + hm(p.endMs)), noTr(el('span', 'pt', p.title)));
     if (p.room) b.append(noTr(el('small', null, p.room)));
     b.addEventListener('click', () => {
       $('prog-h').replaceChildren(noTr(el('span', null, p.title)));
       const body = $('prog-b'); body.replaceChildren();
-      const w = el('p'); w.append(el('span', null, DAYS[p.day]), ', ' + fmtDate(p.day) + ' · ' + hm(p.startMs) + '–' + hm(p.endMs)); body.append(w);
+      const w = el('p'); w.append(el('span', null, DAYS[p.day]), ', ' + fmtDate(p.day) + ' · ' + (p.point ? hm(p.startMs) : hm(p.startMs) + '–' + hm(p.endMs))); body.append(w);
       if (p.room) { const r = el('p'); r.append('Ort: ', noTr(el('span', null, p.room))); body.append(r); }
       if (p.note) body.append(noTr(el('p', null, p.note)));
       $('prog-close').onclick = () => $('progmodal').close();
@@ -713,7 +718,8 @@
   function emptyState(hasOthers){
     const e = el('div','empty');
     if (hasOthers) {
-      e.append(el('div','big','🔍'), el('h2', null, filterMine && !searching() ? 'Noch keine eigenen Partien' : 'Keine passenden Partien'), el('p', null, filterMine && !searching() ? 'Eröffne einen Tisch oder melde dich irgendwo an – dann erscheint es hier.' : searching() ? 'Gesucht wurde an allen Tagen. Probier einen anderen Begriff oder entferne die Filter.' : 'Probier eine andere Suche oder entferne die Filter.'));
+      const noOwn = filterMine && !filterFree && !searching(); // mit „Freie Plätze“ gibt es eigene Partien, nur keine mit freiem Platz
+      e.append(el('div','big','🔍'), el('h2', null, noOwn ? 'Noch keine eigenen Partien' : 'Keine passenden Partien'), el('p', null, noOwn ? 'Eröffne einen Tisch oder melde dich irgendwo an – dann erscheint es hier.' : searching() ? 'Gesucht wurde an allen Tagen. Probier einen anderen Begriff oder entferne die Filter.' : 'Probier eine andere Suche oder entferne die Filter.'));
       e.append(btn('Filter zurücksetzen','btn-soft', resetFilters));
     } else {
       e.append(el('div','big','🎲'), el('h2', null, 'Noch nichts geplant am '+DAYS[active]), el('p', null, 'Eröffne den ersten Spieltisch, dann können sich andere dazusetzen.'));
@@ -773,7 +779,7 @@
     const s1 = el('span', 'start');
     if (t.dauer) s1.append(icon('clock'), el('b', 'when', SHORT[t.tag] + ' ' + t.uhrzeit + ' – ' + (SHORT[t.bisTag] || '') + ' ' + t.bisUhrzeit + ' Uhr'));
     else s1.append(icon('clock'), el('b', 'when', (allDays() || arch ? SHORT[t.tag]+', ' : '')+t.uhrzeit+' Uhr'), FIELDS.duration ? ' · ca. ' + durTxt(t.dauerMin) : '');
-    const s2 = el('span'); s2.append(icon('pin'), whereOf(t));
+    const s2 = el('span'); s2.append(icon('pin'), whereEl(t));
     meta.append(s1); if (whereOf(t)) meta.append(s2);
     // Spielpartner-Felder: Schwierigkeit und „Regeln werden erklärt“
     if (t.level || t.erklaert) { const s3 = el('span', 'lv'); s3.append([t.level ? 'Schwierigkeit: ' + t.level : '', t.erklaert ? 'Regeln werden erklärt' : ''].filter(Boolean).join(' · ')); meta.append(s3); }
@@ -1091,7 +1097,7 @@
   function renderRoomRadios(){
     const cur = document.querySelector('input[name=raum]:checked'), keep = cur ? cur.value : '';
     $('rooms').replaceChildren();
-    ROOMS.forEach(([v,label]) => { const l = el('label'); const i = el('input'); i.type = 'radio'; i.name = 'raum'; i.value = v; l.append(i, el('span', null, label)); $('rooms').append(l); });
+    ROOMS.forEach(([v,label]) => { const l = el('label'); const i = el('input'); i.type = 'radio'; i.name = 'raum'; i.value = v; l.append(i, noTr(el('span', null, label))); $('rooms').append(l); });
     if (keep) { ensureRoom(keep); setRadio('raum', keep); }
   }
   function setRooms(list){
@@ -1102,10 +1108,10 @@
   renderRoomRadios();
   // Schnellauswahl 08:00–24:00, in zwei horizontal scrollbaren Zeilen.
   function syncQuick(){
-    $('quick-times').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.textContent === $('uhrzeit').value)));
+    $('quick-times').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.t === $('uhrzeit').value))); // Beschriftung kann 12-Stunden-Format sein
   }
   QUICK.forEach(t => {
-    const b = el('button', null, t); b.type = 'button'; b.setAttribute('aria-pressed','false');
+    const b = el('button', null, t); b.type = 'button'; b.dataset.t = t; b.setAttribute('aria-pressed','false');
     b.addEventListener('click', () => { $('uhrzeit').value = t; syncQuick(); });
     $('quick-times').append(b);
   });
@@ -1140,7 +1146,9 @@
     const lim = maxLimit(); maxSp = Math.min(lim, Math.max(1, Math.round(Number(v)) || 1));
     $('maxSpieler').value = maxSp; $('maxSpieler').max = lim;
     $('max-minus').disabled = maxSp <= 1; $('max-plus').disabled = maxSp >= lim;
-    $('max-help').textContent = 'Höchstens '+lim+' Plätze'+(lim === MAX_QUIZ ? (isQuizName($('spiel').value) ? ' beim Kneipenquiz.' : '.') : '. Für mehr bitte „Quiz“ wählen.');
+    // ganze Sätze je Fall, damit die Übersetzung greift
+    $('max-help').textContent = lim !== MAX_QUIZ ? 'Höchstens ' + lim + ' Plätze. Für mehr bitte „Kneipenquiz“ wählen.'
+      : isQuizName($('spiel').value) ? 'Höchstens ' + lim + ' Plätze beim Kneipenquiz.' : 'Höchstens ' + lim + ' Plätze.';
   };
   $('max-minus').addEventListener('click', () => setMax(maxSp - 1)); $('max-plus').addEventListener('click', () => setMax(maxSp + 1));
   $('maxSpieler').addEventListener('change', () => setMax($('maxSpieler').value));
@@ -1297,7 +1305,7 @@
     if (needLogin()) return;
     setJoinMode(!!wait, t);
     setTimeout(() => syncPinField('joinname', 'join-pin-f'), 0); $('joinpin').value = ''; $('joinnick').value = '';
-    joining = t.id; $('join-title').textContent = t.mittag ? lunchTitle(t) + (lunchTime(t) ? ' · Essen: ' + lunchTime(t) : '') : t.spiel+' · '+DAYS[t.tag]+', '+t.uhrzeit+' Uhr · '+[t.raum, t.tisch ? spotLabel(t.tisch) : ''].filter(Boolean).join(' · '); $('join-error').textContent = '';
+    joining = t.id; if (t.mittag) $('join-title').textContent = lunchTitle(t) + (lunchTime(t) ? ' · Essen: ' + lunchTime(t) : ''); else $('join-title').replaceChildren(gameWhen(t)); $('join-error').textContent = '';
     applyNameMode(); prefillWho('joinname', defaultName()); $('joincomment').value = '';
     // Überschneidung: Hinweis; bei eigenem Platz zur selben Zeit heißt der Knopf „Trotzdem mitspielen“ (kein Verbot)
     const c = t.mittag || t.dauer ? {hard: [], soft: [], meals: []} : clashesAt(t.startMs, endOf(t), t.id), txt = clashText(c);
@@ -1685,6 +1693,9 @@
     if (adminKey) { const a = el('a', 'btn btn-soft btn-sm', 'Essensplan bearbeiten'); a.href = VW + '#essensplan'; s2.append(a); }
     if (INFOS.cooking && INFOS.cooking.selfCater && (INFOS.cooking.recipes || []).length) s2.append(el('p', 'help', 'Allergene sind aus den Zutaten abgeleitet. Bei einer Allergie bitte vor dem Essen beim Kochteam nachfragen.'));
     if (modOn('essen')) body.append(s2); // Modul „Essen“
+    // Mein Essen: laut Anmeldung und eigene Auswahl in den Essensabfragen – ganz unten, nicht ständig auf der Pinnwand
+    const mineMeal = loaded ? modCall('essen', 'mine') : null;
+    if (mineMeal) body.append(mineMeal);
     // Impressum der Software: unauffällig ganz unten
     const ft = el('p', 'inf-foot'), link = (href, t) => { const a = el('a', null, t); a.href = href; a.target = '_blank'; a.rel = 'noopener'; return a; };
     ft.append('Con-Verwaltung · © 2026 Joachim Pfaffl · Lizenz: ', link('https://github.com/floppi77/con-verwaltung/blob/main/LICENSE.md', 'PolyForm Noncommercial 1.0.0'), ' · ', link('https://github.com/floppi77/con-verwaltung', 'Quellcode auf GitHub'));
@@ -2412,8 +2423,8 @@
       }
     }
     // Programm auch ohne angemeldete Person (aus den Infos)
-    if (!mine.length && o.prog) ((INFOS && INFOS.programm) || []).forEach(p => map.set('p-' + p.id, {uid: 'p-' + p.id, kind: 'programm', title: p.title, startMs: p.startMs, endMs: p.endMs, room: p.room, note: p.note, names: []}));
-    ownEvents().forEach(e => map.set('o-' + e.id, {uid: 'o-' + e.id, kind: 'own', ownId: e.id, title: e.title, startMs: Number(e.startMs), endMs: Number(e.endMs) || Number(e.startMs) + 3600e3, room: e.room || '', note: '', names: []}));
+    if (!mine.length && o.prog) ((INFOS && INFOS.programm) || []).forEach(p => map.set('p-' + p.id, {uid: 'p-' + p.id, kind: 'programm', title: p.title, startMs: p.startMs, endMs: p.endMs, room: p.room, note: p.note, point: !!p.point, names: []}));
+    ownEvents().forEach(e => map.set('o-' + e.id, {uid: 'o-' + e.id, kind: 'own', ownId: e.id, title: e.title, startMs: Number(e.startMs), endMs: Number(e.endMs) || Number(e.startMs) + 30 * 60e3, point: !!e.point || !Number(e.endMs), room: e.room || '', note: '', names: []}));
     return [...map.values()].sort((a, b) => a.startMs - b.startMs || a.title.localeCompare(b.title));
   }
 
@@ -2434,7 +2445,7 @@
     if (!n) { box.append(el('b', null, 'Keine Termine mehr')); box.append(el('span', 'help', 'Neue Partien und Programmpunkte erscheinen hier automatisch.')); return box; }
     const m = Math.round((n.startMs - now) / 60000);
     box.append(el('span', 'help', 'Als Nächstes'));
-    const b = el('b'); b.append(KIND_IC[n.kind] + ' ', noTr(el('span', null, n.title))); box.append(b);
+    const b = el('b'); b.append(KIND_IC[n.kind] + ' ', n.kind === 'meal' ? el('span', null, n.title) : noTr(el('span', null, n.title))); box.append(b);
     const line = el('div');
     line.append(el('span', 'cd', m <= 0 ? 'läuft seit ' + fmtDur(-m) : 'in ' + fmtDur(m)), ' · ', el('span', null, DAYS[dateOfMs(n.startMs)]), ', ', el('span', null, hm(n.startMs) + ' Uhr'));
     if (n.room) line.append(' · ', noTr(el('span', null, n.room)));
@@ -2446,13 +2457,14 @@
   function itemRow(i){
     const now = Date.now(), r = el('div', 'pl-item' + (i.kind === 'wait' ? ' wait' : '') + (i.endMs <= now ? ' past' : ''));
     const multi = i.multiDay || dateOfMs(i.endMs - 1) !== dateOfMs(i.startMs);
-    const t = el('span', 't', hm(i.startMs) + '–' + hm(i.endMs));
+    // Mahlzeit zu einer Uhrzeit (Essensplan „zu einer Uhrzeit“): nur der Beginn, kein erfundenes Ende
+    const t = el('span', 't', i.point ? hm(i.startMs) : hm(i.startMs) + '–' + hm(i.endMs));
     if (multi) { t.append(el('br'), el('small', null, 'bis ' + DAYS[dateOfMs(i.endMs)])); }
     r.append(t);
     const w = el('div', 'w'), tag = el('span', 'pl-tag' + (i.kind === 'wait' ? ' wait' : ''), KIND[i.kind]);
     let title;
     if (i.tableId && tables.some(t => t.id === i.tableId)) { title = el('button', 'link'); title.type = 'button'; title.append(noTr(el('span', null, i.title))); title.addEventListener('click', () => { $('planmodal').close(); focusTable(i.tableId); }); }
-    else title = noTr(el('b', null, i.title));
+    else title = i.kind === 'meal' ? el('b', null, i.title) : noTr(el('b', null, i.title)); // Mahlzeiten sind feste Begriffe (übersetzen), alles andere Eingaben
     r.append(tag); w.append(KIND_IC[i.kind] + ' ', title);
     const sub = [];
     if (i.room) sub.push(noTr(el('span', null, i.room)));
@@ -2489,10 +2501,11 @@
       if (!t.value.trim()) { err.textContent = 'Bitte eingeben, was ansteht.'; t.focus(); return; }
       if (!day.value || !/^\d{2}:\d{2}$/.test(from.value)) { err.textContent = 'Bitte Tag und Uhrzeit wählen.'; from.focus(); return; }
       const s = berlinMs(day.value, from.value);
-      let e = /^\d{2}:\d{2}$/.test(to.value) ? berlinMs(day.value, to.value) : s + 3600e3;
+      const point = !/^\d{2}:\d{2}$/.test(to.value); // ohne „bis“: Zeitpunkt (intern 30 Minuten)
+      let e = point ? s + 30 * 60e3 : berlinMs(day.value, to.value);
       if (e <= s) e += 24 * 3600e3; // über Mitternacht
       const list = ownEvents(); if (list.length >= 50) { err.textContent = 'Es sind schon 50 eigene Termine gespeichert. Bitte zuerst alte löschen.'; return; }
-      list.push({id: Math.random().toString(36).slice(2, 10), title: t.value.trim().slice(0, 80), startMs: s, endMs: e, room: room.value.trim().slice(0, 60)});
+      list.push({id: Math.random().toString(36).slice(2, 10), title: t.value.trim().slice(0, 80), startMs: s, endMs: e, room: room.value.trim().slice(0, 60), ...(point ? {point: true} : {})});
       saveOwn(list); planAdd = null; renderPlan(); toast('Termin gespeichert (nur auf diesem Gerät).');
     }, 'check');
     const cancel = btn('Abbrechen', 'btn-ghost btn-sm', () => { planAdd = null; renderPlan(); });
@@ -2602,7 +2615,7 @@
     list.forEach(p => {
       if (p.day !== last) { last = p.day; const h = el('h4'); if (p.day === today) h.append(el('span', null, 'Heute'), ' · '); h.append(el('span', null, DAYS[p.day] + ', ' + fmtDate(p.day))); s.append(h); }
       const r = el('div', 'prog-row');
-      r.append(el('b', null, hm(p.startMs) + '–' + hm(p.endMs)));
+      r.append(el('b', null, p.point ? hm(p.startMs) : hm(p.startMs) + '–' + hm(p.endMs)));
       const t = el('span'); t.append(noTr(el('span', null, p.title))); if (p.room) t.append(' · ', noTr(el('span', null, p.room))); r.append(t);
       if (p.note) r.append(noTr(el('small', null, p.note)));
       s.append(r);
@@ -2774,7 +2787,7 @@
       const p = roView === 'plan' ? planOf(room) : null, placed = p ? spots.filter(s => s.x != null && s.y != null) : [];
       // je Raum ein Abschnitt: der Raumname läuft beim Scrollen mit, solange man in diesem Raum ist
       const sec = el('section', 'ro-room'); out.push(sec);
-      sec.append(el('h3', 'ro-h', h));
+      sec.append(roomsOn && room ? noTr(el('h3', 'ro-h', h)) : el('h3', 'ro-h', h)); // Raumname der Orga: nicht übersetzen
       if (p && placed.length) {
         const box = el('div', 'ro-plan'); box.style.aspectRatio = p.planW + ' / ' + p.planH;
         const img = el('img'); img.src = '/api/c/' + SLUG + '/raumplan/' + p.id + '?v=' + p.planRev; img.alt = 'Raumplan ' + room; img.loading = 'lazy'; img.decoding = 'async';
@@ -2893,7 +2906,7 @@
     // Zustand (nur lesen)
     get tables(){ return tables; }, get INFOS(){ return INFOS; }, get conOver(){ return conOver; }, get adminKey(){ return adminKey; },
     get dayKeys(){ return dayKeys; }, // Con-Tage kommen erst mit dem ersten Abruf (vorher Do–So)
-    closedBoard, nameMode, modOn, free, endOf, whereOf, anyOpen,
+    closedBoard, nameMode, modOn, free, endOf, whereOf, whereEl, noTr, anyOpen,
     // Aktionen des Kerns
     render, refresh, forceRefresh: () => { lastJson = ''; return refresh(); }, focusTable, openNew, renderMsgHint, updateGameList,
   });

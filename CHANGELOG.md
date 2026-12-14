@@ -2,6 +2,22 @@
 
 Neue Versionen übernehmen: siehe [docs/Update.md](docs/Update.md).
 
+## 0.61.0 – Dezember 2026
+
+- **Zeitformat für alle:** Unter ⚙️ Einstellungen › Sprache stellt der Admin 24 Stunden (Standard) oder 12 Stunden mit AM/PM ein. Das gilt auf allen Seiten, in Druckansichten und in Mails, in beiden Sprachen („Dienstag, 9:00 PM“). Eingabefelder, Platzhalter und Beispiele zu Eingaben bleiben bei 24 Stunden; Texte der Orga bleiben, wie sie geschrieben sind.
+- **Essen zu einer Uhrzeit oder in einem Zeitraum:** Im Essensplan wählt die Orga „Essen gibt es zu einer Uhrzeit“ (z. B. 12:30) oder „in einem Zeitraum“ (z. B. 12:00–13:30). „Mein Plan“ und das Kalender-Abo zeigen dann nur die Uhrzeit bzw. von–bis – vorher stand dort immer eine erfundene Stunde. Bestehende Cons mit eingetragenen Zeiträumen bleiben beim Zeitraum.
+- **Pinnwand – „Meine“ und „Freie Plätze“ zusammen:** zeigt jetzt die eigenen Partien, in denen noch Plätze frei sind (vorher immer 0 Partien). „Freie Plätze“ allein blendet eigene Partien weiter aus.
+- **Pinnwand aufgeräumt:** „Alle X eigenen Partien“ oben entfällt – dasselbe macht „Meine“ in der Filterleiste. „Laut Anmeldung: …“ und „Essen: meine Auswahl“ stehen nicht mehr ständig oben, sondern unter Infos › „Mein Essen“ ganz unten.
+- **Englisch:** Raumnamen und eigene Felder der Orga werden nicht mehr übersetzt (aus dem Raum „Essen“ wurde „Food“, aus „Kapelle unten“ „Chapel downstairs“). Mahlzeiten in „Mein Plan“ heißen auf Englisch „Lunch“, „Dinner“ usw. Der Knopf „Food: meine Auswahl“ ist durch „Change my choice“ unter Infos ersetzt. Der Hinweis „Höchstens 30 Plätze. Für mehr bitte „Kneipenquiz“ wählen.“ beim Tisch eröffnen ist jetzt übersetzt.
+- **Flohmarkt: eigene Angebote bearbeiten:** Neuer Knopf „Bearbeiten“ ändert Titel, Preis, Zustand und Notiz (für Verkäufer und Orga).
+- **12-Stunden-Format auch beim Eintippen von Essenszeiten:** „6:00 PM“ oder „6:00–7:30 PM“ werden richtig gelesen; Push-Benachrichtigungen nutzen ebenfalls das eingestellte Zeitformat.
+- **Weitere Übersetzungen:** Mitbringspiele („nur mit …“, „verleihbar“, „noch kein Tisch“, Zählzeile, „viel“), Flohmarkt („als …“, Zustände, Zählzeile), Essensabfrage („eintragen bis …“), Essenszeiten („noch offen“), Statistik („5 Spiele“, „Platz … von …“, „Noch keine Partie gestartet“). Grundsätzlich behoben: Sätze mit einem leeren Zusatz am Ende blieben deutsch.
+- **Pinnwand:** Mit „Meine“ + „Freie Plätze“ steht bei vollen eigenen Partien „Keine passenden Partien“ statt „Noch keine eigenen Partien“.
+- **Selten gebrauchte Einstellungen verständlich:** Der Hinweis oben im Bereich nennt sie jetzt beim Namen („Selten gebraucht: Schwierigkeit, Raumpläne, …“), „Einblenden“ klappt sie direkt darunter auf. Ausgeblendet wird erst ab zwei – eine einzelne bleibt an ihrem Platz.
+- **Programmpunkte und eigene Termine ohne Ende:** stehen in „Mein Plan“, den Infos und im Kalender-Abo als Zeitpunkt statt mit einer angenommenen Stunde („Ende (leer = nur Beginn)“). Schon gespeicherte Punkte ohne Ende behalten ihre Stunde, bis man sie einmal öffnet, „Ende“ leert und speichert.
+- **Englisch:** Raumname in der Erinnerung „⏰ In 10 Min.“, im Mitspielen-Dialog und beim Kalender wird nicht mehr übersetzt; Schalter zeigen „On:“/„Off:“ statt „To:“ (dafür heißt es auf Deutsch jetzt „Eingeschaltet:“/„Ausgeschaltet:“).
+- **Handy:** Die Filterknöpfe der Pinnwand stehen immer zu zweit nebeneinander – „Runde suchen“ bricht nicht mehr dreizeilig um, wenn „Meine“ fehlt.
+
 ## 0.60.2 – Dezember 2026
 
 - **Direkt zur Aufgabe:** „Namensschilder“ springt in „Export & Druck“ direkt zum Abschnitt. „Zimmerverteilung“ findet den Zimmerplan, „Zahlungseingang“ zeigt Anmeldungen mit noch offenen Beträgen. Die Suche selbst verbucht keine Zahlungen.

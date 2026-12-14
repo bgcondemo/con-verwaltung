@@ -15,14 +15,16 @@ const fail = (status: number, msg: string): never => { throw new ApiError(status
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
 const MAX_POINTS = 60;
 
-export type Programme = { id: string; title: string; day: string; startMs: number; endMs: number; room: string; note: string };
+/** point: ohne Ende (gespeichert mit end_ms = start_ms); endMs ist dann intern Beginn + 30 Minuten, angezeigt wird nur der Beginn. */
+export type Programme = { id: string; title: string; day: string; startMs: number; endMs: number; room: string; note: string; point?: boolean };
 type Row = { id: string; title: string; day: string; start_ms: number; end_ms: number; room: string; note: string };
 
 /** Alle Programmpunkte der Con, nach Beginn. Öffentlich wie die übrigen Infos (keine Personendaten). */
 export async function programmeOf(env: Env, con: ConRow): Promise<Programme[]> {
   if (!modulesOf(con).programm) return []; // Modul „Programm“ aus: nirgends Programmpunkte (Daten bleiben)
   const { results } = await env.DB.prepare('SELECT id, title, day, start_ms, end_ms, room, note FROM programme WHERE con_id = ? ORDER BY start_ms, title').bind(con.id).all<Row>();
-  return results.map(r => ({ id: r.id, title: r.title, day: r.day, startMs: r.start_ms, endMs: r.end_ms, room: r.room, note: r.note }));
+  return results.map(r => ({ id: r.id, title: r.title, day: r.day, startMs: r.start_ms, room: r.room, note: r.note,
+    ...(r.end_ms > r.start_ms ? { endMs: r.end_ms } : { endMs: r.start_ms + 30 * 60e3, point: true }) }));
 }
 
 /** Orga: Programmpunkt anlegen oder ändern (id). Zeit „bis“ vor „von“ = über Mitternacht. */
@@ -36,8 +38,8 @@ export async function saveProgramme(req: Request, env: Env, con: ConRow) {
   if (!CLOCK.test(from)) fail(400, 'Bitte eine Uhrzeit für den Beginn eingeben (z. B. 19:00).');
   if (to && !CLOCK.test(to)) fail(400, 'Bitte eine Uhrzeit für das Ende eingeben (z. B. 21:00) oder das Feld leer lassen.');
   const startMs = zonedMs(day, from, r.tz);
-  let endMs = to ? zonedMs(day, to, r.tz) : startMs + 60 * 60e3; // ohne Ende: eine Stunde
-  if (endMs <= startMs) endMs = zonedMs(datePlus(day, 1), to, r.tz); // über Mitternacht
+  let endMs = to ? zonedMs(day, to, r.tz) : startMs; // ohne Ende: Zeitpunkt (end = start)
+  if (to && endMs <= startMs) endMs = zonedMs(datePlus(day, 1), to, r.tz); // über Mitternacht
   const room = line(b.room, 60, 'einen Raum', false), note = line(b.note, 200, 'einen Hinweis', false);
   const id = String(b.id ?? '');
   if (id) {
@@ -62,15 +64,29 @@ export async function deleteProgramme(req: Request, env: Env, con: ConRow) {
 }
 
 /* ---------- Mein Plan ---------- */
-export type PlanItem = { uid: string; kind: 'host' | 'player' | 'wait' | 'meal' | 'programm'; title: string; startMs: number; endMs: number; room: string; note: string; tableId?: string; multiDay?: boolean };
+export type PlanItem = { uid: string; kind: 'host' | 'player' | 'wait' | 'meal' | 'programm'; title: string; startMs: number; endMs: number; room: string; note: string; tableId?: string; multiDay?: boolean; point?: boolean };
 const MEAL_LABEL: Record<string, string> = { fruehstueck: 'Frühstück', mittag: 'Mittagessen', abend: 'Abendessen' };
-/** Essenszeit aus dem Essensplan („12:30“, „12:30–13:30 Uhr“); ohne Ende eine Stunde. Nicht lesbar: null (dann kein Termin). */
-export function mealSpan(date: string, text: string, tz: string): { s: number; e: number } | null {
-  const m = String(text || '').match(/(\d{1,2})[:.](\d{2})(?:\s*(?:–|-|bis)\s*(\d{1,2})[:.](\d{2}))?/);
-  if (!m || +m[1] > 23 || +m[2] > 59) return null;
-  const s = zonedMs(date, m[1].padStart(2, '0') + ':' + m[2], tz);
-  const e = m[3] && +m[3] < 24 && +m[4] < 60 ? zonedMs(date, m[3].padStart(2, '0') + ':' + m[4], tz) : 0;
-  return { s, e: e > s ? e : s + 60 * 60e3 };
+// „12:30“, „12:00–13:30“ und im 12-Stunden-Format „6:00 PM“, „12:00 PM–1:30 PM“
+const MEAL_RANGE = /(\d{1,2})[:.](\d{2})(?:\s*([ap])\.?\s?m\b\.?)?(?:\s*(?:–|-|bis|to)\s*(\d{1,2})[:.](\d{2})(?:\s*([ap])\.?\s?m\b\.?)?)?/i;
+/** Stunde in 24 Stunden: „6 PM“ → 18, „12 AM“ → 0, „12 PM“ → 12; ohne AM/PM bleibt sie. */
+const h24 = (h: string, ap?: string) => { const n = +h; if (!ap) return n; return ap.toLowerCase() === 'p' ? (n % 12) + 12 : n % 12; };
+/** Essenszeiten als Zeitpunkt („12:30“) oder Zeitraum („12:30–13:30“). Nicht eingestellt: Zeitraum, wenn schon ein Zeitraum eingetragen ist, sonst Zeitpunkt. */
+export function mealTimeMode(st: { mealTimeMode?: unknown; essen?: Record<string, Record<string, string>> }): 'point' | 'span' {
+  if (st.mealTimeMode === 'point' || st.mealTimeMode === 'span') return st.mealTimeMode;
+  return Object.values(st.essen || {}).some(day => Object.values(day || {}).some(t => !!String(t || '').match(MEAL_RANGE)?.[4])) ? 'span' : 'point';
+}
+/** Essenszeit aus dem Essensplan („12:30“, „12:30–13:30 Uhr“). Zeitpunkt (oder Zeitraum ohne Ende): point, intern 30 Minuten,
+ *  damit „läuft“ und „vorbei“ stimmen – angezeigt wird nur der Beginn. Nicht lesbar: null (dann kein Termin). */
+export function mealSpan(date: string, text: string, tz: string, mode: 'point' | 'span' = 'span'): { s: number; e: number; point: boolean } | null {
+  const m = String(text || '').match(MEAL_RANGE);
+  if (!m) return null;
+  const eh = m[4] ? h24(m[4], m[6] || m[3]) : 0;
+  let sh = h24(m[1], m[3]);
+  if (!m[3] && m[6] && sh < 12 && sh + 12 <= eh) sh += 12; // „6:00–7:30 PM“: PM gilt für beide; „11:00–1:30 PM“ nicht
+  if (sh > 23 || +m[2] > 59) return null;
+  const s = zonedMs(date, String(sh).padStart(2, '0') + ':' + m[2], tz);
+  const e = mode === 'span' && m[4] && eh < 24 && +m[5] < 60 ? zonedMs(date, String(eh).padStart(2, '0') + ':' + m[5], tz) : 0;
+  return e > s ? { s, e, point: false } : { s, e: s + 30 * 60e3, point: true };
 }
 
 /** Termine einer Person: eigene Tische, Mitspielen, Warteliste, Mahlzeiten (Essensabfragen, Anmeldung) und alle Programmpunkte. */
@@ -89,7 +105,7 @@ export async function planOf(env: Env, con: ConRow, personId: string): Promise<P
       room: [t.room, t.spot].filter(Boolean).join(', '), note: '', tableId: t.id, ...(t.multi_day ? { multiDay: true } : {}) });
   }
   if (mods.essen) {
-    const st = settingsOf(con) as unknown as { essen?: Record<string, Record<string, string>>; mealPlan?: Record<string, string[]> };
+    const st = settingsOf(con) as unknown as { essen?: Record<string, Record<string, string>>; mealPlan?: Record<string, string[]>; mealTimeMode?: string }, timeMode = mealTimeMode(st);
     const want = new Set<string>(); // "<Tag>|<Mahlzeit>"
     const { results: chosen } = await env.DB.prepare(`SELECT s.day, s.meal FROM meal_choices c JOIN meal_slots s ON s.id = c.slot_id JOIN meal_polls m ON m.id = s.poll_id
        WHERE m.con_id = ? AND c.person_id = ?`).bind(con.id, personId).all<{ day: string; meal: string }>();
@@ -124,13 +140,13 @@ export async function planOf(env: Env, con: ConRow, personId: string): Promise<P
       const meals = meal === 'ganztag' ? Object.keys(MEAL_LABEL) : [meal];
       for (const k of meals) {
         if (!MEAL_LABEL[k] || (st.mealPlan && !(st.mealPlan[date] || []).includes(k))) continue;
-        const span = mealSpan(date, (st.essen?.[date] || {})[k] || '', tz);
+        const span = mealSpan(date, (st.essen?.[date] || {})[k] || '', tz, timeMode);
         if (!span || items.some(i => i.uid === 'm-' + date + '-' + k)) continue;
-        items.push({ uid: 'm-' + date + '-' + k, kind: 'meal', title: MEAL_LABEL[k], startMs: span.s, endMs: span.e, room: '', note: '' });
+        items.push({ uid: 'm-' + date + '-' + k, kind: 'meal', title: MEAL_LABEL[k], startMs: span.s, endMs: span.e, room: '', note: '', ...(span.point ? { point: true } : {}) });
       }
     }
   }
-  for (const p of await programmeOf(env, con)) items.push({ uid: 'p-' + p.id, kind: 'programm', title: p.title, startMs: p.startMs, endMs: p.endMs, room: p.room, note: p.note });
+  for (const p of await programmeOf(env, con)) items.push({ uid: 'p-' + p.id, kind: 'programm', title: p.title, startMs: p.startMs, endMs: p.endMs, room: p.room, note: p.note, ...(p.point ? { point: true } : {}) });
   return items.sort((a, b) => a.startMs - b.startMs || a.title.localeCompare(b.title));
 }
 
@@ -177,7 +193,7 @@ export async function calendarFeed(env: Env, origin: string, slug: string, key: 
   for (const i of items) {
     const link = i.tableId ? base + '?t=' + encodeURIComponent(i.tableId) : base;
     lines.push('BEGIN:VEVENT', 'UID:' + i.uid + (i.kind === 'meal' ? '-' + k.person_id : '') + '@con-verwaltung', 'DTSTAMP:' + icsDate(now),
-      'DTSTART:' + icsDate(i.startMs), 'DTEND:' + icsDate(i.endMs), 'SUMMARY:' + icsText(icon[i.kind] + i.title),
+      'DTSTART:' + icsDate(i.startMs), 'DTEND:' + icsDate(i.point ? i.startMs : i.endMs), 'SUMMARY:' + icsText(icon[i.kind] + i.title),
       ...(i.room ? ['LOCATION:' + icsText(i.room)] : []),
       'DESCRIPTION:' + icsText([i.note, con.name, link].filter(Boolean).join('\n')), 'URL:' + link,
       'STATUS:' + (i.kind === 'wait' ? 'TENTATIVE' : 'CONFIRMED'), 'TRANSP:' + (i.kind === 'meal' || i.kind === 'programm' || i.multiDay ? 'TRANSPARENT' : 'OPAQUE'), 'END:VEVENT');

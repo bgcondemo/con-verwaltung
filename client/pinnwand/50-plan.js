@@ -42,8 +42,8 @@
       }
     }
     // Programm auch ohne angemeldete Person (aus den Infos)
-    if (!mine.length && o.prog) ((INFOS && INFOS.programm) || []).forEach(p => map.set('p-' + p.id, {uid: 'p-' + p.id, kind: 'programm', title: p.title, startMs: p.startMs, endMs: p.endMs, room: p.room, note: p.note, names: []}));
-    ownEvents().forEach(e => map.set('o-' + e.id, {uid: 'o-' + e.id, kind: 'own', ownId: e.id, title: e.title, startMs: Number(e.startMs), endMs: Number(e.endMs) || Number(e.startMs) + 3600e3, room: e.room || '', note: '', names: []}));
+    if (!mine.length && o.prog) ((INFOS && INFOS.programm) || []).forEach(p => map.set('p-' + p.id, {uid: 'p-' + p.id, kind: 'programm', title: p.title, startMs: p.startMs, endMs: p.endMs, room: p.room, note: p.note, point: !!p.point, names: []}));
+    ownEvents().forEach(e => map.set('o-' + e.id, {uid: 'o-' + e.id, kind: 'own', ownId: e.id, title: e.title, startMs: Number(e.startMs), endMs: Number(e.endMs) || Number(e.startMs) + 30 * 60e3, point: !!e.point || !Number(e.endMs), room: e.room || '', note: '', names: []}));
     return [...map.values()].sort((a, b) => a.startMs - b.startMs || a.title.localeCompare(b.title));
   }
 
@@ -64,7 +64,7 @@
     if (!n) { box.append(el('b', null, 'Keine Termine mehr')); box.append(el('span', 'help', 'Neue Partien und Programmpunkte erscheinen hier automatisch.')); return box; }
     const m = Math.round((n.startMs - now) / 60000);
     box.append(el('span', 'help', 'Als Nächstes'));
-    const b = el('b'); b.append(KIND_IC[n.kind] + ' ', noTr(el('span', null, n.title))); box.append(b);
+    const b = el('b'); b.append(KIND_IC[n.kind] + ' ', n.kind === 'meal' ? el('span', null, n.title) : noTr(el('span', null, n.title))); box.append(b);
     const line = el('div');
     line.append(el('span', 'cd', m <= 0 ? 'läuft seit ' + fmtDur(-m) : 'in ' + fmtDur(m)), ' · ', el('span', null, DAYS[dateOfMs(n.startMs)]), ', ', el('span', null, hm(n.startMs) + ' Uhr'));
     if (n.room) line.append(' · ', noTr(el('span', null, n.room)));
@@ -76,13 +76,14 @@
   function itemRow(i){
     const now = Date.now(), r = el('div', 'pl-item' + (i.kind === 'wait' ? ' wait' : '') + (i.endMs <= now ? ' past' : ''));
     const multi = i.multiDay || dateOfMs(i.endMs - 1) !== dateOfMs(i.startMs);
-    const t = el('span', 't', hm(i.startMs) + '–' + hm(i.endMs));
+    // Mahlzeit zu einer Uhrzeit (Essensplan „zu einer Uhrzeit“): nur der Beginn, kein erfundenes Ende
+    const t = el('span', 't', i.point ? hm(i.startMs) : hm(i.startMs) + '–' + hm(i.endMs));
     if (multi) { t.append(el('br'), el('small', null, 'bis ' + DAYS[dateOfMs(i.endMs)])); }
     r.append(t);
     const w = el('div', 'w'), tag = el('span', 'pl-tag' + (i.kind === 'wait' ? ' wait' : ''), KIND[i.kind]);
     let title;
     if (i.tableId && tables.some(t => t.id === i.tableId)) { title = el('button', 'link'); title.type = 'button'; title.append(noTr(el('span', null, i.title))); title.addEventListener('click', () => { $('planmodal').close(); focusTable(i.tableId); }); }
-    else title = noTr(el('b', null, i.title));
+    else title = i.kind === 'meal' ? el('b', null, i.title) : noTr(el('b', null, i.title)); // Mahlzeiten sind feste Begriffe (übersetzen), alles andere Eingaben
     r.append(tag); w.append(KIND_IC[i.kind] + ' ', title);
     const sub = [];
     if (i.room) sub.push(noTr(el('span', null, i.room)));
@@ -119,10 +120,11 @@
       if (!t.value.trim()) { err.textContent = 'Bitte eingeben, was ansteht.'; t.focus(); return; }
       if (!day.value || !/^\d{2}:\d{2}$/.test(from.value)) { err.textContent = 'Bitte Tag und Uhrzeit wählen.'; from.focus(); return; }
       const s = berlinMs(day.value, from.value);
-      let e = /^\d{2}:\d{2}$/.test(to.value) ? berlinMs(day.value, to.value) : s + 3600e3;
+      const point = !/^\d{2}:\d{2}$/.test(to.value); // ohne „bis“: Zeitpunkt (intern 30 Minuten)
+      let e = point ? s + 30 * 60e3 : berlinMs(day.value, to.value);
       if (e <= s) e += 24 * 3600e3; // über Mitternacht
       const list = ownEvents(); if (list.length >= 50) { err.textContent = 'Es sind schon 50 eigene Termine gespeichert. Bitte zuerst alte löschen.'; return; }
-      list.push({id: Math.random().toString(36).slice(2, 10), title: t.value.trim().slice(0, 80), startMs: s, endMs: e, room: room.value.trim().slice(0, 60)});
+      list.push({id: Math.random().toString(36).slice(2, 10), title: t.value.trim().slice(0, 80), startMs: s, endMs: e, room: room.value.trim().slice(0, 60), ...(point ? {point: true} : {})});
       saveOwn(list); planAdd = null; renderPlan(); toast('Termin gespeichert (nur auf diesem Gerät).');
     }, 'check');
     const cancel = btn('Abbrechen', 'btn-ghost btn-sm', () => { planAdd = null; renderPlan(); });
@@ -232,7 +234,7 @@
     list.forEach(p => {
       if (p.day !== last) { last = p.day; const h = el('h4'); if (p.day === today) h.append(el('span', null, 'Heute'), ' · '); h.append(el('span', null, DAYS[p.day] + ', ' + fmtDate(p.day))); s.append(h); }
       const r = el('div', 'prog-row');
-      r.append(el('b', null, hm(p.startMs) + '–' + hm(p.endMs)));
+      r.append(el('b', null, p.point ? hm(p.startMs) : hm(p.startMs) + '–' + hm(p.endMs)));
       const t = el('span'); t.append(noTr(el('span', null, p.title))); if (p.room) t.append(' · ', noTr(el('span', null, p.room))); r.append(t);
       if (p.note) r.append(noTr(el('small', null, p.note)));
       s.append(r);

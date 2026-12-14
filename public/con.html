@@ -501,7 +501,7 @@
     .nu-s{font-size:13px;color:var(--muted);line-height:1.35}
     .nu-go{color:var(--brand-ink);transform:rotate(-90deg)}
     .nu-row{display:flex;gap:8px;flex-wrap:wrap}
-    .meal-reg{cursor:default;padding:8px 14px!important;line-height:1.35}
+    .meal-mine{display:grid;gap:8px;justify-items:start}.meal-mine p{margin:0;line-height:1.4}
     /* Karten: Kopf immer sichtbar, Details ausklappbar */
     .card-head{cursor:pointer;display:flex;flex-direction:column;gap:12px;border-radius:10px;-webkit-tap-highlight-color:transparent}
     .card-head:focus-visible{outline:2px solid var(--brand);outline-offset:4px}
@@ -534,7 +534,7 @@
       .pl-item{grid-template-columns:96px minmax(0,1fr) auto;grid-template-areas:"t tag x" "t w x"}
       .pl-item > .t{grid-area:t} .pl-item > .pl-tag{grid-area:tag;justify-self:start} .pl-item > .w{grid-area:w} .pl-item > :last-child{grid-area:x}
     }
-    .pl-item .t{font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap}
+    .pl-item .t{font-variant-numeric:tabular-nums;font-weight:700;overflow-wrap:normal} /* 12 Std.: „9:00 PM–11:00 PM“ bricht nach dem Strich um */
     .pl-item .t small{font-weight:500;color:var(--muted)}
     .pl-item .w{min-width:0}
     .pl-item .w small{display:block;color:var(--muted)}
@@ -714,13 +714,14 @@
       .day small{font-size:10.5px;white-space:nowrap}
       .day .long{display:none}
       .day .short{display:inline}
-      .filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 46px;gap:8px}
-      .search{grid-column:1/-1;min-width:0}
+      /* je Zeile zwei Filter; wie viele es gibt, hängt von den Modulen ab – der letzte teilt sich die Zeile mit „Aktualisieren“ */
+      .filters{display:flex;flex-wrap:wrap;gap:8px}
+      .search{flex:1 1 100%;min-width:0}
       .search input{height:47px;min-height:47px;font-size:16px;border-radius:11px}
       .search .clear{height:42px;width:42px}
-      .filters .chip{width:100%;min-width:0;min-height:45px;justify-content:center;padding:0 4px;font-size:13.5px;gap:5px}
+      .filters .chip{flex:1 1 40%;min-width:0;min-height:45px;justify-content:center;padding:0 4px;font-size:13.5px;gap:5px;white-space:nowrap}
       .filters .chip .i{width:16px;height:16px}
-      #refresh{height:45px;width:46px;min-height:45px}
+      #refresh{height:45px;width:46px;min-height:45px;flex:0 0 46px}
       .summary{margin:13px 0 6px;font-size:13px;gap:6px}
       .updated{font-size:11px}
       .group{margin-top:17px}
