@@ -2,6 +2,20 @@
 
 Neue Versionen übernehmen: siehe [docs/Update.md](docs/Update.md).
 
+## 0.69.1 – Dezember 2026
+
+- **Englische Oberfläche: Zeitangaben vom Server** („Open to everyone from Mon 14/06, 12:40“) standen noch deutsch („Mo 14.06., 12:40 Uhr“) auf der Zugangsseite der Pinnwand, der Anmeldeseite (Öffnet/Schließt, „Ändern bis“, Stornofrist) und in Hinweisen. Der Server liefert sie jetzt in der gewählten Sprache; ein Rest wird im Browser nachgezogen.
+
+## 0.69.0 – Dezember 2026
+
+Englische Oberfläche: Die Verwaltung und alle Druckseiten werden jetzt beim Zusammenbauen übersetzt (wie schon die Pinnwand).
+
+- **Verwaltung:** Texte der App sind auf Englisch vollständig übersetzt; Namen, Titel und andere Eingaben der Orga bleiben unübersetzt. Das gilt auch für Hinweise vom Server (Vorabprüfung, Modul- und Schnellauswahl-Beschreibungen, Allergene, Fehlermeldungen).
+- **Druckseiten** (Aushang, Orga-Hinweise, Namensschilder, Tischaufsteller, Teilnehmerliste, Schlüsselausgabe, Küche, Einkaufsliste, Kochplan, Rezept, Wiederherstellungscode) erscheinen auf Englisch durchgehend englisch und übersetzen keine Namen mehr mit. Vorher blieben einzelne Überschriften und Spalten deutsch.
+- **Küche:** Die Infozeilen bei Allergien und vegetarisch/vegan („Übernachtung · Sa, So“) kommen in der gewählten Sprache vom Server.
+- Kleinere deutsche Reste auf Englisch behoben (z. B. Ernährungs- und Mengenangaben im Kochen-Bereich, „zuletzt angemeldet“ bei den Admins).
+- Nicht geprüft: Namensschilder und Teilnehmerliste mit vielen Einträgen sowie Texte in E-Mails und Push-Nachrichten. Eingebaute Rezepte (Zutaten, Zubereitung) bleiben deutsch.
+
 ## 0.68.6 – Dezember 2026
 
 Englische Oberfläche: Eingaben von Menschen werden nicht mehr mitübersetzt.

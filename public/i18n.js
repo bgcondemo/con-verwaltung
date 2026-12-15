@@ -72,6 +72,9 @@
   // Teile wie ' Nächte' (mit Leerzeichen davor) und kurze Einheiten (h, min) bleiben klein.
   function cap(orig, out) { return /^\p{Lu}/u.test(orig) && /^\p{Ll}\p{L}{3}/u.test(out) ? out.charAt(0).toUpperCase() + out.slice(1) : out; }
   /** Deutschen Text übersetzen; {1}, {2} … im Ergebnis durch die weiteren Werte ersetzen. */
+  // Zeitangaben, die der Server deutsch schreibt („Mo 14.06., 12:40 Uhr“), auf Englisch wie dort: „Mon 14/06, 12:40“
+  var WD_EN = { So: 'Sun', Mo: 'Mon', Di: 'Tue', Mi: 'Wed', Do: 'Thu', Fr: 'Fri', Sa: 'Sat' };
+  function dateEn(s) { return s.replace(/\b(So|Mo|Di|Mi|Do|Fr|Sa) (\d{2})\.(\d{2})\., (\d{1,2}:\d{2}) Uhr/g, function (m, w, d, mo, c) { return WD_EN[w] + ' ' + d + '/' + mo + ', ' + c; }); }
   function t(s) {
     var vars = Array.prototype.slice.call(arguments, 1);
     if (s == null) return s;
@@ -79,9 +82,39 @@
     var out = s;
     if (LANG === 'en' && s) {
       if (cache.has(s)) out = cache.get(s);
-      else { out = tr(s, 0); if (out !== s) out = out.replace(/([^.])\.\.(?=\s|$)/g, '$1.'); if (cache.size < 20000) cache.set(s, out); } // „… by Clara Fu..“ → ein Punkt
+      else { out = tr(s, 0); if (out !== s) out = out.replace(/([^.])\.\.(?=\s|$)/g, '$1.'); out = dateEn(out); if (cache.size < 20000) cache.set(s, out); } // „… by Clara Fu..“ → ein Punkt
     }
     return vars.length ? out.replace(/\{(\d+)\}/g, function (x, k) { var v = vars[Number(k) - 1]; return v == null ? x : String(v); }) : out;
+  }
+
+  /* ---------- Übersetzen beim Zusammenbauen (Weg 1): Text der App geht durch T() / tf(), Eingaben nie ---------- */
+  // Umgestellter Code setzt Text der App selbst zusammen: T('Knopf') bzw. tf('von {*}', name). Namen und Texte von Menschen werden erst
+  // danach eingesetzt und können deshalb nicht mehr als Wörterbucheintrag missverstanden werden. Die Elemente solchen Codes tragen
+  // translate="no"; der Seitenübersetzer lässt sie in Ruhe.
+  var altKeys = null;
+  function exactEntry(key) {
+    if (Object.prototype.hasOwnProperty.call(EN, key)) return EN[key];
+    if (!altKeys) { altKeys = {}; for (var k in EN) if (k.indexOf('{~}') >= 0) altKeys[k.replace(/\{~\}/g, '{*}')] = EN[k]; }
+    return Object.prototype.hasOwnProperty.call(altKeys, key) ? altKeys[key] : undefined;
+  }
+  /** Text der App übersetzen (ganze Texte, auch mit festen Zahlen); Uhrzeiten folgen der Einstellung der Instanz. */
+  function T(s) {
+    s = String(s == null ? '' : s);
+    if (LANG !== 'en') return to12(s);
+    var out = t(s);
+    return to12(cap(s, out));
+  }
+  /** Vorlage mit Lücken: tf('von {*}', name) – übersetzt wird die Vorlage, die Werte werden danach eingesetzt (Wörterbuch: „{*}“/„{~}“, Ergebnis mit {1}, {2} …). */
+  function tf(tpl) {
+    var args = Array.prototype.slice.call(arguments, 1), key = String(tpl), to = LANG === 'en' ? exactEntry(key) : undefined, i = 0, held = [];
+    // Werte (Namen, Texte von Menschen) bleiben unangetastet; nur reine Uhrzeiten („20:00“, „14:00–16:00“) folgen der 12-/24-Stunden-Einstellung
+    var TIMEARG = /^\d{1,2}:\d{2}(?:\s*[–-]\s*\d{1,2}:\d{2})?$/;
+    var val = function (v) { v = v == null ? '' : String(v); if (TIMEARG.test(v)) return v; held.push(v); return '\uE000' + (held.length - 1) + '\uE001'; };
+    var fill = function (str, numbered) { i = 0; return str.replace(numbered ? /\{(\d+|\*)\}/g : /\{[*~]\}/g, function (_, n) { return val(args[numbered && n !== '*' ? Number(n) - 1 : i++]); }); }; // {1} oder {*} (der Reihe nach) im Ergebnis
+    var back = function (s) { return s.replace(/\uE000(\d+)\uE001/g, function (_, n) { return held[Number(n)]; }); };
+    if (to !== undefined) return back(to12(cap(key, fill(to, true))));
+    var de = fill(key, false); // kein Eintrag (oder Deutsch): Vorlage mit den Werten füllen; Englisch dann wie bisher über das Muster versuchen
+    return back(LANG === 'en' ? to12(cap(de, t(de))) : to12(de));
   }
 
   /* ---------- Seite übersetzen ---------- */
@@ -148,20 +181,8 @@
   }
   if (LANG === 'en' || TIME12) {
     watch(document, document.documentElement);
-    // Druckansichten (Aushang, Küche, Einkaufsliste, Namensschilder …) schreiben ihr HTML in ein neues Fenster:
-    // nach document.close() übersetzen und weiter beobachten (z. B. „Seite 1 von 3“ aus dem Seitenumbruch-Skript).
-    var wopen = window.open;
-    window.open = function () {
-      var w = wopen.apply(window, arguments);
-      try {
-        var d = w && w.document;
-        if (d && (!arguments[0] || arguments[0] === 'about:blank' || arguments[0] === '')) {
-          var close = d.close;
-          d.close = function () { var r = close.apply(d, arguments); try { watch(d, d.documentElement); } catch (e) { /* fremdes Fenster */ } return r; };
-        }
-      } catch (e) { /* fremdes Fenster */ }
-      return w;
-    };
+    // Druckansichten (Aushang, Küche, Einkaufsliste, Namensschilder …) werden beim Zusammenbauen übersetzt (verwaltung-i18n.js: tH)
+    // und gehen nicht mehr durch diesen Übersetzer – so bleiben Namen und andere Eingaben von Menschen unberührt.
     // Dialoge des Browsers
     var c = window.confirm, p = window.prompt, a = window.alert;
     window.confirm = function (m) { return c.call(window, to12(t(m))); };
@@ -217,6 +238,9 @@
 
   window.CV = window.CV || {};
   window.CV.t = t;
+  window.CV.T = T;
+  window.CV.tf = tf;
+  window.CV.clock = to12;
   window.CV.flag = flagSvg;
   window.CV.time12 = TIME12;
   window.CV.lang = LANG;
