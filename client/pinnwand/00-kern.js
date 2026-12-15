@@ -290,7 +290,7 @@
       b.addEventListener('click', () => {
         active = k; userPickedDay = true; archiveMode = false;
         if (allDays()) { query = ''; $('q').value = ''; $('q-clear').hidden = true; setMine(false); }
-        render(); window.scrollTo({top: Math.min(window.scrollY, $('bar').offsetTop), behavior:'smooth'});
+        render(); window.scrollTo({top: Math.min(window.scrollY, $('bar').offsetTop), behavior: window.CV.scrollBehavior()});
       });
       nav.append(b);
     });
@@ -299,7 +299,7 @@
     a.append(an, el('small', null, archive == null ? T('vergangen') : archive.length === 1 ? T('1 Partie') : tf('{*} Partien', archive.length)));
     a.addEventListener('click', () => {
       archiveMode = true; render(); loadArchive();
-      window.scrollTo({top: Math.min(window.scrollY, $('bar').offsetTop), behavior:'smooth'});
+      window.scrollTo({top: Math.min(window.scrollY, $('bar').offsetTop), behavior: window.CV.scrollBehavior()});
     });
     nav.append(a);
   }
@@ -530,7 +530,7 @@
     query = ''; $('q').value = ''; $('q-clear').hidden = true; filterFree = false; $('f-free').setAttribute('aria-pressed', 'false'); setMine(false);
     active = t.tag; userPickedDay = true; setCardOpen(id, true); render();
     const c = document.querySelector('.card[data-id="' + CSS.escape(id) + '"]');
-    if (c) { c.scrollIntoView({block: 'center', behavior: 'smooth'}); c.classList.remove('flash'); void c.offsetWidth; c.classList.add('flash'); }
+    if (c) { c.scrollIntoView({block: 'center', behavior: window.CV.scrollBehavior()}); c.classList.remove('flash'); void c.offsetWidth; c.classList.add('flash'); }
   }
 
   /* ---------- Kalender (A) ---------- */
@@ -1837,20 +1837,7 @@
     adminKey = ''; ls.set(KEY_ADMIN, ''); backend.orgaExit(); clearCache(); lastJson = ''; renderOrgaBar(); syncAddress(true); await refresh(); toast(T(isAdmin ? 'Als Admin abgemeldet' : 'Orga-Modus beendet'));
   });
   /* ---------- Hell / Dunkel ---------- */
-  const KEY_THEME = 'cv.theme', THEMES = ['auto', 'light', 'dark'];
-  const THEME_TXT = {auto: 'wie System', light: 'Hell', dark: 'Dunkel'}, // i18n-ok: Anzeige über T()
-     THEME_ICON = {auto: 'auto', light: 'sun', dark: 'moon'};
-  function applyTheme(t, announce){
-    if (t === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', t);
-    const b = $('theme-btn'); b.querySelector('use').setAttribute('href', '#i-' + THEME_ICON[t]);
-    const next = THEMES[(THEMES.indexOf(t) + 1) % 3];
-    b.title = tf('Darstellung: {*} – tippen für {*}', T(THEME_TXT[t]), T(THEME_TXT[next]));
-    b.setAttribute('aria-label', b.title);
-    if (announce) toast(tf('Darstellung: {*}', T(THEME_TXT[t])));
-  }
-  let theme = ls.get(KEY_THEME); if (!THEMES.includes(theme)) theme = 'auto';
-  applyTheme(theme);
-  $('theme-btn').addEventListener('click', () => { theme = THEMES[(THEMES.indexOf(theme) + 1) % 3]; ls.set(KEY_THEME, theme); applyTheme(theme, true); });
+  window.addEventListener('cv-theme-change', e => toast(e.detail));
 
   function fmtWhen(ms){
     if (!ms) return '';

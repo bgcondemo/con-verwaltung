@@ -2,6 +2,25 @@
 
 Neue Versionen übernehmen: siehe [docs/Update.md](docs/Update.md).
 
+## 0.72.0 – Dezember 2026
+
+- **Kleiner Texteditor für die Texte zur Con.** Infotext, Datenschutz und Zahlungsinfo lassen sich mit Knöpfen über dem Feld formatieren: fett, kursiv, Überschrift, Aufzählung, nummerierte Liste und Link (auch Strg+B, Strg+I, Strg+K). Gespeichert wird einfacher Text (`**fett**`, `*kursiv*`, `- Punkt`, `[Text](https://…)`); bestehende Texte bleiben unverändert gültig. Die Anmeldeseite zeigt die Formatierung an, Eingaben wie `<b>` bleiben Text. In Mails, in der Datenschutz-Auskunft und bei den Platzhaltern `{Zahlungsinfo}` und `{Info}` steht Klartext ohne Sternchen und Rauten, Links mit ihrer Adresse.
+- **Echte Vorschau.** „Vorschau: so sehen es Teilnehmende“ öffnet jetzt die Anmeldeseite selbst mit den Texten aus dem Entwurf (auch ungespeichert, Platzhalter eingesetzt): die Anmeldeseite, „Nach der Anmeldung“ mit Kosten und Zahlungsinfo und „In E-Mails“ mit dem Klartext. Das Formular sendet in der Vorschau nichts.
+
+## 0.71.0 – Dezember 2026
+
+- **Darstellung.** Neben der Sprachwahl lässt sich auf der Con-Übersicht, in den Einstellungen, in der Verwaltung, bei der Anmeldung und auf der Pinnwand zwischen System, Hell und Dunkel wechseln. Der Browser merkt sich die Auswahl und übernimmt sie auch in anderen geöffneten Tabs.
+- **Bedienung.** Hinweise und Wartelistenstatus sind kontrastreicher. Auf kleinen Bildschirmen haben die Kopfzeile und die Filter mehr Platz. Ein Pfeil kennzeichnet verlinkte Cons.
+- **Barrierefreiheit.** Die Anmeldung hat eine durchgehende Überschriftenstruktur. Sprünge auf der Pinnwand und in der Verwaltung berücksichtigen die Systemeinstellung für reduzierte Bewegung.
+
+## 0.70.0 – Dezember 2026
+
+- **Rezeptsammlung auf Englisch.** Alle 20 mitgelieferten Rezepte und die Kochanleitung folgen der gewählten Sprache. Mengen und Allergene bleiben gleich. Eigene Rezepte, angepasste Vorlagen und bereits in Mahlzeiten übernommene Texte bleiben in ihrer ursprünglichen Sprache.
+- **Zahlungen.** Auch beim Löschen einer einzelnen Anmeldung durch die Orga bleiben Zahlungsbelege samt Rückzahlungen erhalten. Eine gleichzeitig verbuchte Zahlung verhindert die Selbstlöschung. Bei erneuter Zusage nach einer Erstattung zählt nur das verbleibende Guthaben.
+- **Anmeldungen und Zimmer.** Die Wartelistengrenze gilt auch beim Hinzufügen von Begleitpersonen. Nach dem Einschalten der Zimmerwahl zählen bestehende Buchungen weiterhin zur Gesamtbelegung. Gleichzeitige Änderungen schützen vor doppelten Kontaktadressen, überbelegten Zimmern und verlorenen Check-ins.
+- **Zeitumstellung.** Beim Anlegen und Bearbeiten einer Con weist die App auf Beginn- und Endzeiten hin, die wegen der Zeitumstellung nicht existieren.
+- **Pinnwand und Verwaltung.** Verspätete Antworten überschreiben keine neueren Pinnwanddaten mehr. Der Hinweis auf Platzhalter im Datenschutztext und die Empfängerauswahl der Rundmail erscheinen auch auf Englisch.
+
 ## 0.69.1 – Dezember 2026
 
 - **Englische Oberfläche: Zeitangaben vom Server** („Open to everyone from Mon 14/06, 12:40“) standen noch deutsch („Mo 14.06., 12:40 Uhr“) auf der Zugangsseite der Pinnwand, der Anmeldeseite (Öffnet/Schließt, „Ändern bis“, Stornofrist) und in Hinweisen. Der Server liefert sie jetzt in der gewählten Sprache; ein Rest wird im Browser nachgezogen.
@@ -14,7 +33,6 @@ Englische Oberfläche: Die Verwaltung und alle Druckseiten werden jetzt beim Zus
 - **Druckseiten** (Aushang, Orga-Hinweise, Namensschilder, Tischaufsteller, Teilnehmerliste, Schlüsselausgabe, Küche, Einkaufsliste, Kochplan, Rezept, Wiederherstellungscode) erscheinen auf Englisch durchgehend englisch und übersetzen keine Namen mehr mit. Vorher blieben einzelne Überschriften und Spalten deutsch.
 - **Küche:** Die Infozeilen bei Allergien und vegetarisch/vegan („Übernachtung · Sa, So“) kommen in der gewählten Sprache vom Server.
 - Kleinere deutsche Reste auf Englisch behoben (z. B. Ernährungs- und Mengenangaben im Kochen-Bereich, „zuletzt angemeldet“ bei den Admins).
-- Nicht geprüft: Namensschilder und Teilnehmerliste mit vielen Einträgen sowie Texte in E-Mails und Push-Nachrichten. Eingebaute Rezepte (Zutaten, Zubereitung) bleiben deutsch.
 
 ## 0.68.6 – Dezember 2026
 
@@ -22,7 +40,6 @@ Englische Oberfläche: Eingaben von Menschen werden nicht mehr mitübersetzt.
 
 - **Namen und Texte bleiben, wie sie eingegeben wurden.** Wer die Oberfläche auf Englisch hatte, sah Eingaben mitübersetzt, wenn sie zufällig wie ein Eintrag des Wörterbuchs lauteten (z. B. ein Spiel „Krebstiere“ als „Crustaceans“, ein Raum „Fisch“ als „Fish“). Betroffen waren auf der Pinnwand Titel und Hinweis von Essensabfragen, die Vorschau der Orga-Mitteilung, Spiel- und Raumnamen in Bedienhilfen (Sprachausgabe), die Auswahl der Plätze beim Tisch eröffnen, Spielwünsche, Flohmarkt und Nachrichten, eigene Schnellauswahl-Knöpfe sowie Spielart und Namen in „Spielpartner suchen“. In der Verwaltung: Rezepte (Titel, Kategorie, Zutaten, Schritte), Programm, Mitteilungen, Schnellauswahl, Essensabfragen, Räume und Zimmerarten samt Preisbeispielen.
 - Text der App neben solchen Eingaben wird weiter übersetzt.
-- Nicht geprüft: Texte in E-Mails und Push-Nachrichten sowie einzelne Zeilen der Verwaltung, in denen Zimmerart oder Tarif mit anderen Angaben in einem Satz stehen (Teilnehmendenliste, Zimmerplan-Vorschläge).
 
 ## 0.68.5 – Dezember 2026
 

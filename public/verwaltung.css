@@ -7,6 +7,10 @@
 .vw-title b{font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .vw-title small{color:var(--muted);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .vw-top .btn-sm{white-space:nowrap;flex:none}
+@media (max-width:359px){
+  header.vw-top{gap:4px}
+  .vw-top .btn-sm{padding-inline:6px;font-size:13px}
+}
 @media (max-width:600px){.vw-top{gap:8px;flex-wrap:wrap}.vw-back{flex-basis:100%}.vw-all{padding-inline:10px}.vw-rare{padding-inline:10px}} /* schmal: Name oben, Knöpfe darunter (englische Knöpfe sind breiter) */
 .vw-body{display:grid;grid-template-columns:260px minmax(0,1fr);gap:24px;align-items:start;padding-top:18px}
 .vw-nav{position:sticky;top:76px;display:grid;gap:4px;align-content:start;max-height:calc(100vh - 90px);max-height:calc(100dvh - 90px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-right:4px;padding-bottom:56px}
@@ -74,7 +78,7 @@
 .sw-opts>span{display:block}
 .sw-opts b{font-size:13px}
 .sw-opts .cur{color:var(--text)}
-.more-btn{border:0;background:none;padding:2px 0;font:inherit;font-size:inherit;font-weight:700;color:var(--brand-ink);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+.more-btn{min-width:44px;min-height:44px;border:0;background:none;padding:2px 0;font:inherit;font-size:inherit;font-weight:700;color:var(--brand-ink);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 .more-btn:focus-visible{outline:3px solid color-mix(in srgb,var(--brand) 55%,transparent);outline-offset:2px;border-radius:4px}
 .switch input{appearance:none;-webkit-appearance:none;width:52px;height:32px;border-radius:999px;background:var(--border-strong);position:relative;flex:none;cursor:pointer;transition:background .15s}
 .switch input::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgb(0 0 0/.3);transition:transform .15s}
@@ -508,6 +512,9 @@ table.kitchen td.na{color:var(--faint)}
 .fchip{display:inline-flex;align-items:center;gap:8px;min-height:34px;padding:4px 6px 4px 12px;border:1px solid var(--border);border-radius:999px;background:var(--surface);
   color:inherit;font:inherit;font-size:13.5px;font-weight:600;cursor:pointer}
 .fchip .n{min-width:24px;padding:1px 7px;border-radius:999px;background:var(--surface-2);text-align:center;font-size:12.5px;font-weight:800;font-variant-numeric:tabular-nums}
+@media (max-width:800px), (pointer:coarse){
+  .vw-top .btn-sm,.vw-back,.vw-crumb,.fchip,.rl-pill{min-height:44px}
+}
 .fchip:hover{border-color:var(--brand)}
 .fchip:focus-visible{outline:3px solid color-mix(in srgb,var(--brand) 55%,transparent);outline-offset:2px}
 .fchip.attention{border-color:#f0b35b}
@@ -576,3 +583,9 @@ table.kitchen td.na{color:var(--faint)}
 .hist-undo{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
 .switch.sw-blocked{opacity:.6}.switch.sw-blocked input{cursor:not-allowed}
 .help.sw-need{margin:-4px 0 6px;color:var(--muted)}
+
+/* Texte zur Con: Werkzeugleiste über dem Feld (Fett, Kursiv, Liste, Link) */
+.rich-bar{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 6px}
+.rich-bar .btn{min-width:44px;min-height:44px;padding:0 10px}
+.rich-bar .rich-b{font-weight:800}
+.rich-bar .rich-i{font-style:italic;font-weight:600}
