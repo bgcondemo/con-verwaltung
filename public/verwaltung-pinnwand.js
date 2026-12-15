@@ -196,7 +196,10 @@ export function pinSections(k) {
   };
   const placeOpen = { room: '', spot: '' };
   async function savePlaces(kind, list, extra) {
-    await api(PLACE[kind].route, { [PLACE[kind].key]: list, ...(extra || {}) });
+    // base: der Stand, von dem diese Seite ausgeht – hat jemand anderes inzwischen geändert, lehnt der Server ab
+    const base = (board[PLACE[kind].key] || []).map(r => ({ name: r.name, hint: r.hint || '', room: r.room || '' }));
+    try { await api(PLACE[kind].route, { [PLACE[kind].key]: list, base, ...(extra || {}) }); }
+    catch (e) { if (e.data && e.data.stale) { board = await api('board'); rerender(); } throw e; } // jetzt die aktuelle Liste zeigen
     board = await api('board'); rerender();
   }
   /** Wann und wer: „Tische eröffnen ab“, „Mitspielen nur während der Con“, Dauerspiele – gespeichert mit dem Con-Formular. */
@@ -274,7 +277,12 @@ export function pinSections(k) {
       const move = (dir, label) => { const b = btn(dir < 0 ? '↑' : '↓', 'btn-ghost btn-sm', () => busy(b, async () => { const l = list.slice(); [l[i], l[i + dir]] = [l[i + dir], l[i]]; await save(l); }), { 'aria-label': P.label(r.name) + ' ' + label }); b.disabled = i + dir < 0 || i + dir >= list.length; return b; };
       const head = el('div', { class: 'type-h' },
         el('button', { class: 'linkish grow', type: 'button', 'aria-expanded': String(open), onclick: () => { placeOpen[kind] = open ? '' : r.name; rerender(); } },
-          el('b', { text: P.label(r.name) }), el('small', { text: [roomsOn ? r.room || 'jeder Raum' : '', r.hint, n ? plural(n, 'Partie', 'Partien') : 'keine Partien'].filter(Boolean).join(' · ') })),
+          el('b', { translate: 'no', text: P.label(r.name) }), (() => { // Raum und Zusatz sind Eingaben der Orga: einzeln setzen, damit nur Text der App übersetzt wird
+            const sm = el('small'), add = x => { if (sm.childNodes.length) sm.append(' · '); sm.append(x); };
+            if (roomsOn) add(r.room ? el('span', { translate: 'no', text: r.room }) : 'jeder Raum');
+            if (r.hint) add(el('span', { translate: 'no', text: r.hint }));
+            add(n ? plural(n, 'Partie', 'Partien') : 'keine Partien');
+            return sm; })()),
         move(-1, 'nach oben'), move(1, 'nach unten'));
       if (!open) return el('div', { class: 'type' }, head);
       const en = input({ max: 60, value: r.name, label: 'Name' }), eh = input({ max: 60, value: r.hint, ph: P.hintPh, label: 'Zusatz' }), er = roomsOn ? roomSel(r.room, 'Raum') : null;
@@ -465,8 +473,10 @@ export function pinSections(k) {
     qpReq = api('orga/schnellauswahl').then(r => { qp = r; }).catch(e => { qpErr = e.message; }).finally(() => { qpReq = null; rerender(); });
   }
   async function saveQp(next, msg) {
-    const r = await api('orga/schnellauswahl', { builtins: next.builtins, custom: next.custom });
-    qp = { ...qp, builtins: r.builtins, custom: r.custom }; toast(msg || 'Gespeichert – die Pinnwand zeigt es sofort.'); rerender();
+    let r;
+    try { r = await api('orga/schnellauswahl', { builtins: next.builtins, custom: next.custom, stamp: qp.stamp }); }
+    catch (e) { if (e.data && e.data.stale) loadQp(true); throw e; } // veraltet: aktuelle Liste laden
+    qp = { ...qp, builtins: r.builtins, custom: r.custom, stamp: r.stamp }; toast(msg || 'Gespeichert – die Pinnwand zeigt es sofort.'); rerender();
   }
   const durName = m => m % 60 ? (m >= 60 ? Math.floor(m / 60) + ',5 Std.' : '30 Min.') : (m / 60) + (m === 60 ? ' Std.' : ' Std.');
   function secQuick() {
@@ -477,7 +487,7 @@ export function pinSections(k) {
       return el('label', { class: 'switch' }, el('span', null, el('b', { text: b.icon + ' ' + b.title }), el('small', { text: (b.label ? 'Knopf „' + b.label + '“ · ' : '') + b.hint + (b.description ? ' – „' + b.description + '“' : '') })), i); };
     const rows = qp.custom.map((p, i) => el('div', { class: 'type' },
       el('div', { class: 'type-h' },
-        el('div', { class: 'grow' }, el('b', { text: p.icon + ' ' + p.title }), el('small', { text: durName(p.durationMin) + ' · ' + plural(p.maxPlayers, 'Platz', 'Plätze') + ' · ' + (p.hostPlays ? 'Ersteller spielt mit' : 'Ersteller spielt nicht mit') + (p.description ? ' · „' + p.description + '“' : '') })),
+        el('div', { class: 'grow' }, el('b', { translate: 'no', text: p.icon + ' ' + p.title }), el('small', { text: durName(p.durationMin) + ' · ' + plural(p.maxPlayers, 'Platz', 'Plätze') + ' · ' + (p.hostPlays ? 'Ersteller spielt mit' : 'Ersteller spielt nicht mit') + (p.description ? ' · „' + p.description + '“' : '') })),
         el('div', { class: 'actions' },
           i > 0 ? btn('↑', 'btn-ghost btn-sm', () => { const c = qp.custom.slice(); [c[i - 1], c[i]] = [c[i], c[i - 1]]; saveQp({ builtins: qp.builtins, custom: c }, 'Reihenfolge gespeichert.').catch(e => toast(e.message, 6000)); }, { 'aria-label': 'Nach oben' }) : null,
           btn('Bearbeiten', 'btn-ghost btn-sm', () => { qpEdit = { index: i, ...JSON.parse(JSON.stringify(p)) }; rerender(); }),
@@ -528,7 +538,7 @@ export function pinSections(k) {
     reset() { if (!board) return; const ck = board.infos.cooking || {};
       this.draft = JSON.parse(JSON.stringify({ essen: board.infos.essen || {}, plan: board.infos.plan || null, menu: board.infos.menu || {}, timeMode: board.infos.timeMode || 'point', selfCater: !!ck.selfCater, modes: ck.modes || {}, notes: ck.notes || {} })); this.saved = JSON.stringify(this.draft); },
     dirty() { return !!this.draft && JSON.stringify(this.draft) !== this.saved; },
-    async save() { const r = await api('orga/meals', this.draft); board.infos = { ...board.infos, ...r, cooking: { ...(board.infos.cooking || {}), selfCater: r.selfCater, modes: r.modes, notes: r.notes } }; this.reset(); kitchenData = null; cooking = null; },
+    async save() { const r = await api('orga/meals', { ...this.draft, stamp: board.con.mealStamp }); board.con.mealStamp = r.stamp; board.infos = { ...board.infos, ...r, cooking: { ...(board.infos.cooking || {}), selfCater: r.selfCater, modes: r.modes, notes: r.notes } }; this.reset(); kitchenData = null; cooking = null; },
     discard() { this.reset(); },
   };
   k.addForm(essenForm);
@@ -541,7 +551,7 @@ export function pinSections(k) {
       board.infos = await api('orga/messages', { text: ta.value }); ta.value = ''; rerender(); toast('Mitteilung ist für alle sichtbar.');
     }));
     const list = msgs.map(m => el('div', { class: 'per' },
-      el('div', { class: 'per-h' }, el('span', { style: 'flex:1;white-space:pre-wrap', text: m.text }),
+      el('div', { class: 'per-h' }, el('span', { style: 'flex:1;white-space:pre-wrap', translate: 'no', text: m.text }),
         el('button', { class: 'x-btn', type: 'button', 'aria-label': 'Mitteilung löschen', onclick: async e => {
           if (!confirm('Mitteilung löschen?\n\n„' + m.text.slice(0, 120) + (m.text.length > 120 ? '…' : '') + '“\n\nSie verschwindet für alle.')) return;
           await busy(e.currentTarget, async () => { board.infos = await api('orga/messages/delete', { id: m.id }); rerender(); toast('Mitteilung gelöscht.'); });
@@ -1326,7 +1336,7 @@ export function pinSections(k) {
     if (mpView && 'edit' in mpView) return pollForm(mpView.edit);
     if (mpView && mpView.report) return pollReport(mpView);
     const items = polls.map(p => el('div', { class: 'type' },
-      el('div', { class: 'type-h' }, el('span', { class: 'grow' }, el('b', { text: p.title }), el('small', { text: (p.active ? 'aktiv' : 'ausgeschaltet') + (p.openFromMs > Date.now() ? ' · eintragen ab ' + whenTxt(p.openFromMs) : '') }))),
+      el('div', { class: 'type-h' }, el('span', { class: 'grow' }, el('b', { translate: 'no', text: p.title }), el('small', { text: (p.active ? 'aktiv' : 'ausgeschaltet') + (p.openFromMs > Date.now() ? ' · eintragen ab ' + whenTxt(p.openFromMs) : '') }))),
       el('div', { class: 'type-f' },
         el('div', { class: 'persons' }, p.slots.map(s => el('div', { class: 'occ-row' }, el('span', { text: dayTxt(s.day) + ' · ' + MEAL[s.meal] }), el('b', { text: s.counts ? mealCount(s.counts) : '' })))),
         el('div', { class: 'actions' },
