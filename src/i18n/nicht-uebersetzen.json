@@ -237,5 +237,14 @@
   "[data-k=nick]",
   "input[type=radio]",
   "[role=radiogroup]",
-  "Failed to fetch"
+  "Failed to fetch",
+  "RE-{JJJJ}-",
+  "RE-2027-0001",
+  "ABCD-EFGH-JKLM-NPQR",
+  "Signatur zu groß",
+  "Angaben Rechnung",
+  "Aufbewahrung Rechnungen",
+  "Zusammenstellung fürs Finanzamt – {*}",
+  "LIESMICH-MUSTER.txt",
+  "font-weight:600"
 ]

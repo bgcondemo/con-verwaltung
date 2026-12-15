@@ -1,4 +1,5 @@
 import { isDemo } from './demo/demo-basis';
+import { rechnungPruefen } from './module/rechnung/echtheit';
 import { applyStmts, deleteTemplate, listTemplates, shiftSnapshot, templateSource } from './vorlagen';
 import { captureBeforeDelete, conStats, deleteStats, listStats } from './kennzahlen';
 import pkg from '../package.json';
@@ -10,6 +11,7 @@ import { defaultLang, isLang, langOf, timeFormatOf } from './i18n/i18n';
 import { IMPRESSUM_MAX, impressumOf, impressumOff } from './impressum';
 import { contactAddress, saveContactAddress, sendContact } from './kontakt';
 import { paymentCsv, paymentDelete, paymentGroups } from './zahlungen';
+import { financeExport, financeInvoicePdf, financeOverview, financeRetention } from './finanzamt';
 import EN from './i18n/en.json';
 /** Prüfsumme des Wörterbuchs: neue Adresse, sobald sich eine Übersetzung ändert (Datei ist sonst ein Jahr im Browser gespeichert). */
 const EN_HASH = (() => { const s = JSON.stringify(EN); let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); })();
@@ -137,6 +139,8 @@ const isUniqueError = (e: unknown) => /UNIQUE constraint failed: cons\.slug/i.te
 
 /* ---------- Endpunkte ---------- */
 const routes: Record<string, Handler> = {
+  // Echtheit einer Rechnung prüfen (öffentlich, nur mit Nummer und Kontrollcode)
+  'GET /api/rechnung-pruefen': (req, env) => rechnungPruefen(req, env),
   'GET /api/status': async (_req, env) => {
     const done = await setupDone(env);
     return json({ version: VERSION, lang: await defaultLang(env), timeFormat: await timeFormatOf(env), impressum: !!(await impressumOf(env)).trim(), setupDone: done, setupPossible: !done && setupCodeOk(env), resetPossible: done && setupCodeOk(env), instanceName: await instanceName(env), ...(isDemo(env) ? { demo: true } : {}), ...(await startTheme(env)) });
@@ -536,6 +540,11 @@ const routes: Record<string, Handler> = {
   'GET /api/admin/zahlungen': async (req, env) => { await requireAdmin(req, env); return paymentGroups(env); },
   'POST /api/admin/zahlungen/csv': async (req, env) => { await requireAdmin(req, env); return paymentCsv(env, (await readBody(req)).conId); },
   'POST /api/admin/zahlungen/loeschen': async (req, env) => { await requireAdmin(req, env); return paymentDelete(env, await readBody(req)); },
+  /* ---------- Daten fürs Finanzamt (auch von gelöschten Cons) ---------- */
+  'GET /api/admin/finanzamt': async (req, env) => { await requireAdmin(req, env); return financeOverview(env); },
+  'POST /api/admin/finanzamt': async (req, env) => { await requireAdmin(req, env); return financeExport(env, (await readBody(req)).conId); },
+  'POST /api/admin/finanzamt/aufbewahrung': async (req, env) => { await requireAdmin(req, env); { const b = await readBody(req); return financeRetention(env, b.years, b.check === true); } },
+  'POST /api/admin/finanzamt/rechnung': async (req, env) => { await requireAdmin(req, env); return financeInvoicePdf(env, (await readBody(req)).id, new URL(req.url).origin); },
   'GET /api/admin/konten': async (req, env) => { await requireAdmin(req, env); return adminAccounts(env); },
   'POST /api/admin/konten/loeschfrist': async (req, env) => { await requireAdmin(req, env); return adminAccountPurge(env, (await readBody(req)).years); },
   'POST /api/admin/konten/modus': async (req, env) => { await requireAdmin(req, env); return adminAccountMode(env, (await readBody(req)).mode); },

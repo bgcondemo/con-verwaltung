@@ -131,7 +131,7 @@ def build():
     y = box(y, 'Costs and licence',
             'Cloudflare\'s free plan is enough for a con with a few hundred participants (100,000 requests per day). '
             'Con-Verwaltung is licensed under <b>PolyForm Noncommercial 1.0.0</b>: use for private, club and '
-            'hobby cons is free; commercial use is not permitted.')
+            'hobby cons is free; commercial use is not permitted. <b>Commercial licences are available on request</b> (by email: con@jpfa.eu).')
 
     # ---------- Steps ----------
     y = heading(y, 'Step by step')
@@ -195,6 +195,7 @@ def build():
         '<b>Names:</b> Everyone enters first and last names; the board shows “Anna Al.” (if two match “Anna Alb.”), nickname '
         'optionally in brackets. Or under <b>People &amp; PINs</b> “nicknames only” – then the nickname is the name.',
         'Tick <b>Helper, free of charge</b> (also when inviting); tick off <b>arrival</b>.',
+        '<b>Invoices</b> (if the admin has switched the module on): under <b>Registration › Invoices</b> enter the issuer (club/company, tax number, bank account) and the tax type, then <b>“Create invoice”</b> per registration – view it, print it or email it with the PDF, optionally automatically on confirmation or payment.',
         '<b>Rooms:</b> Overnight guests state their gender and optionally whether they smoke – this is about protecting non-smokers, clothes smell in the room too (you offer “diverse” under '
         '<b>Overnight stay &amp; rooms</b>; if you never put strangers together, an admin switches off both questions there). <b>Room plan › “Make a suggestion”</b> puts joint registrations and preferred roommates together, '
         'everyone else by gender (never mixed) and non-smokers with non-smokers where possible – look, change, apply.',

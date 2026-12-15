@@ -8,6 +8,7 @@ import { nameKey } from '../rules';
 import { DEMO_BLOCKED_MSG, isDemo, DEMO_USER } from './demo-basis';
 export { DEMO_BLOCKED_MSG };
 import { captureStats } from '../kennzahlen';
+import { demoInvoices } from './demo-rechnungen';
 import type { ConRow } from '../con';
 
 /**
@@ -24,7 +25,7 @@ import type { ConRow } from '../con';
 
 /** Adressen der Instanz: erlaubt (auch für Besucher) bzw. nur für echte Admins. Jede Adresse muss in genau einer Liste stehen. */
 export const DEMO_API_ALLOWED = new Set([
-  'GET /api/status', 'GET /api/theme.css', 'GET /api/admin/github', 'GET /api/admin/impressum', 'POST /api/kontakt', 'POST /api/admin/login', 'GET /api/admin/2fa', 'GET /api/admin/admins',
+  'GET /api/status', 'GET /api/rechnung-pruefen', 'GET /api/theme.css', 'GET /api/admin/github', 'GET /api/admin/impressum', 'POST /api/kontakt', 'POST /api/admin/login', 'GET /api/admin/2fa', 'GET /api/admin/admins',
   'POST /api/admin/invite/check', 'POST /api/admin/logout', 'GET /api/konto', 'POST /api/konto/passwort', 'POST /api/konto/benutzername', 'POST /api/konto/abmelden',
   'POST /api/konto/loeschen', 'POST /api/konto/2fa/start', 'POST /api/konto/2fa/enable', 'POST /api/konto/2fa/disable', 'GET /api/admin/konten', 'GET /api/push/key',
   'GET /api/admin/mail', 'POST /api/admin/mail/test', 'GET /api/admin/me', 'GET /api/cons', 'POST /api/cons', 'GET /api/admin/protokoll',
@@ -35,18 +36,19 @@ export const DEMO_API_ALLOWED = new Set([
   'GET /api/sprache.js', 'GET /api/i18n-en.js', // eigene Sprache wählt jeder per Cookie
   'GET /api/admin/vorlagen', 'POST /api/admin/vorlagen/loeschen', // Con-Vorlagen: der Demo-Reset räumt sie auf
   'GET /api/admin/kennzahlen', 'POST /api/admin/kennzahlen/loeschen', // Kennzahlen: der Demo-Reset legt sie neu an
+  'GET /api/admin/finanzamt', 'POST /api/admin/finanzamt', 'POST /api/admin/finanzamt/rechnung', // Daten fürs Finanzamt: in der Demo nur Muster (Demo-Daten, ausdrücklich gekennzeichnet)
 ]);
 export const DEMO_API_BLOCKED = new Set([
   'POST /api/admin/update-ausblenden', 'POST /api/admin/github', 'POST /api/admin/name', 'POST /api/admin/theme',
   'POST /api/admin/password', 'POST /api/admin/username',
   'POST /api/admin/2fa/start', 'POST /api/admin/2fa/enable', 'POST /api/admin/2fa/recovery', 'POST /api/admin/2fa/disable',
   'POST /api/admin/admins/add', 'POST /api/admin/admins/relink', 'POST /api/admin/admins/delete', 'POST /api/admin/feedback',
-  'POST /api/admin/konten/modus', 'POST /api/admin/konten/loeschfrist', 'GET /api/admin/zahlungen', 'POST /api/admin/zahlungen/csv', 'POST /api/admin/zahlungen/loeschen', 'POST /api/admin/konten/zuruecksetzen', 'POST /api/admin/konten/loeschen', 'POST /api/admin/mail',
+  'POST /api/admin/konten/modus', 'POST /api/admin/finanzamt/aufbewahrung', 'POST /api/admin/konten/loeschfrist', 'GET /api/admin/zahlungen', 'POST /api/admin/zahlungen/csv', 'POST /api/admin/zahlungen/loeschen', 'POST /api/admin/konten/zuruecksetzen', 'POST /api/admin/konten/loeschen', 'POST /api/admin/mail',
   'POST /api/admin/archiv-loeschen', 'POST /api/cons/status', 'POST /api/cons/delete', 'POST /api/admin/protokoll/einstellungen',
   'POST /api/admin/sprache', 'POST /api/admin/zeitformat', 'POST /api/admin/impressum', // Impressum: in der Demo festes Beispiel // Sprache/Zeitformat für alle: würde allen Demo-Besuchern umstellen
 ]);
 /** Adressen einer Con, die nur echte Admins dürfen (alles andere setzt die nächtliche Rückkehr der Demo-Daten zurück). */
-export const DEMO_CON_BLOCKED = new Set(['POST orga/keys', 'POST orga/keys/delete', 'POST orga/module', 'POST orga/raumplan/bild', 'POST orga/raumplan/loeschen', 'POST orga/raumplan/skizze',
+export const DEMO_CON_BLOCKED = new Set(['POST orga/rechnungen/aussteller', 'POST orga/keys', 'POST orga/keys/delete', 'POST orga/module', 'POST orga/raumplan/bild', 'POST orga/raumplan/loeschen', 'POST orga/raumplan/skizze',
   'POST orga/datenschutz/anmeldungen', 'POST orga/datenschutz/pinnwand', 'POST orga/datenschutz/sensibel', 'POST orga/datenschutz/nachrichten', 'POST orga/datenschutz/automatik']);
 
 const DEMO_SESSION_MS = 12 * 3600e3, KEEP_SESSIONS = 500;
@@ -91,6 +93,8 @@ export async function demoReset(env: Env, now = Date.now()) {
   // … und Kennzahlen der laufenden Demo-Con (sonst gäbe es sie erst nach dem Ende), damit Verwaltung › Kennzahlen und der Vergleich etwas zeigen
   const con = await env.DB.prepare('SELECT * FROM cons WHERE slug = ?').bind(DEMO_SLUG).first<ConRow>();
   if (con) await captureStats(env, con, undefined, true).catch(e => console.error('Demo-Kennzahlen', e));
+  // … und Muster-Rechnungen, damit Verwaltung › Rechnungen und „Daten fürs Finanzamt“ etwas zeigen
+  if (con) await demoInvoices(env, con).catch(e => console.error('Demo-Rechnungen', e));
   return { day };
 }
 async function seededInfo(env: Env): Promise<{ at: number; day: string; v?: string } | null> {
