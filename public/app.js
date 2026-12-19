@@ -366,6 +366,7 @@ function settingsSections() {
     { id: 'zahlungen', ic: '🧾', title: 'Zahlungsunterlagen', sub: 'Zahlungen aus gelöschten Anmeldungen', render: paymentsCard, real: true },
     finanzamtSection(kit),
     statsSection(kit),
+    { id: 'leistung', ic: '⚡', title: 'Leistung', sub: 'Datenbank-Turbo', render: performanceCard, real: true },
     { ...proto, sub: 'Wer hat wann was geändert – alle Cons und die Instanz' },
   ];
   return SETTINGS;
@@ -373,7 +374,12 @@ function settingsSections() {
 function renderSettings(main, id) {
   if (!adminToken) { location.hash = '#/'; return; }
   const list = settingsSections().filter(x => !(x.real && demoAdmin)); // Demo: Name, Farben und Archiv nur für den echten Admin
-  const cur = list.find(x => x.id === id) || list[0];
+  const sysIds = ['leistung', 'mail', 'sprache', 'zugang', 'admins', 'protokoll'];
+  const system = sysIds.map(key => list.find(x => x.id === key)).filter(Boolean);
+  const top = list.filter(x => !system.includes(x));
+  const cur = (id === 'system' ? system[0] : list.find(x => x.id === id)) || top[0] || system[0];
+  const inSystem = system.includes(cur);
+  const link = x => el('a', { href: '#/einstellungen/' + x.id, 'aria-current': x === cur ? 'page' : null }, el('span', { 'aria-hidden': 'true', text: x.ic }), x.title);
   if (cur.id !== lastSettingsId && cur.refresh) cur.refresh(); // beim Wechsel in einen Bereich neu laden (Protokoll), nicht bei jedem Neuzeichnen
   lastSettingsId = cur.id;
   document.title = 'Einstellungen · ' + ((status && status.instanceName) || 'Con-Verwaltung');
@@ -382,9 +388,67 @@ function renderSettings(main, id) {
     el('div', { class: 'section-h' }, el('h2', { text: '⚙️ Einstellungen der Con-Verwaltung' })),
     el('div', { class: 'row', style: 'justify-content:space-between;align-items:center;gap:8px' }, help('Gilt für alle Cons. Was nur eine Con betrifft, steht in deren Verwaltung.'),
       demoAdmin ? null : el('a', { class: 'btn btn-ghost btn-sm', href: '#/einrichtung', text: '🧭 Einrichtungsassistent', onclick: () => startWizard() })),
-    el('nav', { class: 'set-nav', 'aria-label': 'Einstellungen' }, list.map(x => el('a', { href: '#/einstellungen/' + x.id, 'aria-current': x === cur ? 'page' : null },
-      el('span', { 'aria-hidden': 'true', text: x.ic }), x.title))),
+    el('nav', { class: 'set-nav', 'aria-label': 'Einstellungen' }, top.map(link),
+      el('a', { href: '#/einstellungen/system', 'aria-current': inSystem ? 'location' : null }, el('span', { 'aria-hidden': 'true', text: '⚙️' }), 'System')),
+    inSystem ? el('nav', { class: 'set-nav set-system', 'aria-label': 'System' }, system.map(link)) : null,
     el('div', { class: 'set-body' }, el('h3', { text: cur.title }), help(cur.sub), cur.render()));
+}
+
+function performanceCard() {
+  const box = el('div', { class: 'card vw-sec', style: 'display:grid;gap:12px' });
+  const state = el('div', { class: 'sw-opts turbo-opts help', role: 'status', text: '…' });
+  // Hier beide Stellungen zeigen, damit die Intervalle direkt vergleichbar sind.
+  function explanation(on, current, end) {
+    const text = on
+      ? 'Die sichtbare Pinnwand prüft mit Live-Verbindung jede Minute, ohne sie alle 10 Sekunden. Bei höchstens 150 Geräten sind vier Live-Updates pro Sekunde möglich, darüber eines. Wartende Mails werden alle 2 Minuten bearbeitet.'
+      : 'Die sichtbare Pinnwand prüft mit Live-Verbindung alle 5 Minuten, ohne sie jede Minute. Änderungen kommen weiterhin live, höchstens einmal pro Sekunde. Wartende Mails werden alle 20 Minuten bearbeitet.';
+    return el('span', { class: current ? 'cur' : null },
+      el('b', { text: on ? 'Eingeschaltet:' : 'Ausgeschaltet:' }),
+      current ? el('strong', { text: '✓ Aktuell' }) : null,
+      el('span', { text }), end);
+  }
+  const periods = [[1, '1 Stunde (Test)'], [24, '1 Tag'], [48, '2 Tage'], [96, '4 Tage'], [168, '7 Tage'], [336, '14 Tage'], ['unlimited', 'Unbegrenzt']];
+  const duration = el('select', { id: 'turbo-hours' }, periods.map(([value, text]) => el('option', { value, text })));
+  const choices = field('Dauer', duration, 'Nach der gewählten Zeit schaltet sich der Turbo automatisch aus. Bei „Unbegrenzt“ musst du ihn selbst ausschalten.');
+  const action = el('button', { type: 'button', class: 'btn btn-primary', disabled: true, text: 'Einschalten' });
+  const error = el('span', { role: 'alert' });
+  const retry = el('button', { type: 'button', class: 'btn btn-ghost', text: 'Erneut versuchen', hidden: true });
+  let active = false, timer;
+  function show(remaining, unlimited = false) {
+    active = unlimited || remaining > 0;
+    const details = active ? el('b', { text: unlimited ? 'Aktiv · Unbegrenzt' : 'Aktiv bis' }) : null;
+    choices.style.display = active ? 'none' : '';
+    if (active && !unlimited) {
+      const end = new Date(Date.now() + remaining);
+      details.append(' ', el('time', { translate: 'no', datetime: end.toISOString(), text: end.toLocaleString(window.CV?.locale || 'de-DE', { dateStyle: 'short', timeStyle: 'short' }) }));
+      timer = setTimeout(() => { if (box.isConnected) show(0); }, remaining);
+    }
+    state.replaceChildren(explanation(active, true, details), explanation(!active, false));
+    duration.disabled = active;
+    action.disabled = false;
+    action.textContent = active ? 'Jetzt ausschalten' : 'Einschalten';
+    action.className = active ? 'btn btn-soft' : 'btn btn-primary';
+  }
+  async function update(body) {
+    clearTimeout(timer);
+    error.textContent = ''; retry.hidden = true; action.disabled = duration.disabled = true;
+    try {
+      const r = await api('admin/leistung', body);
+      show(r.until - r.now, r.unlimited);
+    } catch (e) { state.textContent = ''; error.textContent = e.message; retry.hidden = false; }
+  }
+  retry.onclick = () => update();
+  action.onclick = () => update({ hours: active ? 0 : duration.value === 'unlimited' ? 'unlimited' : Number(duration.value) });
+  box.append(state,
+    help('Die Versandgrenzen bleiben in beiden Fällen gleich.'),
+    el('div', { role: 'note', style: 'background:var(--gold-soft);border-radius:12px;padding:12px' },
+      el('strong', { text: 'Höherer Verbrauch für alle Cons' }),
+      help('Beispiel ohne Live-Verbindung: 150 Geräte in 10 Stunden brauchen allein für die Prüfungen 540.000 statt 90.000 Aufrufe. Im kostenlosen Tarif sind 100.000 pro Tag für das ganze Konto enthalten. Bei Überschreitung kann die App ausfallen. Der Schalter ändert keinen Tarif.')),
+    choices,
+    el('div', { class: 'row' }, action, retry), error,
+    help('Offene Pinnwände übernehmen die Änderung bei der nächsten Abfrage oder beim Neuladen.'));
+  update();
+  return box;
 }
 
 /* ---------- Nach der Einrichtung: Zwei-Faktor-Anmeldung gleich anbieten ---------- */
@@ -392,7 +456,7 @@ function offerTfa(main, instance) {
   const done = async () => { location.hash = '#/'; await load(); };
   main.replaceChildren(el('div', { class: 'card', style: 'display:grid;gap:12px' },
     el('h2', { style: 'margin:0', text: 'Admin-Zugang absichern' }),
-    el('p', { class: 'help', style: 'margin:0', text: 'Empfohlen: Zusätzlich zum Passwort fragt die Anmeldung nach einem Code aus einer Authenticator-App auf deinem Handy. Wer nur dein Passwort kennt, kommt so nicht hinein. Dauert etwa 2 Minuten – oder später auf der Startseite unter Einstellungen › Dein Admin-Zugang.' }),
+    el('p', { class: 'help', style: 'margin:0', text: 'Empfohlen: Zusätzlich zum Passwort fragt die Anmeldung nach einem Code aus einer Authenticator-App auf deinem Handy. Wer nur dein Passwort kennt, kommt so nicht hinein. Dauert etwa 2 Minuten – oder später auf der Startseite unter Einstellungen › System › Dein Admin-Zugang.' }),
     tfaSetup({ post: (path, body) => api(path, body), toast, instance, onDone: done, onCancel: done, cancelText: 'Später' })));
 }
 
@@ -597,7 +661,7 @@ function contactBox() {
     el('h3', { style: 'margin:0;font-size:16px', text: 'Kontaktformular' }),
     el('p', { class: 'help', text: 'Steht hier eine Empfangsadresse, erscheint unter dem Impressum ein Kontaktformular. Nachrichten gehen über den eingerichteten E-Mail-Versand an diese Adresse; „Antworten“ geht direkt an die Person, die geschrieben hat. Gespeichert wird nichts. Das Formular zählt als zweiter schneller Kontaktweg neben der E-Mail-Adresse im Impressum.' }),
     el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center' }, el('div', { style: 'flex:1 1 260px' }, inp), btn),
-    !impMail ? el('div', { role: 'note', style: 'background:var(--gold-soft);border-radius:12px;padding:10px 14px;font-size:14px;line-height:1.45', text: 'Der E-Mail-Versand ist noch nicht eingerichtet (⚙️ Einstellungen › E-Mail-Versand) – bis dahin gibt es kein Kontaktformular. Dann gehören eine E-Mail-Adresse und ein zweiter schneller Kontaktweg, z. B. eine Telefonnummer, direkt ins Impressum.' })
+    !impMail ? el('div', { role: 'note', style: 'background:var(--gold-soft);border-radius:12px;padding:10px 14px;font-size:14px;line-height:1.45', text: 'Der E-Mail-Versand ist noch nicht eingerichtet (⚙️ Einstellungen › System › E-Mail-Versand) – bis dahin gibt es kein Kontaktformular. Dann gehören eine E-Mail-Adresse und ein zweiter schneller Kontaktweg, z. B. eine Telefonnummer, direkt ins Impressum.' })
       : live ? el('p', { class: 'help', text: '✓ Das Kontaktformular steht unter dem Impressum.' })
       : !impContact ? el('p', { class: 'help', text: 'Ohne Empfangsadresse gibt es kein Formular – dann gehört ein zweiter schneller Kontaktweg (z. B. Telefonnummer) direkt ins Impressum.' }) : null);
 }
@@ -873,7 +937,7 @@ $('login-form').addEventListener('submit', async ev => {
     const r = await api('admin/login', { username: $('login-user').value.trim() || undefined, password: $('login-pw').value, code: $('login-code').value.trim() || undefined });
     if (r.need2fa) { $('login-code-f').hidden = false; $('login-err').textContent = ''; $('login-code').focus(); return; }
     adminToken = r.token; store.set(KEY_ADMIN, adminToken); store.set(KEY_USER, r.username || ''); $('login-dlg').close();
-    toast(r.recovered ? 'Angemeldet mit dem Wiederherstellungscode. Die Zwei-Faktor-Anmeldung ist jetzt aus – bitte auf der Startseite unter Einstellungen › Dein Admin-Zugang neu einrichten.' : 'Angemeldet.'); await load();
+    toast(r.recovered ? 'Angemeldet mit dem Wiederherstellungscode. Die Zwei-Faktor-Anmeldung ist jetzt aus – bitte auf der Startseite unter Einstellungen › System › Dein Admin-Zugang neu einrichten.' : 'Angemeldet.'); await load();
   } catch (e) { $('login-err').textContent = e.message; }
   finally { b.disabled = false; }
 });
