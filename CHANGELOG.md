@@ -2,6 +2,19 @@
 
 Neue Versionen übernehmen: siehe [docs/Update.md](docs/Update.md).
 
+## 0.82.2 – Dezember 2026
+
+- Pinnwand › Mitteilungen: Bestehende Mitteilungen stehen in einer eigenen Karte „Aktuell auf der Pinnwand“ und heben sich in Gold mit Megafon ab. Das Feld für eine neue Mitteilung steht darunter.
+- Pinnwand › Programm: Programmpunkte wie „Begrüßung“ sind grüne Zeilen mit der Uhrzeit vorn, nach Tagen geordnet – in denselben Farben wie auf der Pinnwand.
+
+## 0.82.1 – Dezember 2026
+
+- Ort der Con: Unter Con › Ort & Zeitraum und bei „Neue Con“ sind jetzt mehrere Zeilen möglich, z. B. Haus, Straße, PLZ und Ort.
+- Steht {Con-Ort} in Texten oder Mails allein in einer Zeile, bleiben die Zeilen untereinander. Mitten im Satz und im Betreff stehen Kommas dazwischen. Einzeilige Orte bleiben, wie sie sind.
+- Module: Die Bereiche sind anfangs zugeklappt. Was du auf- oder zuklappst, merkt sich die App auf diesem Gerät.
+- Vorschau der Texte: Der Hinweis „Vorschau mit deinen Texten“ bleibt oben stehen, auch beim Ankreuzen und beim Wechsel zwischen den Schritten.
+- Anmeldung: Belegung und Preis eines Zimmers stehen wieder in einer Zeile.
+
 ## 0.82.0 – Dezember 2026
 
 **Gewinn und Verlust**
