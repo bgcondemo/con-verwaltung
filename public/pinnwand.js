@@ -2,7 +2,7 @@
 // Spieltisch-Pinnwand (Kern): Oberfläche /c/<kürzel>, spricht über die Brücke con-api.js mit der Schnittstelle.
 (() => {
   'use strict';
-  const PINNWAND_BUILD = '18e83181212d';
+  const PINNWAND_BUILD = '4f41a79fdf42';
 
   // ===== 00-kern.js =====
   const $ = id => document.getElementById(id);
@@ -805,7 +805,7 @@
   /** Zeile auf der Karte: „Regelerklärer benötigt“ mit Knopf zum Eintragen bzw. „Du erklärst hier die Regeln“ mit Zurückziehen. */
   function rulesBox(t){
     const mine = !t.erklaererFehlt, box = el('div', 'calwarn rulebox' + (mine ? ' mine' : '')), txt = el('span', 't');
-    txt.append(icon('book'), mine ? T('Du erklärst hier die Regeln') : T('Regelerklärer benötigt'));
+    txt.append(icon('book'), mine ? T('Du erklärst hier die Regeln') : T('Kennst du die Regeln?'));
     const b = el('button', null, mine ? T('Zurückziehen') : T('Ich erkläre die Regeln')); b.type = 'button';
     if (!mine) b.setAttribute('aria-label', tf('Bei „{*}“ die Regeln erklären', t.spiel));
     b.addEventListener('click', mine ? () => stopExplaining(t) : () => openExplain(t));
@@ -834,6 +834,8 @@
     else if (m <= 60) top.append(el('span','badge soon',T('Startet bald')));
     if (!closed && !ended && f > 0) top.append(el('span','badge open', f === 1 ? T('1 Platz frei') : tf('{*} Plätze frei', f)));
     // Regelerklärung: gleiches Kennzeichen, egal ob die eröffnende Person erklärt oder sich jemand dafür eingetragen hat
+    // Gesuch: kräftig gefülltes Kennzeichen und goldener Rahmen – „Regeln werden erklärt“ bleibt ruhig
+    if (t.erklaererFehlt && !ended && !conOver) { const b = el('span', 'badge need'); b.append(icon('book'), T('Regelerklärer benötigt')); top.append(b); c.classList.add('seeks'); }
     if (t.erklaert) { const b = el('span', 'badge rules'); b.append(icon('book'), T('Regeln werden erklärt')); top.append(b); }
     if (waitPos && !arch) top.append(el('span','badge wait', tf('Warteliste · Platz {*}', waitPos)));
     if (t.own && !me) top.append(el('span','badge',T('Dein Tisch')));
@@ -2796,6 +2798,8 @@
   let roDay = '', roMin = 0, roSpot = '';
   // Raumplan (für Fortgeschrittene): Plan oder Kacheln – gemerkt auf diesem Gerät
   let roView = ls.get(KP + 'roView') === 'tiles' ? 'tiles' : 'plan';
+  // Pläne, deren Bild nicht lädt (Plan inzwischen ersetzt oder entfernt, Seite schon lange offen): dann stehen die Tische als Kacheln da statt auf leerem Grund
+  const planBad = new Set(), planKey = p => p.id + '.' + p.planRev;
   const roDate = k => (CON_DAYS.find(d => d.key === k) || {}).date || localDate();
   const clockOf = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
   const roMs = () => berlinMs(roDate(roDay), clockOf(roMin));
@@ -2818,7 +2822,7 @@
       const today = dayKeys.includes(todayKey) ? todayKey : '';
       roDay = today || (dayKeys.includes(active) ? active : dayKeys[0]); roMin = today ? nowSlot() : 14 * 60;
     }
-    renderRooms(); $('roomsmodal').showModal(); $('ro-body').scrollTop = 0;
+    planBad.clear(); renderRooms(); $('roomsmodal').showModal(); $('ro-body').scrollTop = 0;
   }
   $('f-rooms').addEventListener('click', openRooms);
   function stepRooms(d){ roMin = Math.max(0, Math.min(23 * 60 + 30, roMin + d)); renderRooms(); }
@@ -2882,7 +2886,7 @@
       return tile;
     };
     // Raumplan: Bild des Raums, darauf die platzierten Tische als Punkte in den Farben der Kacheln
-    const planOf = room => FIELDS.roomPlan === true && roomsOn && room ? ROOM_LIST.find(r => r.name === room && r.id && r.planRev) : null;
+    const planOf = room => FIELDS.roomPlan === true && roomsOn && room ? ROOM_LIST.find(r => r.name === room && r.id && r.planRev && !planBad.has(planKey(r))) : null;
     const anyPlan = groups.some(([room, spots]) => spots.length && planOf(room));
     if (anyPlan) {
       const seg = eln('div', 'segbtn small ro-view'); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', T('Ansicht'));
@@ -2904,6 +2908,7 @@
       if (p && placed.length) {
         const box = eln('div', 'ro-plan'); box.style.aspectRatio = p.planW + ' / ' + p.planH;
         const img = eln('img'); img.src = '/api/c/' + SLUG + '/raumplan/' + p.id + '?v=' + p.planRev; img.alt = tf('Raumplan {*}', room); img.loading = 'lazy'; img.decoding = 'async';
+        img.addEventListener('error', () => { planBad.add(planKey(p)); call('getEventInfo').then(applyEventInfo).catch(() => {}).then(() => { if ($('roomsmodal').open) renderRooms(); }); });
         box.append(img);
         for (const s of placed) {
           const t = tileOf(s), kind = t.className.replace('ro-tile ', ''), pin = eln('button', 'ro-pin ' + kind); pin.type = 'button';

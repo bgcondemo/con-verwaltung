@@ -159,7 +159,9 @@
     .badge.open{background:var(--brand-soft);color:var(--brand-ink)}
     .badge.soon{background:var(--gold-soft);color:var(--gold)}
     .badge.rules{background:var(--brand-soft);color:var(--brand-ink)}
-    .badge.rules .i{width:13px;height:13px}
+    .badge.need{background:#f5b53a;color:#2e2003;font-weight:800}
+    .badge:is(.rules,.need) .i{width:13px;height:13px}
+    .card.seeks{border-color:#e5a01f;box-shadow:0 0 0 1px #e5a01f,var(--shadow)}
     .badge.live{background:var(--live-soft);color:var(--live)}
     .badge.live::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;animation:pulse 1.6s ease-in-out infinite}
     @keyframes pulse{50%{opacity:.25}}
@@ -446,6 +448,10 @@
     .sk-item .grow{flex:1;min-width:0}
     .sk-item b{display:block}
     .sk-item small{display:block;color:var(--muted);font-size:13px}
+    label.sk-pick{cursor:pointer;min-height:52px}
+    label.sk-pick input{width:22px;height:22px;flex:none;accent-color:var(--brand)}
+    label.sk-pick.off{cursor:default}
+    label.sk-pick.off b{color:var(--muted)}
     .sk-btns{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
     .sk-sub{margin:0 0 14px;padding-left:14px;border-left:3px solid var(--border)}
     .sk-sub .sk-sub-h{display:block;color:var(--muted);font-size:13px;padding-top:8px}
@@ -634,6 +640,12 @@
     .pin-row small.ok{color:var(--brand-ink);font-weight:700}
     .pin-row small.miss{color:var(--live);font-weight:700}
     .pin-edit{grid-column:1/-1;display:grid;grid-template-columns:120px minmax(0,1fr);gap:8px}
+    .pin-row{container-type:inline-size}
+    .pin-edit:has(input[type=email]){grid-template-columns:minmax(0,1fr) auto}
+    @container (max-width:390px){
+      .pin-edit:has(input[type=email]){grid-template-columns:minmax(0,1fr)}
+      .pin-edit:has(input[type=email]) .btn{justify-self:end;min-height:44px}
+    }
     .dlg-sec{display:grid;gap:10px}
     .dlg-sec h3{margin:0;font-size:14px;font-weight:800}
     .tipbox{background:var(--gold-soft);color:var(--text);border-radius:12px;padding:10px 12px;font-size:13.5px;line-height:1.45}
@@ -649,6 +661,7 @@
     .rulebox .i{width:16px;height:16px;flex:none}
     .rulebox.mine{background:var(--brand-soft);color:var(--brand-ink)}
     .calwarn button{border:1px solid currentColor;background:transparent;color:inherit;border-radius:999px;padding:0 12px;min-height:34px;font-weight:750;font-size:12.5px}
+    .rulebox:not(.mine) button{border-color:transparent;background:#f5b53a;color:#2e2003;min-height:38px;padding:0 14px}
     .nu.soon{border-color:color-mix(in srgb,var(--gold) 60%,var(--border));background:var(--gold-soft)}
     .nu.soon .nu-ic{background:var(--gold);color:#1d1406}
     .nu.soon .nu-k{color:var(--gold)}
@@ -1243,6 +1256,12 @@
 <dialog id="seekmodal" class="full" aria-labelledby="seek-h">
   <div class="dlg-h"><div style="flex:1;min-width:0"><h2 id="seek-h">Spielpartner finden</h2><p class="sub">Sag, wann du Zeit hast – die Pinnwand zeigt passende Tische.</p></div><button type="button" class="x" data-close aria-label="Schließen"><svg class="i"><use href="#i-x"/></svg></button></div>
   <div class="dlg-b" id="seek-body"></div>
+</dialog>
+
+<dialog id="invitemodal" aria-labelledby="invite-h">
+  <div class="dlg-h"><div style="flex:1;min-width:0"><h2 id="invite-h">Wen einladen?</h2><p class="sub" id="invite-sub" translate="no"></p></div><button type="button" class="x" data-close aria-label="Schließen"><svg class="i"><use href="#i-x"/></svg></button></div>
+  <div class="dlg-b" id="invite-body"></div>
+  <div class="dlg-f"><button type="button" class="btn btn-ghost" data-close>Abbrechen</button><button type="button" class="btn btn-primary" id="invite-go" translate="no">Einladen</button></div>
 </dialog>
 
 <dialog id="spotmodal" aria-labelledby="spot-h">

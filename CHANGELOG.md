@@ -2,6 +2,21 @@
 
 Neue Versionen übernehmen: siehe [docs/Update.md](docs/Update.md).
 
+## 0.79.4 – Dezember 2026
+
+- Unter „Deine PIN“ bekommt die E-Mail-Adresse mehr Platz. Auf schmalen Geräten steht „Speichern“ unter dem Feld.
+- Die Live-Demo ist oben in der README verlinkt. Der Demo-Admin erklärt bei „Azul“ um 20 Uhr die Regeln, ohne einen Spielplatz zu belegen.
+
+## 0.79.3 – Dezember 2026
+
+- Spielpartner finden: Passen mehrere Suchende zu deinem Tisch, wählst du jetzt aus, wen du einlädst – einzeln oder alle. Wer schon eingeladen ist, ist gekennzeichnet.
+- Raumübersicht: Lädt das Bild eines Raumplans nicht, stehen die Tische als Kacheln da statt auf leerem Hintergrund.
+- Demo: Setzt sie sich neu auf, übernimmt eine offene Pinnwand die frischen Daten von selbst, und die Raumpläne bleiben sichtbar. Dazu Tisch-Chats an kommenden Partien.
+
+## 0.79.2 – Dezember 2026
+
+- Pinnwand: „Regelerklärer benötigt“ fällt jetzt auf – mit kräftigem Kennzeichen oben auf der Karte, farbigem Rahmen und gefülltem Knopf „Ich erkläre die Regeln“. „Regeln werden erklärt“ bleibt dezent.
+
 ## 0.79.1 – Dezember 2026
 
 **Demo-Daten zeigen die neuen Funktionen**
