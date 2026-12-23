@@ -2,7 +2,7 @@
    * Werkzeuge und Aktionen als Funktionen; was sich zur Laufzeit ändert (Tische, Infos, Con vorbei, Admin), nur lesend über Getter. */
   const CTX = Object.freeze({
     // Werkzeuge
-    $, el, btn, icon, toast, confirmDialog, pinInput, loginPrompt, personPicker, nameInputs, nameFromInputs, claimMsg, keepFocus,
+    $, el, btn, icon, toast, confirmDialog, pinInput, loginPrompt, personPicker, nameInputs, nameFromInputs, claimErr, keepFocus,
     nameKey, gameKey, norm, withNick, fmtWhen, whenTxt, plural, isQuizName, DAYS, SHORT, T, tf, pluralT,
     // Schnittstelle zum Server
     backend, call, auth,
@@ -31,7 +31,7 @@
 // Teil der Pinnwand – zusammengefügt von tools/pinnwand-bauen.mjs zu public/pinnwand.js (ein Block, gemeinsamer Gültigkeitsbereich).
   // Geschlossene Pinnwand (Server setzt body.pending): nichts aus dem Zwischenspeicher zeigen, bevor der Server den Zugang bestätigt
   // Vorgabetexte im HTML (translate=no, damit nichts nachträglich übersetzt wird) einmal in die gewählte Sprache bringen
-  for (const id of ['status-txt', 'con-over-h', 'device-h', 'device-sub', 'dauer-val', 'max-help', 'modal-title', 'save', 'join-h', 'join-save-txt', 'orga-txt', 'orga-home', 'con-name']) { const n = $(id); if (n && !n.firstElementChild && n.textContent.trim()) n.textContent = T(n.textContent.trim()); }
+  for (const id of ['status-txt', 'con-over-h', 'device-h', 'device-sub', 'dauer-val', 'max-help', 'modal-title', 'save', 'join-h', 'join-save-txt', 'con-name']) { const n = $(id); if (n && !n.firstElementChild && n.textContent.trim()) n.textContent = T(n.textContent.trim()); }
   const pendingAccess = document.body.classList.contains('pending');
   if (!pendingAccess) loadCache();
   render();

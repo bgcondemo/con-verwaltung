@@ -2,7 +2,7 @@
 // Spieltisch-Pinnwand (Kern): Oberfläche /c/<kürzel>, spricht über die Brücke con-api.js mit der Schnittstelle.
 (() => {
   'use strict';
-  const PINNWAND_BUILD = '4f41a79fdf42';
+  const PINNWAND_BUILD = '61efe679c2a8';
 
   // ===== 00-kern.js =====
   const $ = id => document.getElementById(id);
@@ -1746,7 +1746,16 @@
       return name;
     };
   }
-  const claimMsg = e => e.data && e.data.claimName ? tf('„{*}“ wurde ohne Handy eingetragen. Bitte zuerst über „Wiedererkennung & PIN“ übernehmen.', e.data.claimName) : T(e.message);
+  /** Fehler anzeigen. Gehört der Name zu Einträgen „ohne Handy“, öffnet „Wiedererkennung & PIN“ in der Meldung gleich das Übernehmen;
+   *  danach läuft die ursprüngliche Aktion weiter (action = ihr Knopf, sofern er noch auf der Seite steht). */
+  function claimErr(box, e, action){
+    const name = e.data && e.data.claimName;
+    if (!name) { box.textContent = T(e.message); return; }
+    const label = T('Wiedererkennung & PIN'), msg = tf('„{*}“ wurde ohne Handy eingetragen. Bitte zuerst über „{*}“ übernehmen.', name, label), at = msg.lastIndexOf(label);
+    const b = noTr(el('button', 'err-link', label)); b.type = 'button';
+    b.addEventListener('click', () => askTakeOver(name, () => { box.textContent = ''; if (action && action.isConnected) action.click(); }));
+    box.replaceChildren(msg.slice(0, at), b, msg.slice(at + label.length));
+  }
 
   /* ---------- Module der Con: Reiter und Knöpfe ausgeschalteter Module ausblenden ---------- */
   function modOn(id){ const m = backend.modules(); return !m || m[id] !== false; }
@@ -1890,18 +1899,8 @@
   $('over-stats').addEventListener('click', () => modCall('statistik', 'open'));
 
   /* ---------- Orga-Modus ---------- */
-  function renderOrgaBar(){
-    $('orga-bar').hidden = !adminKey; $('open-admin').hidden = !!adminKey;
-    const isAdmin = adminKey === 'admin';
-    $('orga-txt').textContent = T(isAdmin ? '🛡️ Admin' : '🛡️ Orga');
-    $('orga-home').hidden = !isAdmin;
-    $('orga-exit').replaceChildren(el('span', 'ob-l', T(isAdmin ? 'Admin-Modus beenden' : 'Orga-Modus beenden')), el('span', 'ob-s', T('Beenden')));
-    $('orga-exit').setAttribute('aria-label', T(isAdmin ? 'Admin-Modus beenden' : 'Orga-Modus beenden'));
-    $('orga-home').replaceChildren('🏠', el('span', 'ob-l', ' ' + T('Startseite')));
-    $('orga-home').setAttribute('aria-label', T('Startseite'));
-  }
-  /* ---------- Einstellungen: eigene Verwaltungsseite (Anmeldung, Con, Räume, Personen, Infos, Essen, Orga-Links) ---------- */
-  $('orga-hub').addEventListener('click', () => { location.href = VW; });
+  // Die Leiste oben (leiste.js) zeigt Verwaltung, Anmeldungen, Pinnwand und „Beenden“; hier nur der Knopf „Admin-Anmeldung“ unten.
+  function renderOrgaBar(){ $('open-admin').hidden = !!adminKey; window.cvLeiste?.sync(); }
   /* ---------- Admin-Anmeldung auf der Pinnwand ---------- */
   $('open-admin').addEventListener('click', () => { $('admin-error').textContent = ''; $('admin-pw').value = ''; $('admin-code').value = ''; $('admin-code-f').hidden = true;
     let u = ''; try { u = localStorage.getItem('cv.adminUser') || ''; } catch (_) {}
@@ -1912,7 +1911,7 @@
       const r = await backend.adminLogin($('admin-pw').value, $('admin-code').value.trim(), $('admin-user').value.trim());
       if (r === 'need2fa') { $('admin-code-f').hidden = false; $('admin-code').focus(); return; }
       adminKey = 'admin'; ls.set(KEY_ADMIN, ''); $('adminmodal').close(); clearCache(); lastJson = ''; renderOrgaBar(); syncAddress(true);
-      await refresh(); toast(T(r === 'recovered' ? 'Angemeldet mit dem Wiederherstellungscode. Die Zwei-Faktor-Anmeldung ist jetzt aus – bitte auf der Startseite unter Einstellungen › System › Dein Admin-Zugang neu einrichten.' : 'Als Admin angemeldet. Alle Einstellungen: ⚙️ oben.'), false, r === 'recovered' ? 9000 : 5000);
+      await refresh(); toast(T(r === 'recovered' ? 'Angemeldet mit dem Wiederherstellungscode. Die Zwei-Faktor-Anmeldung ist jetzt aus – bitte auf der Startseite unter Einstellungen › Zugang & Konten › Dein Admin-Zugang neu einrichten.' : 'Als Admin angemeldet. Oben in der Leiste geht es zur Verwaltung.'), false, r === 'recovered' ? 9000 : 5000);
     } catch (e) { $('admin-error').textContent = T(e.message); }
     finally { b.disabled = false; }
   });
@@ -1923,8 +1922,8 @@
     adminKey = key; ls.set(KEY_ADMIN, key); clearCache(); lastJson = ''; renderOrgaBar(); syncAddress(true);
     await refresh(); toast(T('Orga-Modus aktiv: Du kannst alle Tische verwalten.'), false, 5000);
   }
-  $('orga-exit').addEventListener('click', async () => {
-    const isAdmin = adminKey === 'admin';
+  addEventListener('cv-leiste-ende', async ev => { // „Abmelden“ bzw. „Beenden“ in der Leiste
+    ev.preventDefault(); const isAdmin = backend.isAdminSession();
     if (!(await confirmDialog(T(isAdmin ? 'Admin-Modus beenden?' : 'Orga-Modus beenden?'), T(isAdmin ? 'Auf diesem Gerät bist du danach nicht mehr als Admin angemeldet – auch nicht auf der Startseite.' : 'Auf diesem Gerät kannst du danach nur noch deine eigenen Tische verwalten. Mit dem Orga-Link lässt sich der Modus jederzeit wieder einschalten.'), T('Beenden')))) return;
     if (isAdmin) await backend.adminLogout();
     adminKey = ''; ls.set(KEY_ADMIN, ''); backend.orgaExit(); clearCache(); lastJson = ''; renderOrgaBar(); syncAddress(true); await refresh(); toast(T(isAdmin ? 'Als Admin abgemeldet' : 'Orga-Modus beendet'));
@@ -1944,7 +1943,7 @@
   renderOrgaBar();
   /* ---------- Wiedererkennung per Name + PIN ---------- */
   const KEY_PINS = KP + 'pinNames';
-  let pinMissing = [], afterRecover = null;
+  let pinMissing = [], afterRecover = null, takeOver = ''; // takeOver: Name, dessen Einträge „ohne Handy“ der Dialog gerade übernimmt
   const pinKnown = name => backend.knowsName(name);
   const rememberPin = name => { const l = readJson(KEY_PINS, []); if (!l.includes(nameKey(name))) { l.push(nameKey(name)); ls.set(KEY_PINS, JSON.stringify(l)); } };
   const myNames = () => backend.myPeople().map(p => p.name);
@@ -2067,8 +2066,10 @@
       mail.append(mi, ms); row.append(mail); list.append(row);
     });
   }
-  async function openDevice(intro, prefillName){
+  async function openDevice(intro, prefillName, claim){
     const has = anyMine(), acc = !!backend.account();
+    takeOver = claim ? prefillName : ''; $('devicemodal').classList.toggle('claiming', !!claim);
+    $('rec-go').textContent = T(claim ? 'PIN festlegen und übernehmen' : 'Wiedererkennen'); $('rec-forgot').hidden = !!claim;
     $('device-h').textContent = prefillName ? tf('Bist du {*}?', prefillName) : T(acc ? 'Konto & Benachrichtigungen' : has ? 'PIN & Benachrichtigungen' : 'Schon eingetragen?');
     $('device-sub').textContent = intro || (prefillName ? tf('Dann gib deine PIN ein – danach bist du auf diesem Gerät wieder {*}.', prefillName)
       : [has && myNames().length ? tf('Angemeldet als {*}.', myNames().join(', ')) : '', acc ? T('Dein Zugang gilt auf allen Geräten und für alle Cons.') : has ? '' : T('Mit Benutzername und Passwort – oder ohne Konto mit Name und PIN.')].filter(Boolean).join(' '));
@@ -2089,13 +2090,19 @@
     try { pin = getPin(); } catch (e) { showErr(T(e.message)); return; }
     if (!/^\d{4}$/.test(pin)) { showErr(T('Bitte gib zuerst deine neue PIN (4 Ziffern) ein und tippe dann noch einmal.')); return; }
     if (weakPin(pin)) { showErr(WEAK_MSG); return; }
-    try {
-      const r = await call('claimManualEntries', name, pin, auth());
-      rememberPin(r.name); ls.set(KEY_NAME, r.name); lastJson = ''; await refresh();
-      toast(r.count === 1 ? tf('Willkommen, {*}! Dein Eintrag ist jetzt auf diesem Handy.', r.name) : tf('Willkommen, {*}! Deine {*} Einträge sind jetzt auf diesem Handy.', r.name, r.count), false, 6000);
-      $('joinpin').value = ''; $('erstellerpin').value = ''; syncPinField('joinname', 'join-pin-f'); syncPinField('ersteller', 'ersteller-pin-f');
-      if (retry) retry();
-    } catch (e) { showErr(T(e.message)); }
+    try { await claimEntries(name, pin); if (retry) retry(); } catch (e) { showErr(T(e.message)); }
+  }
+  /** Einträge „ohne Handy“ übernehmen und dabei die PIN festlegen. */
+  async function claimEntries(name, pin){
+    const r = await call('claimManualEntries', name, pin, auth());
+    rememberPin(r.name); ls.set(KEY_NAME, r.name); lastJson = ''; await refresh();
+    toast(r.count === 1 ? tf('Willkommen, {*}! Dein Eintrag ist jetzt auf diesem Handy.', r.name) : tf('Willkommen, {*}! Deine {*} Einträge sind jetzt auf diesem Handy.', r.name, r.count), false, 6000);
+    $('joinpin').value = ''; $('erstellerpin').value = ''; syncPinField('joinname', 'join-pin-f'); syncPinField('ersteller', 'ersteller-pin-f');
+  }
+  /** „Wiedererkennung & PIN“ gleich zum Übernehmen öffnen: Name steht schon drin, es fehlt nur die neue PIN. */
+  function askTakeOver(name, retry){
+    afterRecover = retry || null;
+    openDevice(tf('„{*}“ wurde ohne Handy eingetragen. Bist du das? Dann lege jetzt deine PIN fest (4 Ziffern) – die Einträge gehören danach dir.', name), name, true);
   }
   function askPin(name, retry, intro){ afterRecover = retry || null; openDevice(intro || null, name); }
   $('devicemodal').addEventListener('close', () => { if (!recovering) afterRecover = null; });
@@ -2108,8 +2115,16 @@
     try { name = await whoName('rec-name', true); } catch (e) { $('rec-error').textContent = T(e.message); return; }
     if (!name) { $('rec-error').textContent = T('Bitte deinen Namen eingeben.'); $('rec-name').focus(); return; }
     if (!/^\d{4}$/.test(pin)) { $('rec-error').textContent = T('Die PIN hat genau 4 Ziffern.'); $('rec-pin').focus(); return; }
+    const claim = takeOver && nameKey(name) === nameKey(takeOver);
+    if (claim && weakPin(pin)) { $('rec-error').textContent = T(WEAK_MSG); $('rec-pin').select(); return; }
     const b = $('rec-go'); b.disabled = true; b.classList.add('loading');
     try {
+      if (claim) {
+        await claimEntries(name, pin);
+        recovering = true; const again = afterRecover; afterRecover = null; $('devicemodal').close(); recovering = false;
+        if (again) again();
+        return;
+      }
       const res = await call('recoverByPin', name, pin);
       recovering = true; const retry = afterRecover; afterRecover = null;
       $('devicemodal').close(); recovering = false;
@@ -2508,7 +2523,7 @@
   function toggleMine(){ setMine(!filterMine); render(); }
   $('f-mine').addEventListener('click', toggleMine);
   $('mobile-mine').addEventListener('click', toggleMine);
-  const bar = $('bar'); new IntersectionObserver(([e]) => bar.classList.toggle('stuck', e.intersectionRatio < 1), {threshold:[1], rootMargin:'-1px 0px 0px 0px'}).observe(bar);
+  const bar = $('bar'), leiste = document.getElementById('leiste'); new IntersectionObserver(([e]) => bar.classList.toggle('stuck', e.intersectionRatio < 1), {threshold:[1], rootMargin:'-' + (1 + (leiste ? leiste.offsetHeight : 0)) + 'px 0px 0px 0px'}).observe(bar); // i18n-ok: Maß
 
   // ===== 50-plan.js =====
   // Eigene Termine liegen nur auf diesem Gerät (localStorage), nie auf dem Server – und stehen daher nicht im Kalender-Abo.
@@ -3046,7 +3061,7 @@
    * Werkzeuge und Aktionen als Funktionen; was sich zur Laufzeit ändert (Tische, Infos, Con vorbei, Admin), nur lesend über Getter. */
   const CTX = Object.freeze({
     // Werkzeuge
-    $, el, btn, icon, toast, confirmDialog, pinInput, loginPrompt, personPicker, nameInputs, nameFromInputs, claimMsg, keepFocus,
+    $, el, btn, icon, toast, confirmDialog, pinInput, loginPrompt, personPicker, nameInputs, nameFromInputs, claimErr, keepFocus,
     nameKey, gameKey, norm, withNick, fmtWhen, whenTxt, plural, isQuizName, DAYS, SHORT, T, tf, pluralT,
     // Schnittstelle zum Server
     backend, call, auth,
@@ -3075,7 +3090,7 @@
 // Teil der Pinnwand – zusammengefügt von tools/pinnwand-bauen.mjs zu public/pinnwand.js (ein Block, gemeinsamer Gültigkeitsbereich).
   // Geschlossene Pinnwand (Server setzt body.pending): nichts aus dem Zwischenspeicher zeigen, bevor der Server den Zugang bestätigt
   // Vorgabetexte im HTML (translate=no, damit nichts nachträglich übersetzt wird) einmal in die gewählte Sprache bringen
-  for (const id of ['status-txt', 'con-over-h', 'device-h', 'device-sub', 'dauer-val', 'max-help', 'modal-title', 'save', 'join-h', 'join-save-txt', 'orga-txt', 'orga-home', 'con-name']) { const n = $(id); if (n && !n.firstElementChild && n.textContent.trim()) n.textContent = T(n.textContent.trim()); }
+  for (const id of ['status-txt', 'con-over-h', 'device-h', 'device-sub', 'dauer-val', 'max-help', 'modal-title', 'save', 'join-h', 'join-save-txt', 'con-name']) { const n = $(id); if (n && !n.firstElementChild && n.textContent.trim()) n.textContent = T(n.textContent.trim()); }
   const pendingAccess = document.body.classList.contains('pending');
   if (!pendingAccess) loadCache();
   render();

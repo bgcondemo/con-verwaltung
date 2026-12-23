@@ -2,6 +2,56 @@
 
 Neue Versionen übernehmen: siehe [docs/Update.md](docs/Update.md).
 
+## 0.85.1 – Dezember 2026
+
+- Was schon in der Leiste oben steht, ist nicht mehr doppelt da: „Pinnwand“ im Kopf der Anmeldeseite (Admins und Orga), „‹ Alle Cons“ über dem Con-Namen auf der Pinnwand (Admins) sowie „Einstellungen der Con-Verwaltung“ und „Alle Cons“ unter Verwaltung › Admin. Für Besucher bleibt alles wie bisher.
+- Einstellungen: Das Seitenmenü sieht jetzt genauso aus wie in der Verwaltung und bedient sich gleich – Gruppen mit Symbol zum Aufklappen, höchstens eine offen, am PC öffnet ein Klick den obersten Punkt. Beide Menüs stehen an derselben Stelle.
+- Pinnwand: Sehr lange Wörter im Con-Namen brechen um, statt unter die Knöpfe zu laufen.
+
+## 0.85.0 – Dezember 2026
+
+**Leiste für Admins und Orga**
+
+- Oben steht jetzt auf allen Seiten dieselbe schmale Leiste: „Cons“ (Startseite), „Einstellungen“ und daneben die gewählte Con mit „Verwaltung“, „Anmeldungen“ und „Pinnwand“. Von überall ist jeder Bereich einen Klick entfernt.
+- Der Con-Name in der Leiste wechselt die Con. Du bleibst dabei im selben Bereich, z. B. im Zimmerplan. Im selben Menü stehen „Anmeldeseite ansehen“ und „Neue Con“.
+- Die Leiste merkt sich, wo du warst: Aus den Einstellungen führt „Verwaltung“ zurück in den zuletzt geöffneten Bereich und umgekehrt.
+- Am Handy stehen alle Knöpfe nebeneinander, auf schmalen Geräten mit kurzer Beschriftung. Beim Herunterscrollen macht die Leiste Platz, beim Hochscrollen ist sie wieder da. „Abmelden“ steht dort im Menü der Con.
+- Helfer mit Orga-Link sehen nur die Bereiche ihrer Con und „Beenden“. Besucher sehen keine Leiste.
+- Dafür entfallen die einzelnen Knöpfe „Zur Pinnwand“, „Alle Cons“, „Einstellungen“ und „Abmelden“ in den Kopfzeilen und der bisherige Balken auf der Pinnwand.
+
+**Zahlung**
+
+- Der Verwendungszweck steht nicht mehr doppelt in Mails und unter „Meine Anmeldung“: Nennt eure Zahlungsinfo ihn schon mit {Verwendungszweck}, hängt die App ihn nicht noch einmal an. Vor eurem Text steht dann nur „Fälliger Betrag: …“. Ohne {Verwendungszweck} im Text bleibt alles wie bisher.
+
+## 0.84.0 – Dezember 2026
+
+**Warteliste**
+
+- Plätze auf der Warteliste richten sich nach dem Zeitpunkt der Anmeldung. Admins können im Filter „Warteliste“ umsortieren: am Griff ziehen (Maus oder Finger) oder mit den Pfeiltasten. „Nach Anmeldezeitpunkt sortieren“ stellt die alte Reihenfolge wieder her.
+- Stehen mit einer Auswahl mehr Personen auf der Warteliste als eingestellt, erscheint eine Warnung. Admins können trotzdem weitermachen. „Warteliste höchstens“ lässt sich jetzt auch einstellen, wenn die Orga die Plätze vergibt.
+
+**Einstellungen**
+
+- Ungültige Eingaben meldet die App sofort direkt am Feld und in der Speicherleiste, z. B. wenn „Für alle offen ab“ nach dem Anmeldeschluss liegt. Die Meldung blockiert nichts und verschwindet, sobald der Wert passt. Bisher lag sie unsichtbar hinter der Speicherleiste.
+- Neu: „Name im Verwendungszweck“ (Anmeldung einrichten › Anmeldung). Dann steht in Mails und unter „Meine Anmeldung“ z. B. „VPSCON2027-0042 Anna Fliege“. Rechnungen nennen weiter nur die Nummer.
+- Vorschau der Texte: „In E-Mails“ zeigt die ganze Zusage-Mail mit Betreff und Text statt nur der Zahlungsangaben.
+- Menü der Verwaltung: Ein Klick auf eine Kategorie öffnet am großen Bildschirm gleich ihren obersten Punkt.
+- Startseite › Einstellungen: Das Menü ist neu geordnet in Auftritt, Zugang & Konten, Finanzen & Zahlen und System.
+- Leistung: Was der Turbo bewirkt, steht jetzt in Alltagssprache da. Die genauen Zahlen lassen sich aufklappen.
+
+**Einladungen**
+
+- „Bestimmte Con“ bietet nur frühere Cons an, neueste zuerst und mit Monat und Jahr.
+
+**Pinnwand**
+
+- Meldung „… wurde ohne Handy eingetragen“: „Wiedererkennung & PIN“ ist jetzt ein Link. Er öffnet gleich das Übernehmen, danach läuft die ursprüngliche Eingabe weiter.
+- Das Fenster zum Anmelden mit Benutzername oder PIN ist am Handy nicht mehr rechts abgeschnitten.
+
+**Demo**
+
+- Drei frühere Cons im Archiv, deren Teilnehmende sich einladen lassen, und eine volle Warteliste zum Umsortieren.
+
 ## 0.83.0 – Dezember 2026
 
 - Farbschema: neun abgestimmte Kombinationen aus zwei Farben, je Con und für die Startseite. Pastell: Minze & Flieder, Flieder & Vanille, Himmel & Minze, Rosé & Himmel, Pfirsich & Salbei. Kräftig: Hafen, Herbstlaub, Lavendelfeld, Beerengarten. Die zweite Farbe steht für Hinweise und Mitteilungen, der Hintergrund ist passend getönt. Einzelfarben und „Eigene Farbe“ bleiben.
