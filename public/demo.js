@@ -4,7 +4,7 @@
 (async () => {
   const KEY = 'cv.adminToken';
   const tok = () => { try { return localStorage.getItem(KEY) || ''; } catch { return ''; } };
-  const get = async (p, o = {}) => { const r = await fetch('/api/' + p, o); const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'Fehler ' + r.status); return d; };
+  const get = async (p, o = {}) => { const r = await fetch('/api/' + p, o); const d = await window.CV.json(r); if (!r.ok) throw new Error(d.error || 'Fehler ' + r.status); return d; };
   const auth = () => (tok() ? { authorization: 'Bearer ' + tok() } : {});
   let st; try { st = await get('status'); } catch { return; }
   if (!st.demo) return;
@@ -106,7 +106,7 @@
       if (info?.seeded) bar.append(el('small', { text: 'Demo-Daten vom ' + when(info.seeded.at) }));
       if (info?.orgaLink) bar.append(el('button', { type: 'button', text: '🔗 Orga-Link kopieren', title: 'Diesen Link kannst du weitergeben – er bleibt nach jedem Zurücksetzen gleich.', onclick: async e => {
         const link = location.origin + info.orgaLink;
-        try { await navigator.clipboard.writeText(link); e.target.textContent = '✓ Kopiert'; setTimeout(() => { e.target.textContent = '🔗 Orga-Link kopieren'; }, 2500); } catch { prompt('Orga-Link der Demo-Con:', link); }
+        if (await window.CV.copy(link)) { e.target.textContent = '✓ Kopiert'; setTimeout(() => { e.target.textContent = '🔗 Orga-Link kopieren'; }, 2500); } else { prompt('Orga-Link der Demo-Con:', link); }
       } }));
       const b = el('button', { type: 'button', text: info?.seeded ? 'Demo jetzt zurücksetzen' : 'Demo-Daten anlegen' });
       b.addEventListener('click', () => reseed(b));

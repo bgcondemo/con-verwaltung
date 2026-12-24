@@ -63,8 +63,7 @@ async function api(path, body, again) {
   let res;
   try { res = await fetch(API + path, { method: body === undefined ? 'GET' : 'POST', headers, body: body === undefined ? undefined : JSON.stringify(body) }); }
   catch { throw new Error(T('Keine Verbindung zum Server. Bitte gleich noch einmal versuchen.')); }
-  let data = {};
-  try { data = await res.json(); } catch { /* leer */ }
+  const data = await window.CV.json(res);
   if ((res.status === 401 || res.status === 403) && body !== undefined && !again && t && await expired(t)) return api(path, body, true);
   if (!res.ok) { const e = new Error(data.error ? T(data.error) : tf('Unbekannter Fehler ({*}).', res.status)); e.status = res.status; e.data = data; throw e; }
   // geänderte Angaben der Con (Zeitraum, Fristen, Preise …) → Platzhalter-Werte beim nächsten Zeichnen neu laden
@@ -77,8 +76,7 @@ async function apiUpload(path, blob, again) {
   let res; const t = token();
   try { res = await fetch(API + path, { method: 'POST', headers: { 'content-type': blob.type || 'application/octet-stream', authorization: 'Bearer ' + t /* i18n-ok: Kopfzeile */ }, body: blob }); }
   catch { throw new Error(T('Keine Verbindung zum Server. Bitte gleich noch einmal versuchen.')); }
-  let data = {};
-  try { data = await res.json(); } catch { /* leer */ }
+  const data = await window.CV.json(res);
   if ((res.status === 401 || res.status === 403) && !again && t && await expired(t)) return apiUpload(path, blob, true);
   if (!res.ok) throw new Error(data.error ? T(data.error) : tf('Unbekannter Fehler ({*}).', res.status));
   return data;
@@ -87,8 +85,7 @@ async function rootApi(path, body, again) {
   let res; const t = ls('cv.adminToken');
   try { res = await fetch(path, { method: body === undefined ? 'GET' : 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + t /* i18n-ok: Kopfzeile */ }, body: body === undefined ? undefined : JSON.stringify(body) }); }
   catch { throw new Error(T('Keine Verbindung zum Server. Bitte gleich noch einmal versuchen.')); }
-  let data = {};
-  try { data = await res.json(); } catch { /* leer */ }
+  const data = await window.CV.json(res);
   if ((res.status === 401 || res.status === 403) && body !== undefined && !again && t && await expired(t)) return rootApi(path, body, true);
   if (!res.ok) throw new Error(data.error ? T(data.error) : tf('Unbekannter Fehler ({*}).', res.status));
   return data;
@@ -642,7 +639,7 @@ function regLink() {
   const i = el('input', { type: 'text', readonly: true, value: url, 'aria-label': T('Adresse der Anmeldeseite') });
   return el('div', { class: 'f' }, el('span', { class: 'lbl', text: T('Anmeldeseite') }),
     el('div', { class: 'linkrow' }, i,
-      el('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(url); toast(T('Adresse kopiert.')); } catch { i.select(); } } }, T('Kopieren')),
+      el('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: async () => { if (await window.CV.copy(url)) { toast(T('Adresse kopiert.')); } else { i.select(); toast(T('Kopieren ging nicht – bitte von Hand markieren.'), 5000); } } }, T('Kopieren')),
       el('a', { class: 'btn btn-ghost btn-sm', href: url, target: '_blank', rel: 'noopener' }, T('Öffnen'))),
     help(!(saved && JSON.parse(saved).enabled) ? T('Noch ausgeschaltet: Die Seite zeigt „noch nicht freigeschaltet“.')
       : draft.access === 'invite' ? T('Nur mit Einladung: Die Adresse allein reicht nicht – ohne persönlichen Einladungslink zeigt die Seite nur einen Hinweis.')
@@ -1446,7 +1443,7 @@ async function dataReport(r, to) {
     catch (e) { toast(e.message, 6000); send.disabled = false; }
   } }, T('Verschicken'));
   const copy = el('button', { class: 'btn btn-soft', type: 'button', onclick: async () => {
-    try { await navigator.clipboard.writeText(x.subject + '\n\n' + x.text); toast(T('Text kopiert.')); } catch { toast(T('Kopieren ging nicht – bitte im Text markieren.'), 5000); }
+    if (await window.CV.copy(x.subject + '\n\n' + x.text)) { toast(T('Text kopiert.')); } else { toast(T('Kopieren ging nicht – bitte im Text markieren.'), 5000); }
   } }, T('Text kopieren'));
   const d = popup(T('Datenauskunft (Art. 15 DSGVO)'),
     help(T('Alles, was die Con-Verwaltung zu dieser Person gespeichert hat – aus allen Cons. Bitte vor dem Verschicken lesen: Auch die Notiz der Orga und Gesundheitsangaben (Allergien) stehen drin. Nachrichten anderer Personen nicht, Passwörter und PINs nur als „gesetzt“.')),
@@ -2174,7 +2171,7 @@ function manualCard() {
     const i = el('input', { type: 'text', readonly: true, value: res.url, 'aria-label': T('Persönlicher Einladungslink') });
     linkBox = el('div', { class: 'f' }, el('span', { class: 'lbl', text: T('Persönlicher Link') }),
       el('div', { class: 'linkrow' }, i,
-        el('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(res.url); toast(T('Link kopiert.')); } catch { i.select(); } } }, T('Kopieren')),
+        el('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: async () => { if (await window.CV.copy(res.url)) { toast(T('Link kopiert.')); } else { i.select(); toast(T('Kopieren ging nicht – bitte von Hand markieren.'), 5000); } } }, T('Kopieren')),
         navigator.share ? el('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => navigator.share({ title: T('Einladung'), text: T('Deine Einladung zur Anmeldung:'), url: res.url }).catch(() => null) }, T('Teilen')) : null),
       help(T('Gilt nur für diese Person (Name und E-Mail sind vorbelegt). Ein neuer Link für dieselbe Adresse ersetzt diesen.')));
   }
@@ -2245,9 +2242,11 @@ async function start() {
       el('div', { class: 'lock-ic' }, ico(e.status === 410 ? 'archiv' : 'schloss')),
       el('h2', { text: e.status === 410 ? T('Diese Con ist vorbei') : e.status === 401 || e.status === 403 ? T('Nur für die Orga') : T('Das hat nicht geklappt') }),
       el('p', { class: 'help', text: e.status === 401 || e.status === 403
-        ? T('Melde dich zuerst auf der Pinnwand an – ganz unten „Admin-Anmeldung“ oder über deinen Orga-Link – und öffne dann wieder diese Seite.')
+        ? T('Als Admin meldest du dich hier an. Mit einem Orga-Link: Öffne den Link noch einmal, dann kommst du hinein.')
         : e.message }),
-      el('a', { class: 'btn btn-primary', href: '/c/' + SLUG }, T('Zur Pinnwand'))));
+      e.status === 401 || e.status === 403 ? el('button', { class: 'btn btn-primary', type: 'button', onclick: async () => { if (await (await import('/sitzung.js')).sessionExpired('admin', 'neu')) location.reload(); } }, // i18n-ok: Schalter
+        T('Als Admin anmelden')) : null,
+      el('a', { class: 'btn ' + (e.status === 401 || e.status === 403 ? 'btn-ghost' : 'btn-primary'), href: '/c/' + SLUG }, T('Zur Pinnwand'))));
   }
 }
 start().then(() => window.CV_READY?.());

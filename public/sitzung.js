@@ -18,6 +18,7 @@ function h(tag, attrs, ...kids) {
 
 /**
  * kind 'admin': neu anmelden → true (neues Token liegt in localStorage „cv.adminToken“), Abbrechen → false.
+ * plain 'neu': Auf diesem Gerät war noch niemand angemeldet.
  * plain: Es steht nichts Ungespeichertes auf der Seite (Verwaltung gerade erst geöffnet) – dann ohne den Satz zum Speichern.
  * kind 'orga': Orga-Link neu öffnen, dann „Nochmal versuchen“ → true, Abbrechen → false.
  */
@@ -39,7 +40,7 @@ export function sessionExpired(kind, plain) {
         try {
           const res = await fetch('/api/admin/login', { method: 'POST', headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ username: u.value.trim() || undefined, password: pw.value, code: code.value.trim() || undefined }) });
-          const r = await res.json().catch(() => ({}));
+          const r = await window.CV.json(res);
           if (!res.ok) throw new Error(r.error || T('Anmelden hat nicht geklappt.'));
           if (r.need2fa) { codeF.hidden = false; code.focus(); return; }
           try { localStorage.setItem('cv.adminToken', r.token); localStorage.setItem('cv.adminUser', r.username || ''); } catch { /* privat */ }
@@ -48,8 +49,8 @@ export function sessionExpired(kind, plain) {
         } catch (e) { err.textContent = e.message === 'Failed to fetch' ? T('Keine Verbindung zum Server. Bitte gleich noch einmal versuchen.') : e.message; }
         finally { go.disabled = false; }
       } },
-        h('h2', { id: 'rl-h', style: 'margin:0', text: T('Anmeldung abgelaufen') }),
-        h('p', { class: 'help', text: plain ? T('Melde dich neu an, dann geht es hier weiter.') : T('Deine Eingaben sind noch da. Melde dich neu an – danach wird gleich gespeichert.') }),
+        h('h2', { id: 'rl-h', style: 'margin:0', text: plain === 'neu' ? T('Admin-Anmeldung') : T('Anmeldung abgelaufen') }),
+        plain === 'neu' ? null : h('p', { class: 'help', text: plain ? T('Melde dich neu an, dann geht es hier weiter.') : T('Deine Eingaben sind noch da. Melde dich neu an – danach wird gleich gespeichert.') }),
         err,
         h('div', { class: 'f' }, h('label', { for: 'rl-user', text: T('Benutzername') }), u),
         h('div', { class: 'f' }, h('label', { for: 'rl-pw', text: T('Passwort') }), pw),
