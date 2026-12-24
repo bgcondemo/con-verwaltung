@@ -1,6 +1,6 @@
 # Demo-Instanz
 
-Wer anderen MeepleHost zum Ausprobieren zeigen will – auch die Admin-Seite –, richtet dafür eine **eigene Instanz** ein (wie jede andere über den Deploy-Knopf, siehe [README](../README.md)) und schaltet dort den **Demo-Modus** ein. Auf allen anderen Instanzen ist der Demo-Modus aus und ändert nichts.
+Wer anderen die Con-Verwaltung zum Ausprobieren zeigen will – auch die Admin-Seite –, richtet dafür eine **eigene Instanz** ein (wie jede andere über den Deploy-Knopf, siehe [README](../README.md)) und schaltet dort den **Demo-Modus** ein. Auf allen anderen Instanzen ist der Demo-Modus aus und ändert nichts.
 
 ## Was der Demo-Modus macht
 
@@ -9,8 +9,9 @@ Wer anderen MeepleHost zum Ausprobieren zeigen will – auch die Admin-Seite –
   - Cons löschen, archivieren, als Entwurf schalten oder veröffentlichen.
   - Name, Währung, Sprache, Zeitformat und Impressum der Instanz ändern (ansehen geht unter **Startseite › Einstellungen › Auftritt**); E-Mail-Versand speichern.
   - Admins anlegen oder löschen; Passwort, Benutzername und Zwei-Faktor ändern.
-  - Teilnehmer-Konten verwalten, das Archiv löschen, das Protokoll einstellen, Updates ausblenden, Feedback senden.
-  - In einer Con: Orga-Links anlegen oder löschen, Module ein- und ausschalten, Datenschutz-Löschungen.
+  - Teilnehmer-Konten verwalten, Datenauskünfte, das Archiv löschen, das Protokoll einstellen, Feedback senden.
+  - Datensicherung, Störungen, Updates, Leistung, Zahlungsunterlagen und die DATEV-Datei.
+  - In einer Con: Orga-Links anlegen oder löschen, Module ein- und ausschalten, Raumplan-Bilder und -Skizzen, Rechnungs-Aussteller, Datenschutz-Löschungen.
 
   Versucht man es trotzdem, kommt der Hinweis „Das geht in der Demo nicht“. Der echte Admin (mit Passwort) darf weiterhin alles. Auch „Passwort vergessen“ mit dem Einrichtungscode funktioniert weiter. Cons werden in der Demo nie automatisch archiviert.
 - **Farbschema der Startseite ausprobieren.** Unter **Startseite › Einstellungen › Name & Farbschema** darf der Demo-Admin die Farben ändern. Beim nächsten Zurücksetzen gilt wieder das Schema, das der echte Admin gewählt hat.
