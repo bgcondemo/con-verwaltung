@@ -55,6 +55,11 @@ const day = d => Date.parse(d + 'T12:00:00Z') / 864e5;
 export function conProblems(d) {
   const out = [];
   if (d.name !== undefined && !String(d.name).trim()) out.push(missing('name', 'Bitte einen Namen für die Con eingeben.'));
+  if (d.slug !== undefined) {
+    const v = String(d.slug).trim();
+    if (!v) out.push(missing('slug', 'Bitte ein Kürzel für die Adresse eingeben.'));
+    else if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(v) || v.length < 3 || v.length > 40) out.push(p('slug', 'Das Kürzel braucht 3–40 Zeichen: Kleinbuchstaben, Ziffern und einzelne Bindestriche, z. B. „vps-2027“.'));
+  }
   if (d.firstDay !== undefined && !d.firstDay) out.push(missing('firstDay', 'Bitte den ersten Con-Tag wählen.'));
   if (d.lastDay !== undefined && !d.lastDay) out.push(missing('lastDay', 'Bitte den letzten Con-Tag wählen.'));
   if (d.startTime !== undefined && !d.startTime) out.push(missing('startTime', 'Bitte eine Uhrzeit für den Beginn wählen.'));
@@ -97,6 +102,13 @@ function mark(field, text) {
 export function needField(input, text) {
   mark(input, text); input.focus({ preventScroll: true }); input.scrollIntoView({ block: 'center' });
   input.addEventListener('input', () => mark(input, ''), { once: true });
+}
+/** Meldung vom Server, die ein bestimmtes Feld meint (unbekannter Platzhalter, fehlender Betreff): zusätzlich ans Feld schreiben und es zeigen. */
+export function fieldError(msg, root = document) {
+  const k = /(?:latzhalter|laceholder)[^{]*\{([^{}]+)\}/.exec(msg), seen = f => f.getClientRects().length > 0, all = [...root.querySelectorAll('textarea,input[type=text]')].filter(seen); // i18n-ok: Selektor
+  const f = k ? all.find(x => x.value.includes('{' + k[1] + '}')) : /^(Bitte|Please)\b.*(Betreff|subject)/.test(msg) ? all.find(x => /^(Betreff|Subject)$/.test(x.getAttribute('aria-label') || '') && !x.value.trim()) : null;
+  if (f) needField(f, msg);
+  return !!f;
 }
 /** Alle Felder mit data-rule in root an die offenen Meldungen anpassen; say macht aus einer Meldung den Satz in der Sprache der Seite. */
 export function markProblems(root, list, say) {
