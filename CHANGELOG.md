@@ -2,6 +2,43 @@
 
 Neue Versionen übernehmen: siehe [docs/Update.md](docs/Update.md).
 
+## 0.88.11 – 25. Dezember 2026
+
+- Küche: Den Ausdruck gibt es jetzt auch ohne Namen. „Ohne Namen drucken“ nennt bei Allergien, vegan und vegetarisch nur die Anzahl der Personen, zum Beispiel „Nüsse – 4 Personen“. „Mit Namen drucken“ ist der bisherige Ausdruck.
+
+## 0.88.10 – 25. Dezember 2026
+
+- Behoben: Eine lange Fehlermeldung in der Speicherleiste stand am Handy in einer sehr schmalen Spalte neben den Knöpfen. Jetzt steht sie in voller Breite darüber.
+
+## 0.88.9 – 25. Dezember 2026
+
+- Geändert: Ein Orga-Link ist jetzt für die Hilfe vor Ort gedacht. Con und Anmeldung einrichten, Preise, Tarife, Beträge, „Helfer, ohne Kosten“, Rechnungen und Einladungen sind nur noch für Admins da, im Menü und auf dem Server. Die Orga behält Tische, Anmeldeliste mit „bezahlt“, Ankunft, Zimmerplan, Essen, Programm, Mitteilungen und Rundmail. Bestehende Orga-Links gelten weiter, mit den neuen Rechten.
+- Küche: Gleiche Allergien stehen jetzt zusammen in einer Zeile mit der Anzahl, zum Beispiel „Nüsse – 4 Personen“ für Erdnuss, Walnuss und Haselnuss. Wer das ist, die genaue Angabe und die Tage zeigt „Mehr“. Genauso bei vegan und vegetarisch. Der Ausdruck bleibt, wie er war.
+- Behoben: Auf einem eigenen Server ohne https ließ sich der Aushang nicht öffnen, und die QR-Codes für Tischaufsteller fehlten.
+- Behoben: Wer die Zahlungsinfo ausfüllte und dann gleich auf „Kontoinhaber“ oder „IBAN“ tippte, verlor die Eingabe in diesem Feld.
+- Behoben: Ein Orga-Link zu einer noch nicht veröffentlichten Con zeigte zuerst „Diese Con gibt es nicht“ und dazu falsche Tage.
+- Beim Anlegen einer Con, eines Programmpunkts oder Rezepts und beim Einladen eines Admins steht eine fehlende Angabe jetzt direkt am Feld.
+- Ein Programmpunkt, dessen Ende versehentlich vor dem Beginn liegt (zum Beispiel 20:00 bis 19:00), wird nicht mehr gespeichert. Über Mitternacht geht weiterhin.
+- Fehlen Zimmerarten, führt im Zimmerplan und bei den Preisen ein Knopf direkt dorthin. Gibt es nur einen Raum, ist er beim „Tisch eröffnen“ schon gewählt.
+- Änderungshistorie am Handy: „Wiederherstellen“ steht unter dem Eintrag und quetscht den Text nicht mehr.
+
+## 0.88.8 – 25. Dezember 2026
+
+- Neu: Wird eine Partie verlegt oder gelöscht, bekommen alle Bescheid, die damit rechnen: Mitspielende, Warteliste, Regelerklärer und wer den Tisch eröffnet hat. Der Hinweis steht oben auf der Pinnwand, bis man „Verstanden“ tippt, auch wenn sie dazwischen geschlossen war. Mit eingeschalteten Benachrichtigungen meldet sich auch das Handy. Dasselbe gilt, wenn die Leitung jemanden aus einer Partie entfernt. Vorher verschwand der Tisch ohne ein Wort.
+- Neu: Springt jemand vom Regelerklären ab, erfahren es alle am Tisch. Einladungen zu einer Runde kommen sofort an, und auf der Karte steht danach „Eingeladen“.
+- Behoben: Wer die Pinnwand am Handy ganz oben neu lud, landete manchmal weit unten, und die Zeile mit Suche, „Mein Plan“ und „Runde suchen“ war weg.
+- Behoben: „Neuer Tisch mit diesen Mitspielern“ schlug nach einer Partie über Mitternacht den falschen Tag vor.
+- „Tisch eröffnen“ schlägt am laufenden Tag keine Startzeit mehr vor, die schon vorbei ist. Fehlt eine Angabe, steht die Meldung direkt am Feld. Auch beim Anmelden mit Name und PIN steht sie dort, wo man tippt, und „Anna Ahorn“ darf in einem Feld stehen.
+- „Runde suchen“ hat ordentliche Eingabefelder und schlägt eine passende Uhrzeit vor.
+- Flohmarkt und Wünsche zeigen zuerst die Liste, das Formular öffnet sich mit „Spiel anbieten“ und „Spiel wünschen“. Beim Preis genügt eine Zahl, die Währung kommt dazu.
+- Am PC schickt die Eingabetaste Nachrichten ab, Umschalt und Eingabe macht eine neue Zeile.
+- „Mein Essen“ steht in den Infos jetzt vor den Essenszeiten. „Mein Plan“, Kalender und Benachrichtigungen nennen den Tisch vollständig, zum Beispiel „Großer Saal · Tisch 3“.
+- Behoben: Wer bei der Admin-Anmeldung mehrmals ohne Passwort auf „Anmelden“ tippte, war danach 15 Minuten gesperrt. Jetzt steht am Formular „Bitte das Passwort eingeben.“, und leere Versuche zählen nicht mehr.
+- Behoben: Verwaltung am Handy – wer das Gerät drehte, während eine neue Person, eine Mitteilung oder ein Orga-Link halb ausgefüllt war, verlor die Eingaben.
+- Behoben: Die Pinnwand einer noch nicht veröffentlichten Con versuchte jedes Mal vergeblich, eine Live-Verbindung aufzubauen. Bei veröffentlichten Cons verpasst ein Gerät keine Änderung mehr, die genau beim Öffnen der Pinnwand passiert.
+- Am Handy lassen sich kleine Textlinks leichter treffen, zum Beispiel „Passwort vergessen?“, „Impressum“, die Links in Hinweisen und die Häkchen in der Anmeldeliste. Schrift und Aufteilung bleiben gleich, nur die Fußzeile hat etwas mehr Abstand.
+- Kleinigkeiten: In der Verwaltung schauen am Handy keine Knöpfe mehr neben der Kopfzeile hervor, und eine Fehlermeldung bleibt nicht über dem nächsten Bereich stehen. Die Suchfelder bei Spielen und Flohmarkt zeigen am Handy wieder, was man eintippen kann. Nach abgekürzten Namen steht kein doppelter Punkt mehr.
+
 ## 0.88.7 – 24. Dezember 2026
 
 - Behoben: Brach die Verbindung mitten in einer Antwort des Servers ab, behandelte die Con-Verwaltung sie wie eine leere Antwort. Die Startseite stürzte dann ab, „Rechnung prüfen“ nannte die Rechnung echt, ohne Daten zu zeigen, und die Prüfung vor dem Veröffentlichen einer Con meldete keine Funde. Jetzt steht dort überall „Keine Verbindung zum Server“.

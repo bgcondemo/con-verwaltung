@@ -90,7 +90,7 @@ it('Tischliste: Feld „Tisch“ an/aus, Auswahl aus der Liste, belegt, Umbenenn
   expect(w.spot).toBe('2');
   // Kalender: Raum und Tisch als Ort
   const ics = await (await (exports as any).default.fetch('https://example.com/api/' + C + 'ics/' + r1.data.id)).text();
-  expect(ics).toMatch(/LOCATION:Saal\\, 2/);
+  expect(ics).toMatch(/LOCATION:Saal\\, Tisch 2/);
 });
 
 it('Raum je Tisch (0.54): Tisch nur im eigenen Raum, leer = jeder Raum, Raum umbenennen/löschen zieht mit, ohne Feld „Raum“ keine Prüfung', async () => {
@@ -144,5 +144,6 @@ it('Tischaufsteller: mehrere QR-Codes auf einmal (nur Orga, höchstens 200)', as
   expect(r.data.svgs).toHaveLength(2);
   expect(r.data.svgs[0]).toMatch(/^<svg/);
   expect((await call(C + 'orga/qr', { texts: ['javascript:alert(1)'] }, T)).status).toBe(400);
+  expect((await call(C + 'orga/qr', { text: 'http://192.168.6.1:8790/c/tische' }, T)).data.svg).toContain('<svg'); // eigener Server ohne https: Aushang muss trotzdem aufgehen
   expect((await call(C + 'orga/qr', { texts: Array(201).fill('https://example.com/x') }, T)).status).toBe(400);
 });

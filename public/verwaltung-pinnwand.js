@@ -11,8 +11,9 @@ import { ico, mitIco } from './symbole.js';
 import { baseOf, isHex, schemePicker } from './farben.js';
 import { zoneSelect } from './zeitzone.js';
 import { joinSpan, spanError, splitSpan } from './essenszeit.js';
-import { conProblems } from './pruefregeln.js';
+import { conProblems, needField } from './pruefregeln.js';
 import { mehr } from './verwaltung-mehr.js';
+import { groupAllergies, persons } from './allergiegruppen.js';
 import { T, tf, pluralT, tH, raw, htmlLang, printBar, pageFootCss, clk } from './verwaltung-i18n.js';
 
 export function pinSections(k) {
@@ -600,7 +601,7 @@ export function pinSections(k) {
     room.setAttribute('list', 'prog-rooms');
     const note = input({ max: 200, value: d.note, ph: T('z. B. Anmeldung am Orga-Tisch'), label: T('Hinweis') });
     [['title', title], ['day', day], ['from', from], ['to', to], ['room', room], ['note', note]].forEach(([k2, i]) => i.addEventListener('input', () => { d[k2] = i.value; }));
-    const save = btn(d.id ? T('Änderung speichern') : T('Programmpunkt anlegen'), 'btn-primary', () => busy(save, async () => {
+    const save = btn(d.id ? T('Änderung speichern') : T('Programmpunkt anlegen'), 'btn-primary', () => !title.value.trim() ? needField(title, T('Bitte einen Titel eingeben.')) : !from.value ? needField(from, T('Bitte eine Uhrzeit für den Beginn eingeben (z. B. 19:00).')) : busy(save, async () => {
       const r = await api('orga/programm', { id: d.id || '', title: title.value, day: day.value, from: from.value, to: to.value, room: room.value, note: note.value });
       board.infos.programm = r.programme; progEdit = null; rerender(); toast(d.id ? T('Programmpunkt geändert.') : T('Programmpunkt angelegt – steht in den Infos und im Plan aller.'));
     }));
@@ -1030,17 +1031,25 @@ export function pinSections(k) {
     await busy(b, async () => { await api('orga/kueche/allergie-loeschen', x.ref); kitchenData = null; loadKitchen(); toast(T('Allergie-Angabe gelöscht.')); });
   }
   const alOpen = new Set();
-  /** Allergien gut sichtbar (Küche): zuerst, worauf zu achten ist, dann die Person. */
+  const AL_NAMES = { nuss: T('Nüsse'), milch: T('Milch & Laktose'), gluten: T('Gluten & Getreide'), ei: T('Ei'), fisch: T('Fisch'), meer: T('Meeresfrüchte'), soja: T('Soja'), sellerie: T('Sellerie'), senf: T('Senf'),
+    sesam: T('Sesam'), lupine: T('Lupine'), sulfit: T('Sulfite'), fruktose: T('Fruktose'), histamin: T('Histamin'), sonst: T('Weitere Angaben') };
+  /** Eine Zeile je Gruppe: Name und Anzahl; wer es ist und wann die Person mitisst, erst unter „Mehr“. */
+  const groupRow = (id, title, n, items, own) => {
+    const m = mehr(el, alOpen, id, tf('Mehr zu {*}', title), el('ul', { class: 'al-p' }, items));
+    return el('li', null, el('span', null, el('b', { text: title, translate: own ? 'no' : null }), el('span', { class: 'al-n', text: plural(n, 'Person', 'Personen') })), m.b, m.box);
+  };
+  const whoWhen = x => [el('span', { class: 'al-name', translate: 'no', text: x.name }), x.info || x.when ? el('small', { text: [x.info, x.when].filter(Boolean).join(' · ') }) : null];
+  /** Allergien (Küche): gleichartige zusammengefasst, damit auf einen Blick klar ist, worauf zu achten ist. */
   function allergyBox() {
     if (!kitchenData) { if (!kitchenErr) loadKitchen(); return null; }
     const a = kitchenData.allergies || [];
     if (!a.length) return el('p', { class: 'help', text: T('🌾 Keine Allergien angegeben (Anmeldung und Essensabfragen).') });
     return el('div', { class: 'allergy-list', role: 'note' },
-      el('h3', { text: tf('🌾 Allergien – {*}', plural(a.length, 'Person', 'Personen')) }),
-      el('ul', { class: 'al' }, a.map((x, i) => {
-        const m = k.isAdmin() && x.ref ? mehr(el, alOpen, 'al-' + i, tf('Mehr zu {*}', x.name), el('div', { class: 'actions' }, btn(T('Allergie-Angabe löschen'), 'btn-ghost btn-sm danger-link', e => delAllergy(e.currentTarget, x)))) : null;
-        return el('li', null, el('span', null, el('b', { translate: 'no', text: x.text }), el('span', { class: 'al-who' }, el('span', { translate: 'no', text: x.name }), x.info ? el('small', { text: ' · ' + x.info }) : null)), m && m.b, m && m.box);
-      })));
+      el('h3', { text: tf('🌾 Allergien – {*}', plural(persons(a), 'Person', 'Personen')) }),
+      el('ul', { class: 'al' }, groupAllergies(a).map(g => groupRow('al-' + g.key.replace(/[^\p{L}\d]+/gu, '-'), g.text || AL_NAMES[g.key], g.n, g.items.map(x => el('li', null,
+        el('span', null, whoWhen(x)[0], el('b', { translate: 'no', text: x.text }), whoWhen(x)[1]),
+        k.isAdmin() && x.ref ? btn(T('Löschen'), 'btn-ghost btn-sm danger-link', e => delAllergy(e.currentTarget, x)) : null)), !!g.text))),
+      el('p', { class: 'al-note', text: T('Zusammengefasst nach Stichworten. Die genauen Angaben stehen unter „Mehr“ und auf dem Ausdruck mit Namen.') }));
   }
   /** Essensplan: nur eine Zeile, wie viele Allergien und vegetarisch/vegan – die Listen mit Namen stehen in der Küche. */
   function dietHint() {
@@ -1050,15 +1059,25 @@ export function pinSections(k) {
     const parts = [a ? '🌾 ' + plural(a, 'Allergie', 'Allergien') : T('🌾 keine Allergien'), vegan ? tf('🌱 {*} vegan', vegan) : '', veg ? tf('🥕 {*} vegetarisch', veg) : ''].filter(Boolean);
     return el('p', { class: 'help' }, tf('{*} – Namen und Ausdruck:', parts.join(' · ')) + ' ', el('a', { href: '#kueche', text: T('Küche') }));
   }
-  /** Vegetarisch / vegan mit Namen – gleich sichtbar wie die Allergien. */
+  /** Vegetarisch / vegan: nur die Anzahl, Namen und Tage unter „Mehr“. */
   function dietBox() {
     const ds = (kitchenData && kitchenData.diets) || [];
     if (!kitchenData || !ds.length) return null;
-    const part = (k, t) => { const l = ds.filter(x => x.diet === k); return l.length ? [el('h3', { text: t + ' – ' + l.length + (l.length === 1 ? T(' Person') : T(' Personen')) }), el('ul', null, l.map(x => el('li', null, el('b', { text: x.name }), x.info ? el('small', { text: ' – ' + x.info }) : null)))] : []; };
-    return el('div', { class: 'allergy-list diet-list', role: 'note' }, ...part('vegan', T('🌱 Vegan')), ...part('veg', T('🥕 Vegetarisch'))); /* i18n-ok: Datenwert */
+    const part = (d, t) => { const l = ds.filter(x => x.diet === d); return l.length ? groupRow('diet-' + d, t, l.length, l.map(x => el('li', null, el('span', null, whoWhen(x))))) : null; };
+    return el('div', { class: 'allergy-list diet-list', role: 'note' }, el('ul', { class: 'al' }, part('vegan', T('🌱 Vegan')), part('veg', T('🥕 Vegetarisch')))); /* i18n-ok: Datenwert */
   }
   const cellTxt = c => !c.offered && !c.total ? '–' : c.total + (c.veg || c.vegan ? ' (' + [c.veg ? tf('{*} veg.', c.veg) : '', c.vegan ? tf('{*} vegan', c.vegan) : ''].filter(Boolean).join(', ') + ')' : '');
-  function printKitchen() {
+  /** Ausdruck ohne Namen: Allergiegruppen und Ernährungsformen nur mit Anzahl. „Weitere Angaben“ im Wortlaut, die Zahl allein hülfe der Küche nicht. */
+  function countsHtml(esc) {
+    const a = kitchenData.allergies || [], ds = kitchenData.diets || [], n = d => ds.filter(x => x.diet === d).length;
+    const tab = (head, color, bg, rows) => '<h2 style="font-size:14pt;margin:16px 0 6px;color:' + color + '">' + esc(head) + '</h2><table style="width:auto;min-width:55%"><tbody>' +
+      rows.map(([t, c, more]) => '<tr><td style="background:' + bg + '"><b>' + esc(t) + '</b>' + (more ? '<br><small>' + more.map(esc).join('<br>') + '</small>' : '') + '</td><td style="white-space:nowrap">' + esc(plural(c, 'Person', 'Personen')) + '</td></tr>').join('') + '</tbody></table>';
+    return (a.length ? tab(tf('🌾 Allergien – {*}', plural(persons(a), 'Person', 'Personen')), '#7a3e00', '#fff3e0', groupAllergies(a).map(g => [g.text || AL_NAMES[g.key], g.n, g.key === 'sonst' ? [...new Set(g.items.map(x => x.text))] : null])) +
+        '<p style="margin-top:6px">' + esc(T('Zusammengefasst nach Stichworten. Wer mehrere Allergien hat, zählt in jeder Zeile mit. Genaue Angaben: Ausdruck mit Namen.')) + '</p>' : tH('<p>Keine Allergien angegeben.</p>')) +
+      (ds.length ? tab(T('🌱 Vegan und 🥕 vegetarisch'), '#2e6b1f', '#eaf5e4', [[T('vegan'), n('vegan')], [T('vegetarisch'), n('veg')]].filter(x => x[1])) : ''); /* i18n-ok: Datenwert */
+  }
+  /** Ausdruck der Küche: mit Namen (Listen je Person) oder ohne (nur Gruppe und Anzahl, z. B. für fremdes Küchenpersonal). */
+  function printKitchen(names) {
     const w = window.open('', '_blank'); if (!w) { toast(T('Bitte Pop-ups für diese Seite erlauben.'), 6000); return; }
     const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
     const stamp = clk(new Date().toLocaleString((window.CV?.locale || 'de-DE'), { timeZone: tz(), day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' }));
@@ -1067,10 +1086,10 @@ export function pinSections(k) {
       tH('<div class="noprint"><button onclick="print()">Drucken / als PDF sichern</button> <span style="font-size:12px;color:#555">A4 quer. Zeigt der Druckdialog hochkant (z. B. Safari am iPad), dort „Querformat“ wählen.</span></div><h1>Küche: Essen je Mahlzeit</h1><p>{*} · Stand {*} · normal + vegetarisch + vegan = gesamt</p>', board.con.name, stamp) +
       '<table><thead><tr><th>' + esc(T('Tag')) + '</th>' + Object.values(KNAMES).map(n => '<th>' + esc(n) + '</th>').join('') + '</tr></thead><tbody>' +
       kitchenData.days.map(d => '<tr><th>' + esc(dayLong(d.date)) + '</th>' + d.meals.map(c => cellTxt(c) === '–' ? '<td class="na">–</td>' : '<td><b>' + c.total + '</b>' + (c.total ? '<br><small>' + esc(tf('{*} normal · {*} veg. · {*} vegan', c.normal, c.veg, c.vegan)) + '</small>' : '') + '</td>').join('') + '</tr>').join('') +
-      '</tbody></table>' + ((kitchenData.allergies || []).length ? '<h2 style="font-size:14pt;margin:16px 0 6px;color:#7a3e00">' + esc(T('🌾 Allergien')) + '</h2><table><thead><tr><th>' + esc(T('Name')) + '</th><th>' + esc(T('Allergie')) + '</th><th>' + esc(T('Wann / Essen')) + '</th></tr></thead><tbody>' +
+      '</tbody></table>' + (!names ? countsHtml(esc) : ((kitchenData.allergies || []).length ? '<h2 style="font-size:14pt;margin:16px 0 6px;color:#7a3e00">' + esc(T('🌾 Allergien')) + '</h2><table><thead><tr><th>' + esc(T('Name')) + '</th><th>' + esc(T('Allergie')) + '</th><th>' + esc(T('Wann / Essen')) + '</th></tr></thead><tbody>' +
         kitchenData.allergies.map(x => '<tr><td><b>' + esc(x.name) + '</b></td><td style="background:#fff3e0"><b>' + esc(x.text) + '</b></td><td>' + esc(x.info) + '</td></tr>').join('') + '</tbody></table>' : tH('<p>Keine Allergien angegeben.</p>')) +
       ((kitchenData.diets || []).length ? '<h2 style="font-size:14pt;margin:16px 0 6px;color:#2e6b1f">' + esc(T('🌱 Vegan und 🥕 vegetarisch')) + '</h2><table><thead><tr><th>' + esc(T('Name')) + '</th><th>' + esc(T('Essen')) + '</th><th>' + esc(T('Wann')) + '</th></tr></thead><tbody>' +
-        kitchenData.diets.map(x => '<tr><td><b>' + esc(x.name) + '</b></td><td style="background:#eaf5e4"><b>' + esc(x.diet === 'vegan' ? T('vegan') : T('vegetarisch')) + '</b></td><td>' + esc(x.info) + '</td></tr>').join('') + '</tbody></table>' : '') + '</body></html>');
+        kitchenData.diets.map(x => '<tr><td><b>' + esc(x.name) + '</b></td><td style="background:#eaf5e4"><b>' + esc(x.diet === 'vegan' ? T('vegan') : T('vegetarisch')) + '</b></td><td>' + esc(x.info) + '</td></tr>').join('') + '</tbody></table>' : '')) + '</body></html>');
     w.document.close(); w.focus(); setTimeout(() => { try { w.print(); } catch { /* Knopf */ } }, 300);
   }
   function secKitchen() {
@@ -1089,7 +1108,7 @@ export function pinSections(k) {
       dietBox(),
       el('div', { class: 'card vw-sec' },
         el('div', { class: 'kitchen-wrap' }, table),
-        el('div', { class: 'actions' }, btn(T('Drucken'), 'btn-primary', printKitchen), btn(T('Neu laden'), 'btn-ghost', () => { kitchenData = null; rerender(); }),
+        el('div', { class: 'actions' }, btn(T('Mit Namen drucken'), 'btn-primary', () => printKitchen(true)), btn(T('Ohne Namen drucken'), 'btn-soft', () => printKitchen(false)), btn(T('Neu laden'), 'btn-ghost', () => { kitchenData = null; rerender(); }),
           el('a', { class: 'btn btn-ghost', href: '#essensplan' }, T('Essensplan ändern')))),
       el('div', { class: 'card vw-sec' },
         el('h3', { text: T('So wird gezählt') }),
@@ -1466,7 +1485,7 @@ export function pinSections(k) {
         el('div', { class: 'linkrow' }, f, btn(T('Kopieren'), 'btn-soft btn-sm', async () => { if (await window.CV.copy(newLink)) { toast(T('Kopiert.')); } else { f.select(); toast(T('Kopieren ging nicht – bitte von Hand markieren.'), 5000); } })));
     })() : null;
     return el('div', { class: 'vw-sec' },
-      help(T('Mit einem Orga-Link kommen Helfer in den Orga-Modus dieser Con – ohne Admin-Passwort. Sie können alle Tische verwalten und diese Verwaltungsseite nutzen, aber keine Orga-Links anlegen und keine Adressen anderer Cons sehen.')),
+      help(T('Mit einem Orga-Link kommen Helfer in den Orga-Modus dieser Con – ohne Admin-Passwort. Gedacht für die Hilfe vor Ort: alle Tische, Anmeldeliste, Ankunft, Zimmerplan, Essen, Programm und Mitteilungen. Con und Anmeldung einrichten, Preise, Rechnungen, Einladungen und Orga-Links bleiben bei den Admins.')),
       el('div', { class: 'card vw-sec' }, el('h3', { text: T('Neuer Orga-Link') }), label, el('div', { class: 'actions' }, make), out),
       el('div', { class: 'types' }, keys.length ? keys.map(x => el('div', { class: 'type' }, el('div', { class: 'type-h' },
         el('span', { class: 'grow' }, el('b', { text: x.label || T('ohne Bezeichnung') }), el('small', { text: tf('seit {*}', new Date(x.createdMs).toLocaleDateString((window.CV?.locale || 'de-DE'))) + (x.viewable ? '' : T(' · vor dem Update angelegt, nicht mehr anzeigbar')) })),

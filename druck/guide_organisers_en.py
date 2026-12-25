@@ -196,7 +196,7 @@ def build():
         'optionally in brackets. Or under <b>People &amp; PINs</b> “nicknames only” – then the nickname is the name.',
         'Tick off <b>payments</b> one by one or match them with your <b>bank statement</b> (CSV) under <b>Participants › Registrations</b>. Registrations deleted by mistake stay in the <b>bin</b> for 30 days.',
         'Tick <b>Helper, free of charge</b> per person (also when inviting); tick off <b>arrival</b>.',
-        '<b>Invoices</b> (if the admin has switched the module on): under <b>Registration › Invoices</b> enter the issuer (club/company, tax number, bank account) and the tax type, check the draft with “Preview invoice (PDF)”, then select <b>“Create invoice”</b> – view it, print it or email it with the PDF, optionally automatically on confirmation or payment. For an advance invoice, record the total received so far on the registration first. The final invoice deducts the advance.',
+        '<b>Invoices</b> (if the admin has switched the module on): under <b>Registration › Invoices</b> an admin enters the issuer (club/company, tax number, bank account) and the tax type. Then choose a registration, check the draft with “Preview invoice (PDF)”, then select <b>“Create invoice”</b> – view it, print it or email it with the PDF, optionally automatically on confirmation or payment. For an advance invoice, record the total received so far on the registration first. The final invoice deducts the advance.',
         '<b>Rooms:</b> Overnight guests state their gender and optionally whether they smoke – this is about protecting non-smokers, clothes smell in the room too (you offer “diverse” under '
         '<b>Overnight stay &amp; rooms</b>; if you never put strangers together, an admin switches off both questions there). <b>Room plan › “Make a suggestion”</b> puts joint registrations and preferred roommates together, '
         'everyone else by gender (never mixed) and non-smokers with non-smokers where possible – look, change, apply.',
@@ -205,7 +205,8 @@ def build():
         '<b>Programme</b> (welcome, tournaments, quiz) under <b>Board › Programme</b>: shown in “Infos” and in <b>“My plan”</b> – there everyone sees '
         'their games, waiting list, meals and the programme as a timeline and can <b>subscribe in their calendar</b> (updates itself; for Google, set it up once on a computer).',
         '<b>Notifications</b> can be checked at the bottom under <b>“Sign in &amp; notifications”</b> › <b>Send test</b> (iPhone: only as an app on the home screen). '
-        'There everyone can also choose a push for a new table or a free place with a <b>favourite</b> (star next to the game) and a <b>reminder</b> before their own games. '
+        'If a game is <b>moved or deleted</b>, everyone at the table is told: with a note at the top of the board and on their phone. '
+        'Under “Sign in &amp; notifications” everyone can also choose a push for a new table or a free place with a <b>favourite</b> (star next to the game) and a <b>reminder</b> before their own games. '
         'Without a connection the board shows the plan and information as last loaded.',
         '<b>Explaining rules:</b> Whoever opens a table can tick “I\'ll explain the rules” or “Rules explainer needed”. Both show on the card straight away. Anyone who knows the rules signs up with one tap, even without playing, '
         'and everyone at the table is told. Switch it on under <b>Board › Game rooms &amp; tables › Fields when opening a table</b>.',

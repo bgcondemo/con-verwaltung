@@ -1,6 +1,6 @@
 /* Verwaltungsseite einer Con: Handy = Liste → Bereich; iPad quer/PC = Bereiche links, Inhalt rechts */
 .vw{max-width:1180px;margin:0 auto;padding:0 16px 120px}
-.vw-top{position:sticky;top:var(--leiste-top,0px);transition:top .2s;z-index:5;display:flex;align-items:center;gap:12px;padding:12px 0;background:var(--bg);border-bottom:1px solid var(--border)}
+.vw-top{position:sticky;top:var(--leiste-top,0px);transition:top .2s;z-index:5;display:flex;align-items:center;gap:12px;padding:12px 0;background:var(--bg);border-bottom:1px solid var(--border);box-shadow:-16px 0 var(--bg),16px 0 var(--bg)} /* Schatten: Seitenränder mit abdecken, sonst schauen durchscrollende Knöpfe daneben hervor */
 .vw-back{display:flex;align-items:center;gap:10px;flex:1;min-width:0;color:inherit;text-decoration:none}
 .vw-logo{width:40px;height:40px;border-radius:50%;background:#fff;object-fit:fill;padding:2px;box-shadow:var(--shadow);flex:none}
 .vw-title{display:grid;min-width:0}
@@ -136,6 +136,7 @@ label.checks{flex-wrap:nowrap;align-items:center;min-height:44px;font-weight:600
 .vw-save{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;align-items:center;gap:10px;justify-content:flex-end;padding:12px max(16px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));background:var(--surface);border-top:1px solid var(--border);box-shadow:0 -6px 20px rgb(0 0 0/.08)}
 .vw-save #save-state{margin-right:auto;font-weight:600;color:var(--warn)}
 .vw-save #save-state.bad{color:var(--danger);font-size:14px;line-height:1.35;min-width:0}
+@media (max-width:640px){.vw-save:has(#save-state.bad){flex-wrap:wrap}.vw-save #save-state.bad{flex:1 1 100%}.vw-save:has(#save-state.bad) #discard{margin-left:auto}} /* lange Meldung am Handy über den Knöpfen */
 .save-err{border:0;background:none;padding:4px 0;font:inherit;color:inherit;text-align:left;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .save-err:focus-visible{outline:3px solid color-mix(in srgb,var(--mark) 55%,transparent);outline-offset:2px;border-radius:4px}
 /* Einblendungen stehen über der Speichern-Leiste, nicht dahinter */
@@ -343,6 +344,7 @@ table.kitchen td.na{color:var(--faint)}
 .allergy-list ul{margin:0;padding-left:18px;display:grid;gap:3px}
 .allergy-list ul.al{list-style:none;padding:0;gap:0}.al>li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:7px 0;border-top:1px solid color-mix(in srgb,currentColor 18%,transparent);overflow-wrap:anywhere}.al>li:first-child{border-top:0}
 .al b{font-size:16.5px}.al-who{display:block;font-size:14px}.al small{font-size:13px}.al .zl-b{min-height:40px}.al .zl-more{background:var(--surface);color:var(--text)}
+.al-n{margin-left:10px;font-size:14px;white-space:nowrap}.al .al-p{list-style:none;padding:0;gap:0}.al-p>li{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:7px 0;border-top:1px solid var(--border)}.al-p>li:first-child{border-top:0}.al-p b{font-size:14.5px;margin-left:8px}.al-p small{display:block}.al-name{font-weight:600}.al-note{margin:0;font-size:13px}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .allergy-tag{background:#4a2c08;color:#ffcf8a}:root:not([data-theme="light"]) .allergy-box,:root:not([data-theme="light"]) .allergy-list{background:#2e1f0c;border-color:#8a5a1c;color:#ffd9a3}}
 :root[data-theme="dark"] .allergy-tag{background:#4a2c08;color:#ffcf8a}
 :root[data-theme="dark"] .allergy-box,:root[data-theme="dark"] .allergy-list{background:#2e1f0c;border-color:#8a5a1c;color:#ffd9a3}
@@ -367,6 +369,7 @@ table.kitchen td.na{color:var(--faint)}
 .reg-row{display:grid;grid-template-columns:30px minmax(0,1fr);gap:8px;align-items:start}.nopick .reg-row{grid-template-columns:minmax(0,1fr)}
 .reg-pick{display:flex;align-items:center;justify-content:center;min-height:58px;cursor:pointer}
 .reg-pick input{width:22px;height:22px;accent-color:var(--mark)}
+@media (pointer:coarse){:where(.vw main) :where(p,li,small,h3,h4) a:not(.btn){padding-block:4px}.reg-pick{position:relative}.reg-pick::before{content:"";position:absolute;inset:0 0 0 -14px}}
 .warn-i{display:flex;gap:10px;align-items:flex-start}.warn-i>svg{flex:none;margin-top:1px;color:var(--danger)}
 /* Warteliste umsortieren: Griff zwischen Kästchen und Karte */
 .sortable .reg-row{grid-template-columns:30px 30px minmax(0,1fr)}
@@ -682,6 +685,7 @@ body:has(#savebar:not([hidden])) .pickbar{bottom:84px}
 /* Änderungshistorie: Filter, neu, Rückgängig */
 .hist-filter{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .hist-filter select{min-height:38px;font:inherit;font-size:14px}
+@media(max-width:560px){.log-h:has(>.btn){flex-wrap:wrap}.log-h>.btn{margin-left:28px}.log-h:has(>.btn) .log-main{flex-basis:calc(100% - 40px)}}
 .log-e.log-new{border-left:3px solid var(--mark);padding-left:8px}
 .log-main .badge{display:inline-block;width:auto;justify-self:start;margin:0 0 2px}
 .hist-undo{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
@@ -758,6 +762,7 @@ body:has(#savebar:not([hidden])) .pickbar{bottom:84px}
 .k4 .kpi.neg{background:var(--danger-soft)}.k4 .kpi.neg .kpi-v{color:var(--danger)}
 details.mini>summary{cursor:pointer;color:var(--muted);font-size:14px;font-weight:600;min-height:0;padding:4px 0;width:max-content;max-width:100%}
 details.mini>summary:hover{color:var(--text)}
+@media (pointer:coarse){details.mini>summary,.bk-more summary,.aus-storno>summary,.rl-howto summary,.al-pick summary{padding-block:10px}}
 details.mini ul{margin:8px 0 0;padding-left:20px;display:grid;gap:4px;color:var(--muted);font-size:14px}
 .sp{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) auto}
 .sp4{grid-template-columns:minmax(0,1.1fr) 118px minmax(0,1fr) auto}
