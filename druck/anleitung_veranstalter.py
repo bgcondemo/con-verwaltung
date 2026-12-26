@@ -11,7 +11,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_pdfs import (A4, BORDER, GOLD, GOLD_SOFT, GREEN, GREEN_DARK, GREEN_SOFT, H, M, MUTED, ROOT, SURFACE2, TEXT, W,  # noqa: E402
                         HexColor, Paragraph, canvas, header, logo_image, mm, para, rounded, style, white)
-from rechte import ROLES, rights  # noqa: E402
+from anleitung_teile import Bilder, updates  # noqa: E402
+from rechte import PLAY, ROLES, rights  # noqa: E402
 
 REPO = 'https://github.com/floppi77/con-verwaltung'
 VERSION = __import__('json').loads((ROOT / 'package.json').read_text())['version']  # Stand, mit dem das PDF erzeugt wurde
@@ -102,6 +103,8 @@ def build():
         para(c, body, bx, y - 10.3 * mm, bw, st)
         return y - bh - 3 * mm
 
+    B = Bilder(c, need, 'de')
+
     # ---------- Seite 1 ----------
     y = header(c, logo, 'Anleitung für Veranstalter', 'Eigene Con-Verwaltung einrichten', 'Verwaltung für Brettspiel-Cons · kostenlos auf Cloudflare')
     y -= 8 * mm
@@ -154,6 +157,8 @@ def build():
              '<b>3 · Erste Con</b> – Name, Kürzel für die Adresse (z. B. <b>sommertreffen-2027</b>), Zeitraum mit Beginn und Ende. '
              'Danach bist du der <b>Haupt-Admin</b> und angemeldet. Auf der Startseite gleich <b>„Updates vorbereiten“</b> erledigen: '
              'GitHub-Adresse eintragen, <b>„Update-Funktion einrichten“</b>, auf GitHub <b>„Commit changes“</b> – einmalig, eine Minute.')
+    y = B.breit(y - 2 * mm, 'einrichten', 'So beginnt die Einrichtung: Einrichtungscode und Name eurer Seite, danach dein Admin-Zugang.', 78 * mm)
+    y = B.breit(y, 'assistent', 'Danach führt der Einrichtungsassistent durch Land, Sprache, Farben und mehr. Jeder Schritt lässt sich überspringen und später nachholen.', 84 * mm)
     y = step(y, 5, 'Admin-Zugang absichern',
              'Die Pinnwand der Con liegt unter <b>…/c/&lt;kürzel&gt;</b>. Dort ganz unten <b>„Admin-Anmeldung“</b>, danach oben '
              '<b>„Verwaltung“</b> – das öffnet die <b>Verwaltungsseite</b>. Oben steht der <b>Überblick</b> („Zu erledigen“, wichtigste Zahlen), links sechs Gruppen: <b>Con</b>, <b>Anmeldung einrichten</b>, '
@@ -165,18 +170,22 @@ def build():
              'Auf der Startseite (als Admin) <b>Einstellungen › System › E-Mail-Versand</b>: Versandweg wählen – <b>eigenes Postfach</b> (GMX, WEB.DE, T-Online, Gmail, Posteo …), '
              '<b>Brevo</b>, <b>Mailjet</b>, <b>Mailgun</b> oder <b>Google-Konto</b>. Die Seite zeigt passend eine Anleitung mit Links, schlägt die Tagesgrenze vor; '
              'erst eine <b>Testmail</b> schicken, dann speichern.')
+    y = B.breit(y - 2 * mm, 'mail', 'E-Mail-Versand: Versandweg wählen, die Anleitung dazu erscheint darunter.', 88 * mm)
     y = step(y, 7, 'Con einrichten',
              'In der Verwaltung unter <b>Con</b>: <b>Module</b> (was die Con nutzt – z. B. nur Pinnwand, nur Anmeldung oder kostenlos ohne Preise; Standard: alles), <b>Ort &amp; Zeitraum</b> (auch die Zeitzone, falls die Con im Ausland stattfindet), <b>Name &amp; Aussehen</b> (Farbschema mit Vorschau in Hell und Dunkel, auch drei eigene Farben; Logo, Favicon); unter <b>Essen</b> den <b>Essensplan</b> (Mahlzeiten zu einer Uhrzeit oder mit Beginn und Ende; bei Selbstversorgern: je Mahlzeit kochen / bestellen / jeder für sich; Einkaufslisten unter Kochen &amp; Einkaufen, 20 Rezeptvorlagen mit Allergenen unter Rezeptsammlung); '
              'unter <b>Pinnwand</b>: <b>Spielräume &amp; Tische</b> (Räume, auf Wunsch eine Tischliste mit belegt-Anzeige, bis zu drei eigene Felder, „Regelerklärer benötigt“) und <b>Schnellauswahl</b> (Kneipenquiz, Clocktower, Fillergames, Werwölfe, eigene Spiele). Für Helfer unter <b>Admin</b>: <b>Orga-Links</b> (ohne Passwort); für die Küche unter <b>Essen › Küche</b> ein <b>Küchen-Link</b> nur zum Ansehen und Drucken. <b>„Springe zu …“</b> oben im Menü findet jeden Bereich. Versehentlich etwas verstellt? Unter <b>Con › Änderungshistorie</b> lässt sich jede geänderte Einstellung wiederherstellen. '
              'Auf der Startseite den Status setzen (Menü mit den drei Punkten an der Con): <b>Entwurf</b> sehen nur Admin und Orga, <b>aktiv</b> alle; nach der Con <b>„Archivieren“</b> – '
              'dann steht sie unter <b>„Archivierte Cons“</b> zum Nachlesen. Die Leiste oben führt mit <b>„Cons“</b> zurück.')
+    y = B.breit(y - 2 * mm, 'module', 'Con › Module: „Schnell wählen“ stellt die Con passend ein, darunter lässt sich jedes Modul einzeln schalten.', 84 * mm)
     y = step(y, 8, 'Anmeldung öffnen (wenn ihr sie nutzt)',
-             'Unter <b>Anmeldung einrichten</b>: Zeitraum, Plätze, Zimmer, Preise, Texte. Unter Texte wählst du die <b>Zahlungswege</b>: Überweisung (mit <b>QR-Code</b> für die Banking-App), PayPal, Wero oder eigene. Unter <b>Rechtliches</b> stehen Widerruf und Pauschalreise. Unter <b>Verpflegung &amp; Preise</b> legst du auf Wunsch <b>Tarife</b> an – frei benannt, z. B. „Vereinsmitglied“ 5 € weniger pro Nacht oder „Kind 6–13 Jahre“ 50 %; jede Person wählt bei der Anmeldung einen (wer keine braucht, lässt das leer). Halb- oder Vollpension: je eine Zimmerart, z. B. „Haus 1 · DZ · HP“ und „Haus 1 · DZ · VP“. Den '
+             'Unter <b>Anmeldung einrichten</b>: Zeitraum, Plätze, Zimmer, Preise, Texte. Unter <b>Zahlung</b> wählst du die <b>Zahlungswege</b>: Überweisung (Kontodaten dort eintragen, Teilnehmende bekommen einen <b>QR-Code</b> für die Banking-App), PayPal, Wero oder eigene. Unter <b>Rechtliches</b> stehen Widerruf und Pauschalreise. Unter <b>Verpflegung &amp; Preise</b> legst du auf Wunsch <b>Tarife</b> an – frei benannt, z. B. „Vereinsmitglied“ 5 € weniger pro Nacht oder „Kind 6–13 Jahre“ 50 %; jede Person wählt bei der Anmeldung einen (wer keine braucht, lässt das leer). Halb- oder Vollpension: je eine Zimmerart, z. B. „Haus 1 · DZ · HP“ und „Haus 1 · DZ · VP“. Den '
              '<b>Datenschutzhinweis</b>: unter Texte <b>„Datenschutz-Vorlage einfügen“</b> und die übrigen Stellen in [eckigen Klammern] ausfüllen – vieles füllt die App aus den Einstellungen; <b>keine Rechtsberatung</b>, vor der Nutzung selbst prüfen oder prüfen lassen (Erklärungen: ' + link(REPO + '/blob/main/docs/Datenschutz-Vorlage.md', 'docs/Datenschutz-Vorlage.md')
              + '); Name und Zeitraum der Con setzt die App selbst ein. Dann <b>„Anmeldung ist offen“</b> einschalten – die <b>Vorabprüfung</b> zeigt vorher, was noch fehlt – und die Adresse <b>…/c/&lt;kürzel&gt;/anmeldung</b> verschicken. '
              'Wer sich anmeldet, bekommt nur eine <b>Eingangsbestätigung</b>. Unter <b>Teilnehmende › Anmeldungen</b> hakst du an, wer kommen kann (<b>Zusage</b> mit '
              'Zahlungsaufforderung) und wer auf die <b>Warteliste</b> kommt – Texte als Bausteine speicherbar. Ändert sich nach Absprache etwas (z. B. eine Nacht weniger), passt ein Admin die Anmeldung mit <b>„Bearbeiten“</b> an und schickt den Hinweis dazu. Markierst du eine Anmeldung als <b>bezahlt</b>, '
              'kommt automatisch die Zahlungsbestätigung mit dem <b>Pinnwand-Zugang</b> (gilt auch für künftige Cons).')
+    y = B.breit(y - 2 * mm, 'zahlung', 'Anmeldung einrichten › Zahlung: Zahlungswege, Kontodaten und Verwendungszweck an einer Stelle.', 104 * mm)
+    y = B.handys(y, [('h-anmeldung', 'Das Formular', 'Vier kurze Schritte: Kontakt, Aufenthalt, Essen, Abschluss.'), ('h-meine', 'Nach der Zusage', 'Betrag, Zahlungswege und Verwendungszweck stehen fertig da.'), ('h-pinnwand', 'Die Pinnwand', 'Nach der Zahlung kommt der Zugang zur Pinnwand per Mail.')], .8)
     y = step(y, 9, 'Bekannt machen',
              'Unter <b>Pinnwand › Aushang &amp; Orga-Hinweise</b> den <b>Aushang</b> mit QR-Code zur Pinnwand und die <b>Orga-Hinweise</b> für Helfer '
              'öffnen – drucken oder als PDF sichern (geht auch am Handy). Unter <b>Teilnehmende</b> für frühere Teilnehmende: <b>Einladungen</b> (bei einer Einladungscon unter Anmeldung „Wer darf sich anmelden?“ einstellen); '
@@ -221,6 +230,7 @@ def build():
     y = text(y, 'Gib jeder Person nur den Zugang, den sie braucht. Orga- und Küchen-Links lassen sich jederzeit sperren.')
     y = table(y, ROLES['de'])
     y = rights(c, y, need, 'de')
+    y = box(y, *PLAY['de'], fill=GREEN_SOFT, color=GREEN_DARK)
 
     y = heading(y, 'Bilder: Logo und Favicon', 22 * mm)
     y = text(y, 'Logo und Favicon speichert die Con-Verwaltung nicht selbst, sondern nur ihre <b>Adresse</b>. Du brauchst also für beide eine '
@@ -270,16 +280,8 @@ def build():
     ])
 
     # ---------- Updates ----------
-    y = heading(y, 'Neue Versionen übernehmen', 45 * mm)  # ganzer Abschnitt zusammen
-    y = text(y, 'Zeigt die Startseite (als Admin) <b>„Neue Version … verfügbar“</b>, übernimmst du sie mit einem Klick. Was neu ist: '
-                + link(REPO + '/blob/main/CHANGELOG.md', 'CHANGELOG.md') + ' · ausführlich: ' + link(REPO + '/blob/main/docs/Update.md', 'docs/Update.md') + '.')
-    y = bullets(y, [
-        'Zuerst dort auf <b>„Jetzt sichern“</b> tippen. Geht beim Update etwas schief, spielst du den Stand unter <b>Datensicherung</b> zurück. Wer mag, lädt die Sicherung zusätzlich als Datei herunter.',
-        'Beim ersten Mal die Adresse deines GitHub-Projekts eintragen; danach führt <b>„Update holen (GitHub)“</b> hin: <b>„Run workflow“</b> › grüner Knopf. '
-        '<b>Einmalig:</b> „Update-Funktion einrichten (GitHub)“ auf der Startseite, dort <b>„Commit changes“</b>. Später ändern: <b>Einstellungen › System › Updates</b>.',
-        'Nach etwa einer Minute ist der Lauf grün; Cloudflare veröffentlicht <b>von selbst</b> (1–3 Minuten, mit Datenbank-Erweiterungen). '
-        'Daten, Einstellungen und Bilder bleiben. <b>Nicht während einer Con</b> aktualisieren; notfalls in Cloudflare unter <b>Deployments</b> zurück.',
-    ])
+    y = updates(y, B, heading, text, step, box)
+    y = text(y, 'Was sich je Version ändert: ' + link(REPO + '/blob/main/CHANGELOG.md', 'CHANGELOG.md') + ' · ausführliche Anleitung zum Update: ' + link(REPO + '/blob/main/docs/Update.md', 'docs/Update.md') + '.')
 
     finish_page(); c.showPage(); c.save()
     print('Anleitung: %d Seiten, unten %.1f mm -> %s' % (page[0], y / mm, OUT))

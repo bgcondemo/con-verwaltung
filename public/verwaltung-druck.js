@@ -27,7 +27,7 @@ const LETTER = PAPER.size === 'Letter';
 export async function themeColors(slug, theme) {
   let v = {};
   try {
-    const css = await (await fetch(slug ? '/c/' + slug + '/theme.css' : '/api/theme.css?t=' + encodeURIComponent(theme || ''))).text(), m = css.match(/:root\{([^}]*)\}/);
+    const css = await (await fetch(slug ? '/c/' + slug + '/theme.css' : '/api/theme.css?t=' + encodeURIComponent(theme || ''), { cache: 'no-cache' })).text(), m = css.match(/:root\{([^}]*)\}/);
     if (m) for (const [, k, c] of m[1].matchAll(/(--[\w-]+):(#[0-9a-fA-F]{6})/g)) v[k] = c;
   } catch { /* Grün */ }
   const brand = v['--print' /* i18n-ok: CSS */] || v['--brand'] || '#1e6b3c'; // Pastell: kräftigerer Ton, weil auf dem Kopf weiße Schrift steht

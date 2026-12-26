@@ -1,6 +1,6 @@
 import { askFromAccount, reportDone, reportList, reportPreview, reportSend, reportSettings } from './module/anmeldung/selbstauskunft';
 import { browserReport, doneIncidents, listIncidents } from './stoerungen';
-import { backupNow, backupParts, backupPreview, backupUpload, deleteBackup, listBackups, restoreBackup } from './sicherung';
+import { backupNow, backupParts, backupPreview, backupUpload, deleteBackup, listBackups, restoreBackup, setMonthly } from './sicherung';
 import { touchAdmin } from './module/konten/aktiv';
 import { currency, changeCurrency } from './currency';
 import { isDemo, keepThemeForDemo } from './demo/demo-basis';
@@ -228,7 +228,7 @@ const routes: Record<string, Handler> = {
     return json({ timeFormat: f });
   },
   /** Farbschema als CSS (Startseite; gleiche Farben wie bei den Cons). */
-  'GET /api/theme.css': async (_req, _env, url) => new Response(themeCss(themeOf(url.searchParams.get('t'))), { headers: { 'content-type': 'text/css; charset=utf-8', 'cache-control': 'public, max-age=86400' } }),
+  'GET /api/theme.css': async (_req, _env, url) => new Response(themeCss(themeOf(url.searchParams.get('t'))), { headers: { 'content-type': 'text/css; charset=utf-8', 'cache-control': 'no-cache' } }),
   /** Admin: eigenes GitHub-Projekt dieser Instanz (für Links zu „Update holen“), z. B. „anna/con-verwaltung“. */
   'GET /api/admin/github': async (req, env) => {
     await requireAdmin(req, env);
@@ -615,6 +615,7 @@ const routes: Record<string, Handler> = {
   'GET /api/admin/sicherung/vergleich': async (req, env, url) => { await requireAdmin(req, env); return backupPreview(env, url.searchParams.get('id') || ''); },
   'GET /api/admin/sicherung/datei': async (req, env, url) => { await requireOwner(req, env, OWNER_BACKUP); return backupParts(env, url.searchParams.get('id') || '', Number(url.searchParams.get('nach')) || 0); },
   'POST /api/admin/sicherung/hochladen': async (req, env) => { await requireOwner(req, env, OWNER_BACKUP); return backupUpload(req, env); },
+  'POST /api/admin/sicherung/monatlich': async (req, env) => { await requireOwner(req, env, 'Wie lange Sicherungen bleiben, legt nur der Haupt-Admin fest.'); return setMonthly(env, (await readBody(req)).on === true); },
   'POST /api/admin/sicherung/loeschen': async (req, env) => { await requireOwner(req, env, OWNER_BACKUP); return deleteBackup(env, String((await readBody(req)).id || '')); },
   'POST /api/admin/sicherung/zurueck': async (req, env) => {
     await requireOwner(req, env, OWNER_BACKUP);

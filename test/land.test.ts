@@ -1,11 +1,11 @@
 import { env as rawEnv, exports } from 'cloudflare:workers';
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { Env } from '../src/env';
 import { currency, money, withCurrency } from '../src/currency';
 import { land, landChosen, rules } from '../src/land';
 import EN from '../src/i18n/en.json';
 // @ts-ignore – Browser-Dateien ohne Typen
-import { LAND, LAENDER, adresseTeile, reiseHinweis } from '../public/laender.js';
+import { LAND, LAENDER, REISE_FRAGEN, adresseTeile, reiseFrage, reiseHilfe, reiseHinweis } from '../public/laender.js';
 // @ts-ignore
 import { RECHTSPUNKTE, punkteFuer } from '../public/rechtspunkte.js';
 // @ts-ignore
@@ -74,19 +74,43 @@ it('Jedes Land ist vollständig: Regeln, Übersetzungen, Vorlagen und offene Rec
   expect(DATENSCHUTZ_VORLAGE).toContain('§ 147 AO');
 });
 
-it('Pauschalreise: Einschätzung je Land', () => {
-  const open = { services: true, short: false, occasional: false, nonprofit: false, closed: false };
-  for (const c of ['DE', 'AT', 'GB']) {
-    expect(reiseHinweis(c, open)).toBe('ja');
-    expect(reiseHinweis(c, { ...open, occasional: true, nonprofit: true, closed: true })).toBe('nein');
-    expect(reiseHinweis(c, { ...open, occasional: true, nonprofit: true })).toBe('ja'); // Ausnahme nur mit allen drei Punkten
-    expect(reiseHinweis(c, { ...open, short: true })).toBe('nein');
-    expect(reiseHinweis(c, {})).toBe('offen');
-    expect(reiseHinweis(c, { services: false })).toBe('nein');
-  }
-  expect(reiseHinweis('CH', { services: true, short: false, occasional: true })).toBe('nein');
-  expect(reiseHinweis('CH', { services: true, short: false, occasional: false })).toBe('ja');
-  expect(reiseHinweis('US', open)).toBe('offen');
+describe('Pauschalreise: Einschätzung', () => {
+  const open3 = { occasional: false, nonprofit: false, closed: false };
+  it('Jugendherberge mit Vollverpflegung, eigene Anreise, kein festes Programm: spricht dagegen', () => {
+    for (const c of ['DE', 'AT', 'CH', 'GB']) expect(reiseHilfe(c, { stay: true, transport: false, extras: false })).toEqual({ ask: ['stay', 'transport', 'extras'], result: 'nein', why: 'stay' });
+  });
+  it('Con auf einem Kreuzfahrtschiff: spricht dafür, ohne Frage nach Extras', () => {
+    for (const c of ['DE', 'AT', 'GB']) expect(reiseHilfe(c, { stay: true, transport: true, ...open3 })).toEqual({ ask: ['stay', 'transport', 'occasional', 'nonprofit', 'closed'], result: 'ja', why: 'both' });
+    expect(reiseHilfe('CH', { stay: true, transport: true, occasional: false })).toEqual({ ask: ['stay', 'transport', 'occasional'], result: 'ja', why: 'both' });
+  });
+  it('Extras zählen nur mit Gewicht; die Ausnahme gilt nur mit allen drei Punkten', () => {
+    const hotel = { stay: true, transport: false, extras: true };
+    for (const c of ['DE', 'AT', 'GB']) {
+      expect(reiseHilfe(c, { ...hotel, major: false }).why).toBe('minor');
+      expect(reiseHinweis(c, { ...hotel, major: true })).toBe('offen');
+      expect(reiseHilfe(c, { ...hotel, major: true, ...open3 })).toMatchObject({ result: 'ja', why: 'major' });
+      expect(reiseHinweis(c, { ...hotel, major: true, occasional: true, nonprofit: true })).toBe('offen');
+      expect(reiseHinweis(c, { ...hotel, major: true, occasional: true, nonprofit: true, closed: false })).toBe('ja');
+      expect(reiseHilfe(c, { ...hotel, major: true, occasional: true, nonprofit: true, closed: true })).toMatchObject({ result: 'nein', why: 'exempt' });
+    }
+    expect(reiseHilfe('CH', { ...hotel, major: true, occasional: true })).toMatchObject({ result: 'nein', why: 'occasional' });
+  });
+  it('Tagesfahrt ohne Übernachtung und fehlende Reiseleistungen', () => {
+    const bus = { stay: false, transport: true, extras: true, major: true };
+    for (const c of ['DE', 'AT', 'CH', 'GB']) {
+      expect(reiseHilfe(c, bus).ask).toContain('short'); expect(reiseHilfe(c, { ...bus, short: true })).toMatchObject({ result: 'nein', why: 'short' });
+      expect(reiseHilfe(c, { stay: false, transport: false })).toEqual({ ask: ['stay', 'transport'], result: 'nein', why: 'none' });
+      expect(reiseHilfe(c, { stay: false, transport: true, extras: false }).why).toBe('transport');
+      expect(reiseHinweis(c, {})).toBe('offen'); expect(reiseHinweis(c, { stay: true })).toBe('offen');
+      // Mit Übernachtung wird nie nach „weniger als 24 Stunden“ gefragt
+      expect(reiseHilfe(c, { stay: true, transport: true }).ask).not.toContain('short');
+    }
+    expect(reiseHilfe('US', { stay: true, transport: true })).toEqual({ ask: [], result: 'offen', why: '' });
+  });
+  it('Jede Frage und Erklärung gibt es auf Englisch, auch die Fassungen je Land', () => {
+    for (const c of ['DE', 'AT', 'CH', 'GB']) for (const k of Object.keys(REISE_FRAGEN)) for (const x of reiseFrage(c, k)) if (x) expect(DICT, x).toHaveProperty([x]);
+    expect(reiseFrage('DE', 'short')[0]).toContain('500 €'); expect(reiseFrage('AT', 'short')[0]).not.toContain('500'); expect(reiseFrage('CH', 'major')[0]).toContain('beträchtlichen');
+  });
 });
 
 it('Anschrift für den Schweizer QR-Code: Straße, Nummer, PLZ und Ort', () => {

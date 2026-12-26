@@ -3,6 +3,7 @@ import { ApiError, json, readBody } from './http';
 import { line } from './rules';
 import { datePlus, zonedMs, zonedParts } from './tz';
 import { defaultRegSettings } from './module/anmeldung/registration';
+import { backupTermText } from './sicherung-texte';
 
 /**
  * Con-Vorlagen (Plan 9): Einstellungen einer Con als Schnappschuss – ohne Personen, Anmeldungen, Mails, Nachrichten.
@@ -137,7 +138,7 @@ export function applyStmts(env: Env, snap: Snapshot, conId: string, slug: string
   if (snap.reg) {
     // Pauschalreise: Angaben bleiben als Hilfe, die Entscheidung und die Absage-Frist gelten aber je Con
     const travel = snap.reg.travel && typeof snap.reg.travel === 'object' ? { ...snap.reg.travel, status: '', minUntil: '' } : undefined;
-    const reg = { ...snap.reg, ...(travel ? { travel } : {}), enabled: false, refPrefix: defaultRegSettings({ slug }).refPrefix };
+    const reg = { ...snap.reg, ...(travel ? { travel } : {}), ...(typeof snap.reg.privacyText === 'string' ? { privacyText: backupTermText(snap.reg.privacyText) } : {}), enabled: false, refPrefix: defaultRegSettings({ slug }).refPrefix };
     out.push(env.DB.prepare('INSERT OR REPLACE INTO reg_settings (con_id, data, updated_ms) VALUES (?, ?, ?)').bind(conId, JSON.stringify(reg), now));
   }
   for (const t of snap.types) {

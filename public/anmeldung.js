@@ -22,7 +22,7 @@ function el(tag, attrs, ...kids) {
     else if (k === 'checked') n.checked = !!v;
     else n.setAttribute(k, v === true ? '' : v);
   }
-  for (const kid of kids.flat()) if (kid != null && kid !== false) n.append(kid);
+  for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) n.append(kid);
   return n;
 }
 async function api(path, body, reg, inviteTok) {
@@ -231,7 +231,7 @@ function previewBar(view) {
 }
 function showPreview(view) {
   const d = previewData();
-  if (!d || !orgaHere()) { $('main').replaceChildren(el('div', { class: 'card lock' }, el('h2', { text: 'Vorschau nicht verfügbar' }), el('p', { class: 'help', text: 'Bitte in der Verwaltung unter „Texte“ auf „Vorschau: so sehen es Teilnehmende“ gehen.' }))); return; }
+  if (!d || !orgaHere()) { $('main').replaceChildren(el('div', { class: 'card lock' }, el('h2', { text: 'Vorschau nicht verfügbar' }), el('p', { class: 'help', text: 'Bitte in der Verwaltung unter „Texte“ oder „Zahlung“ auf „Vorschau: so sehen es Teilnehmende“ gehen.' }))); return; }
   Object.assign(F, { infoText: d.infoText, privacyText: d.privacyOff ? '' : d.privacyText, privacyOff: !!d.privacyOff, state: 'open', inviteOnly: false, overbooked: false, full: false });
   window.scrollTo(0, 0);
   if (view === 'form') showForm();

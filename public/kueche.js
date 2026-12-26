@@ -9,7 +9,7 @@ const $ = id => document.getElementById(id), SLUG = location.pathname.split('/')
 const el = (tag, a, ...kids) => {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(a || {})) if (v !== null && v !== undefined && v !== false) { if (k === 'text') e.textContent = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v === true ? '' : v); }
-  for (const c of kids.flat(3)) if (c !== null && c !== undefined && c !== false) e.append(c);
+  for (const c of kids.flat(Infinity)) if (c !== null && c !== undefined && c !== false) e.append(c);
   return e;
 };
 let d = null, offline = false, endTimer = 0, tick = 0, msg = '';

@@ -55,10 +55,36 @@ export function backupSection(k) {
     await rootApi(B + '/zurueck', { id: b.id, confirm: v }); open = null; d = await rootApi(B);
     toast(T('Zurückgespielt. Der Stand von eben liegt als Sicherung „Vor dem Zurückspielen“ in der Liste.'), 9000);
   }
+  /** Zusätzlich je eine Sicherung pro Monat: Schalter für den Haupt-Admin, für andere nur der Stand */
+  function monthly() {
+    if (d.demo) return null;
+    const old = d.backups.filter(b => b.kind === 'auto' && Date.now() - b.atMs > (d.keepDays + 1) * 864e5).length, sub = tf('Bleibt {*} Monate. Hilft, wenn ein Versehen erst nach Wochen auffällt. Die Datenschutzhinweise passt die App dabei selbst an.', d.keepMonths);
+    const set = async e => { const on = e.target.checked;
+      if (!on && old && !confirm(old === 1 ? T('Die ältere Monatssicherung wird dabei gelöscht. Ausschalten?') : tf('Die {*} älteren Monatssicherungen werden dabei gelöscht. Ausschalten?', old))) { e.target.checked = true; return; }
+      await run('monat', async () => { d = { ...d, ...await rootApi(B + '/monatlich', { on }) }; toast(T('Gespeichert.')); }); };
+    if (!d.owner) return d.monthly ? help(tf('Zusätzlich bleibt je eine Sicherung pro Monat, {*} Monate lang.', d.keepMonths)) : null;
+    return el('div', { class: 'vw-sec' },
+      el('label', { class: 'switch' }, el('span', null, el('b', { text: T('Zusätzlich je eine Sicherung pro Monat') }), el('small', { text: sub })), el('input', { type: 'checkbox', role: 'switch', 'aria-label': T('Zusätzlich je eine Sicherung pro Monat'), checked: d.monthly ? true : null, disabled: busy ? true : null, onchange: set })),
+      ...monthlyTexts());
+  }
+  /** Was der Schalter an den Datenschutzhinweisen geändert hat – und welche der Haupt-Admin selbst ansehen muss */
+  function monthlyTexts() {
+    const cons = (list, hash) => el('ul', null, list.map(c => el('li', null, el('a', { href: '/c/' + c.slug + '/verwaltung#' + hash, text: c.name, translate: 'no' })))), done = d.adjusted || [], known = d.texts.filter(c => c.known), own = d.texts.filter(c => !c.known), p = text => el('p', { style: 'margin:0', text });
+    return [
+      done.length ? el('div', { class: 'okbox vw-sec', role: 'status' }, el('b', { text: done.length === 1 ? T('Datenschutzhinweis angepasst') : T('Datenschutzhinweise angepasst') }),
+        p(d.monthly ? tf('Dort steht jetzt, dass Sicherungen nach {*} Tagen gelöscht werden und eine je Monat nach {*} Monaten:', d.keepDays, d.keepMonths) : tf('Dort steht jetzt wieder, dass Sicherungen nach {*} Tagen gelöscht werden:', d.keepDays)), cons(done, 'texte'),
+        d.monthly && done.some(c => c.signed) ? p(T('Wer schon angemeldet ist, kennt noch den alten Text. Sag am besten kurz Bescheid, zum Beispiel per Rundmail.')) : null) : null,
+      known.length ? el('div', { class: 'warn vw-sec', role: 'status' }, p(known.length === 1 ? tf('Dieser Datenschutzhinweis nennt noch {*} Tage:', d.keepDays) : tf('Diese Datenschutzhinweise nennen noch {*} Tage:', d.keepDays)), cons(known, 'texte'),
+        el('div', { class: 'row' }, el('button', { type: 'button', class: 'btn btn-soft btn-sm', disabled: busy ? true : null, text: T('Jetzt anpassen'), onclick: () => run('monat', async () => { d = { ...d, ...await rootApi(B + '/monatlich', { on: true }) }; }) }))) : null,
+      own.length ? el('div', { class: 'warn vw-sec', role: 'status' }, p(own.length === 1 ? T('Diesen Datenschutzhinweis habt ihr selbst formuliert, deshalb ändert die App ihn nicht. Er nennt die Frist für Sicherungen anders oder gar nicht. Öffne ihn und ergänze {Löschung Sicherungen}:')
+        : T('Diese Datenschutzhinweise habt ihr selbst formuliert, deshalb ändert die App sie nicht. Sie nennen die Frist für Sicherungen anders oder gar nicht. Öffne sie und ergänze {Löschung Sicherungen}:')), cons(own, 'texte')) : null,
+    ].filter(Boolean);
+  }
   function row(b) {
+    const month = b.kind === 'auto' && Date.now() - b.atMs > (d.keepDays + 1) * 864e5;
     const cmp = open && open.backup.id === b.id;
     return el('div', { class: 'card vw-sec sys-row' },
-      el('div', { class: 'sys-top' }, el('b', { text: when(b.atMs) }), el('span', { class: 'badge' + (b.kind === 'auto' ? ' active' : ''), text: KIND[b.kind] || b.kind }), el('span', { class: 'help', text: size(b.bytes) + ' · ' + tf('Version {*}', b.version) })),
+      el('div', { class: 'sys-top' }, el('b', { text: when(b.atMs) }), el('span', { class: 'badge' + (b.kind === 'auto' ? ' active' : ''), text: month ? T('Monatlich') : KIND[b.kind] || b.kind }), el('span', { class: 'help', text: size(b.bytes) + ' · ' + tf('Version {*}', b.version) })),
       cmp ? el('div', { class: 'vw-sec sys-cmp' },
         el('p', null, el('b', { text: T('Geht verloren: ') }), words('added') || T('Nichts'), el('small', { class: 'help', text: ' ' + T('(seitdem dazugekommen)') })),
         el('p', null, el('b', { text: T('Kommt zurück: ') }), words('missing') || T('Nichts'), el('small', { class: 'help', text: ' ' + T('(seitdem gelöscht)') })),
@@ -81,12 +107,13 @@ export function backupSection(k) {
         help(T('Die Sicherungen liegen in derselben Datenbank. Lade deshalb ab und zu eine herunter, vor allem vor einem Update und direkt vor der Con.')),
         el('div', { class: 'actions' }, el('button', { class: 'btn btn-primary btn-sm', type: 'button', disabled: busy ? true : null, onclick: () => run('neu', async () => { d = { ...d, ...await rootApi(B, {}) }; toast(T('Gesichert.')); }) }, busy === 'neu' ? T('Sichert …') : T('Jetzt sichern')), // i18n-ok
           d.owner ? el('button', { class: 'btn btn-ghost btn-sm', type: 'button', disabled: busy ? true : null, onclick: () => file.click() }, busy === 'hoch' ? T('Lädt hoch …') : T('Datei hochladen')) : null, file),
+        monthly(),
         d.owner ? null : help(T('Herunterladen und zurückspielen kann nur der Haupt-Admin.'))),
       ...d.backups.map(row),
       el('details', { class: 'mini' }, el('summary', { text: T('Was ist drin, was nicht?') }), el('div', { class: 'vw-sec' },
         help(T('Drin: Cons, Anmeldungen, Konten, Pinnwand, Nachrichten, Essen, Ausgaben, Texte und Einstellungen.')),
         help(T('Nicht drin: Raumplan-Bilder, Rechnungs-PDFs, Belege, das Protokoll sowie Zugänge und Anmeldungen der Admins.')),
-        help(T('Datenschutz: Löschst du Daten nach der Con, fallen auch die älteren Sicherungen weg. Wer die eigene Anmeldung oder das Konto löscht, kommt durch eine Sicherung nicht wieder.')))));
+        help(T('Datenschutz: Löschst du Daten nach der Con, fallen alle älteren Sicherungen weg, auch die monatlichen. Löschst du eine Con mit Anmeldungen, sind sie nach gut einer Woche weg. Wer die eigene Anmeldung oder das Konto löscht, kommt durch eine Sicherung nicht wieder.')))));
   }
   return { id: 'sicherung', ic: '💾', title: T('Datensicherung'), sub: T('Jede Nacht automatisch, zum Herunterladen und Zurückspielen'), render, refresh: () => { d = null; open = null; }, real: true };
 }

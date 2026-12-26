@@ -223,7 +223,7 @@
     /* Knopfzeile der Tischkarten: Hauptknopf füllt die Breite, daneben quadratische Symbole; ohne Hauptknopf stehen die Texte dabei */
     .cact{display:flex;gap:8px;margin-top:auto;padding-top:4px}
     .cact .btn{flex:1 1 auto;min-width:0;min-height:44px;padding:0 8px;gap:6px;font-size:14px;border-radius:12px}
-    .cact .main{flex:1 1 0;font-size:15px}
+    .cact .main{flex:1 1 0;font-size:15px;white-space:normal;line-height:1.15;text-align:center}
     .cact .l{overflow:hidden;text-overflow:ellipsis}
     .cact .btn{position:relative}.cact .dots,.cact:has(.main) .btn:not(.main){flex:0 0 44px;padding:0}
     .cact .dots .l,.cact:has(.main) .btn:not(.main) .l{display:none}
@@ -1032,6 +1032,7 @@
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
   <symbol id="i-book" viewBox="0 0 24 24"><path d="M2.5 4H8a4 4 0 0 1 4 4v12a3 3 0 0 0-3-3H2.5ZM21.5 4H16a4 4 0 0 0-4 4v12a3 3 0 0 1 3-3h6.5Z"/></symbol>
   <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z"/></symbol>
+    <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 7.5 8 6 8-6"/></symbol>
   <symbol id="i-cog" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></symbol>
   <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></symbol>
   <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6l-8-3Z"/></symbol>

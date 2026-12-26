@@ -11,5 +11,8 @@ import/
 # Erzeugte Druck-PDFs (können einen Orga-Link enthalten)
 druck/*.pdf
 
+# Bilder für die Anleitungen: entstehen mit „npm run anleitungen“ neu
+druck/bilder/
+
 # Ausgaben des QA-Werkzeugs (Berichte, Browserprofile) – nicht ins Repo
 astra/

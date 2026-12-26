@@ -53,17 +53,17 @@ export async function pruefeCon(env: Env, con: ConRow, regOverride?: RegSettings
     }
     const vals = await conVals(env, con, s, origin);
     for (const [label, text] of [['Infotext', s.infoText], ['Datenschutz', privacy], ...(mods.zahlung ? [['Zahlungsinfo', s.paymentText] as const] : [])] as const)
-      for (const v of emptyUsed(text || '', vals)) must((label + ': {' + v.key + '} bleibt leer. ' + (v.hint || '')).trim(), 'texte', 'Texte');
+      for (const v of emptyUsed(text || '', vals)) must((label + ': {' + v.key + '} bleibt leer. ' + (v.hint || '')).trim(), label === 'Zahlungsinfo' ? 'zahlung' : 'texte', label === 'Zahlungsinfo' ? 'Zahlung' : 'Texte');
     const types = (await env.DB.prepare('SELECT t.name, t.price_night, t.price_night_meals, (SELECT COUNT(*) FROM lodgings l WHERE l.type_id = t.id) AS rooms FROM lodging_types t WHERE t.con_id = ? ORDER BY t.sort, t.name')
       .bind(con.id).all<{ name: string; price_night: number; price_night_meals: number; rooms: number }>()).results;
     // ohne „Preise & Zahlung“ ist die Con kostenlos – gespeicherte Preise (z. B. im Entwurf) zählen nicht
     const p = s.prices, paid = mods.zahlung && ((s.dayGuests && (p.dayGuest > 0 || p.dayGuestMeals > 0)) || (s.overnight && (p.night > 0 || p.nightMeals > 0 || types.some(t => t.price_night > 0 || t.price_night_meals > 0))));
-    if (paid && !(s.paymentText || '').trim() && !hasAccount(s) && !payWays(s, 0).length) must('Es gibt Preise, aber keinen Text zur Zahlung (Kontoverbindung, Frist).', 'texte', 'Texte');
+    if (paid && !(s.paymentText || '').trim() && !hasAccount(s) && !payWays(s, 0).length) must('Es gibt Preise, aber noch keinen Zahlungsweg (zum Beispiel ein Konto oder PayPal).', 'zahlung', 'Zahlung');
 
     // Rechtliches (Verwaltung › Rechtliches)
     if (paid && s.overnight && !s.travel?.status && rules().travel) tip('Noch nicht entschieden, ob die Con eine Pauschalreise ist. Übernachtung und Programm zu einem Gesamtpreis können dazu führen.', 'rechtliches', 'Rechtliches');
-    if (paid && !transferOn(s) && payWays(s, 0).every(w => w.kind !== 'other')) tip('Bezahlen geht nur mit PayPal oder Wero. Nicht alle haben das: Bietet am besten auch Überweisung an. Kosten dürft ihr für einen Zahlungsweg nur verlangen, wenn es auch einen üblichen kostenlosen gibt.', 'texte', 'Texte');
-    if (paid && !payWayText(s, 'de')) must('Es steht nirgends, wie man bezahlen kann.', 'rechtliches', 'Rechtliches');
+    if (paid && !transferOn(s) && payWays(s, 0).every(w => w.kind !== 'other')) tip('Bezahlen geht nur mit PayPal oder Wero. Nicht alle haben das: Bietet am besten auch Überweisung an. Kosten dürft ihr für einen Zahlungsweg nur verlangen, wenn es auch einen üblichen kostenlosen gibt.', 'zahlung', 'Zahlung');
+    if (paid && !payWayText(s, 'de')) must('Es steht nirgends, wie man bezahlen kann.', 'zahlung', 'Zahlung');
     if (mods.pinnwand && !boardRules(con).text) tip('Es gibt noch keine Regeln für die Pinnwand. Eine Vorlage liegt bereit.', 'rechtliches', 'Rechtliches');
 
     // Fristen

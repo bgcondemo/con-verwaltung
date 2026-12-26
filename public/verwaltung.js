@@ -22,9 +22,9 @@ import { toolbar } from './textformat.js';
 import { ico, mitIco } from './symbole.js';
 import { copyNotice, editBooking } from './verwaltung-buchung.js';
 import { fieldError, liveNumbers, markProblems, needField, regProblems } from './pruefregeln.js';
-import { accountIn, ibanText } from './konto.js';
+import { accountIn, ibanText, withoutPayLines } from './konto.js';
 import { bankView } from './verwaltung-konto.js';
-import { OTHER_MAX, paypalIn, paypalLink, waysOn } from './zahlwege.js';
+import { OTHER_MAX, linkIn, paypalIn, paypalLink, waysOn, weroIn } from './zahlwege.js';
 import { MODULE_WORDS, wordsFor } from './suchwoerter.js';
 import { lawTag, rechtlichesSection } from './verwaltung-rechtliches.js';
 import { meldungenSection, rulesCard } from './verwaltung-meldungen.js';
@@ -48,7 +48,7 @@ function el(tag, attrs, ...kids) {
     else if (k === 'checked') n.checked = !!v;
     else n.setAttribute(k, v === true ? '' : v);
   }
-  for (const kid of kids.flat()) if (kid != null && kid !== false) n.append(kid);
+  for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) n.append(kid);
   return n;
 }
 /**
@@ -149,7 +149,7 @@ const forms = [{
   discard() { draft = JSON.parse(saved); bad.clear(); },
   // was beim Speichern abgelehnt würde – steht schon beim Eingeben unter dem Feld (public/pruefregeln.js)
   problems: () => [...[...bad].map(([k, b]) => ({ key: 'money:' + k, at: b.at, text: 'Bitte einen Betrag wie „35,00“ eingeben.' /* i18n-ok: Anzeige über say() */ })),
-    ...regProblems({ ...draft, payment: payOn(), payKind: landOf(window.CV_LAND).pay, currency: window.CV.currency }, data.con).map(p => ({ ...p, at: /^(pay|wero|other)/.test(p.key) ? 'texte' : p.key.startsWith('tariff') || p.key === 'salesTax' ? 'essen' : p.key === 'stay' ? 'zimmer' : 'anmeldung' }))],
+    ...regProblems({ ...draft, payment: payOn(), payKind: landOf(window.CV_LAND).pay, currency: window.CV.currency }, data.con).map(p => ({ ...p, at: /^(pay|wero|other|ref)/.test(p.key) ? 'zahlung' : p.key.startsWith('tariff') || p.key === 'salesTax' ? 'essen' : p.key === 'stay' ? 'zimmer' : 'anmeldung' }))],
 }, {
   // Preise je Zimmerart: stehen unter „Verpflegung & Preise“, gespeichert über die Zimmerart
   label: T('Zimmerpreise'), dirty: () => changedTypePrices().length > 0,
@@ -438,16 +438,17 @@ function secOverview() {
 const SECTIONS = [
   { id: 'ueberblick', group: 'start', ic: '🧭', title: T('Überblick'), sub: T('Zahlen auf einen Blick und was zu tun ist'), render: secOverview },
   { id: 'anmeldung', ic: '📝', title: T('Anmeldung'), sub: T('Offen von–bis, Plätze, Warteliste'), render: secGeneral },
-  { id: 'texte', ic: '📄', title: T('Texte'), get sub() { return payOn() ? T('Infotext, Datenschutz, Zahlungsinfo') : T('Infotext, Datenschutz'); }, render: secTexts },
+  { id: 'texte', ic: '📄', title: T('Texte'), sub: T('Infotext, Datenschutz'), render: secTexts },
   { id: 'zimmer', ic: '🛏️', title: T('Übernachtung & Zimmer'), sub: T('Tagesgäste, Zimmerarten, Zimmer'), render: secRooms },
   { id: 'essen', ic: '🍽️', get title() { return mealPriceName(); }, get sub() { return !payOn() ? T('Essen, vegetarisch/vegan') : mealsOn() ? T('Essen, vegetarisch/vegan, Preise, Tarife') : T('Übernachtung, Tagesgäste, Tarife'); }, render: secMeals },
+  { id: 'zahlung', ic: '💶', title: T('Zahlung'), sub: T('Zahlungswege, Konto, Verwendungszweck'), render: secPay },
   { id: 'anmeldungen', group: 'people', ic: '👥', title: T('Anmeldungen'), get sub() { return payOn() ? T('Liste, bezahlt, Warteliste, Bemerkungen') : T('Liste, Warteliste, Bemerkungen'); }, render: secRegs },
   { id: 'zimmerplan', group: 'people', ic: '🗝️', title: T('Zimmerplan'), sub: T('Zimmer zuweisen, Wünsche, Belegung'), render: secRoomPlan },
   { id: 'ankunft', group: 'people', ic: '🧳', title: T('Ankunft'), get sub() { return mods().zimmer ? T('Alle alphabetisch: angekommen abhaken, Zimmer sehen') : T('Alle alphabetisch: angekommen abhaken'); }, render: secArrival },
   { id: 'export', group: 'people', ic: '🖨️', title: T('Export & Druck'), get sub() { return mods().zimmer ? T('CSV, Schlüsselliste, Teilnehmerliste') : T('CSV, Teilnehmerliste, Namensschilder'); }, render: secExport },
   { id: 'einladungen', group: 'people', ic: '✉️', title: T('Einladungen'), sub: T('Frühere Teilnehmende oder einzelne Adressen'), render: secInvites },
 ];
-SECTIONS.splice(5, 0, rechtlichesSection({ el, help: (...a) => help(...a), field: (...a) => field(...a), text: (...a) => text(...a), seg: (...a) => seg(...a), sw: (...a) => sw(...a), draft: () => draft, payOn: () => payOn(),
+SECTIONS.splice(6, 0, rechtlichesSection({ el, help: (...a) => help(...a), field: (...a) => field(...a), text: (...a) => text(...a), seg: (...a) => seg(...a), sw: (...a) => sw(...a), draft: () => draft, payOn: () => payOn(),
   boardCard: (c => () => (mods().pinnwand ? c() : null))(rulesCard({ el, api, toast, help: (...a) => help(...a), field: (...a) => field(...a), render: () => render(), SLUG })) }));
 SECTIONS.push(meldungenSection({ el, api, toast, help: (...a) => help(...a), field: (...a) => field(...a), render: () => render(), confirmDialog: (a, b) => confirm(a + '\n\n' + b) }));
 const PIN = pinSections({ $, el, api, apiUpload, rootApi, toast, help, field, sw, onOff, eitherOr, text, SLUG, rare: (key, d, n) => rare(key, d, n), render: () => render(), changed: (re) => changed(re), mods: () => mods(),
@@ -475,14 +476,14 @@ const ALL_ON = new Proxy({}, { get: () => true });
 const mods = () => (data && data.modules) || ALL_ON;
 /** Welches Modul ein Bereich braucht (mehrere: alle). Ohne Eintrag: immer da (Con, Aussehen, Module, Orga-Links …). */
 const SECTION_MODULES = {
-  anmeldung: ['anmeldung'], texte: ['anmeldung'], rechtliches: ['anmeldung'], essen: ['anmeldung'], zimmer: ['zimmer'],
+  anmeldung: ['anmeldung'], texte: ['anmeldung'], zahlung: ['anmeldung', 'zahlung'], rechtliches: ['anmeldung'], essen: ['anmeldung'], zimmer: ['zimmer'],
   anmeldungen: ['anmeldung'], ankunft: ['anmeldung'], export: ['anmeldung'], zimmerplan: ['zimmer'], einladungen: ['einladungen'], rundmail: ['rundmail'],
   essensplan: ['essen'], kueche: ['essen'], kochen: ['selbstversorger'], rezepte: ['rezepte'], essensabfragen: ['essen', 'pinnwand'],
   raeume: ['pinnwand'], schnellauswahl: ['schnellauswahl'], programm: ['programm'], personen: ['pinnwand'], spiele: ['pinnwand'], infos: ['pinnwand'], druck: ['pinnwand'],
   konten: ['konten'], protokoll: ['protokoll'], historie: ['protokoll'], rechnung: ['rechnung', 'anmeldung'], ausgaben: ['ausgaben'],
 };
 /** Vorplanung: nur für Admins. Die Orga (Orga-Link) hilft vor Ort – der Server sperrt dieselben Bereiche (guardPlanning). */
-const PLANNING = ['con', 'aussehen', 'module', 'anmeldung', 'rechtliches', 'texte', 'zimmer', 'essen', 'einladungen', 'rechnung', 'ausgaben'];
+const PLANNING = ['con', 'aussehen', 'module', 'anmeldung', 'rechtliches', 'texte', 'zimmer', 'essen', 'zahlung', 'einladungen', 'rechnung', 'ausgaben'];
 const shown = s => (isAdmin || !PLANNING.includes(s.id)) && (SECTION_MODULES[s.id] || []).every(m => mods()[m]) && (s.id !== 'spiele' || !!(mods().spiele || mods().flohmarkt)) && (s.id !== 'essen' || payOn() || mealsOn()); // Spiele & Flohmarkt: eins von beiden reicht
 /** Modul „Preise & Zahlung“ an? Aus: kostenlose Con – ohne Preise, Tarife, Zahlungsinfo, Stornoregel und „bezahlt“. */
 const payOn = () => mods().zahlung !== false;
@@ -749,7 +750,7 @@ function regStatusLine() {
 /* Anmeldung allgemein */
 function secGeneral() {
   const c = data.counts || {}, total = (c.pending || 0) + (c.confirmed || 0) + (c.waitlist || 0) + (c.ghost || 0);
-  const ex = (draft.refPrefix || 'CON') + '-0042', auto = draft.admission === 'auto';
+  const auto = draft.admission === 'auto';
   const beds = data.lodgingTypes.reduce((a, t) => a + (t.capacity ?? t.beds * t.count), 0);
   const card = (title, ...kids) => el('div', { class: 'card vw-sec' }, el('h3', { text: title }), ...kids);
   return el('div', { class: 'vw-sec' },
@@ -790,12 +791,8 @@ function secGeneral() {
       field(T('Kostenlos stornieren bis'), when('freeCancelUntil'), T('Wer bis dahin storniert, bekommt Gezahltes zurück. Steht auf der Anmeldeseite, in den Mails und beim Stornieren. Höchstens bis „Ändern und Stornieren bis“.'), T('leer = keine Regel')),
       draft.freeCancelUntil ? field(T('Danach gilt'), text(() => draft.cancelNote ?? '', v => { draft.cancelNote = v; }, { max: 300, ph: T('z. B. Danach ist eine Rückzahlung nicht garantiert.') }),
         T('Steht hinter „Stornierung bis … kostenfrei.“')) : null),
-    // 6. Kleinkram (Kürzel nur mit Zahlung; „Unter 18“ selten verstellt)
+    // 6. „Unter 18“ (selten verstellt)
     ...((kids => kids.length ? [card(T('Weitere Einstellungen'), ...kids)] : [])([
-      payOn() ? field(T('Kürzel für den Verwendungszweck'), text(() => draft.refPrefix, v => { draft.refPrefix = v.toUpperCase().replace(/[^A-Z0-9-]/g, ''); }, { max: 10, ph: T('z. B. VPS27') }),
-        tf('Jede Anmeldung bekommt eine fortlaufende Nummer für die Überweisung, z. B. „{*}“.', ex)) : null,
-      payOn() ? sw(T('Name im Verwendungszweck'), onOff(draft.refName === true, tf('Mit dem Namen der anmeldenden Person: „{*} Anna Beispiel“. Rechnungen nennen weiter nur die Nummer.', ex), tf('Nur die Nummer: „{*}“.', ex)),
-        () => draft.refName === true, v => { draft.refName = v; }) : null,
       rare('minors', draft.minors !== false, sw(T('„Unter 18“ abfragen'), T('Minderjährige nur mit volljähriger Aufsichtsperson vor Ort (Name Pflicht).'),
         () => draft.minors !== false, v => { draft.minors = v; }))].filter(Boolean))));
 }
@@ -865,26 +862,27 @@ async function insertPrivacyTemplate(t) {
     toast(T('Vorlage eingefügt. Bitte den Text prüfen, alles in [eckigen Klammern] ausfüllen oder streichen und dann speichern. {Platzhalter} setzt die App selbst ein.'), 10000);
   } catch (e) { toast(tf('Vorlage konnte nicht geladen werden: {*}', e.message), 6000); }
 }
-function secTexts() {
-  const fields = [];
-  const box = (label, key, o, note, extra) => {
-    const t = text(() => draft[key], v => { draft[key] = v; check(); }, o), warn = el('div', { class: 'warn', role: 'status', hidden: true });
-    const check = () => {
-      const off = key === 'privacyText' && draft.privacyOff;
-      const p = off ? [] : problems('seite', [t.value], key), open = key === 'privacyText' && !off ? openBrackets(t.value) : 0;
-      if (open) p.push(tf('Noch {*} in [eckigen Klammern] aus der Vorlage (im Feld farbig hinterlegt): bitte ausfüllen oder streichen.', open === 1 ? T('eine Stelle') : tf('{*} Stellen', open)));
-      const fix = key === 'privacyText' && !off ? purgeFixes(t.value) : [];
-      const vars = fix.filter(f => f[0]), fresh = fix.length > vars.length; // ohne Platzhalter: neue Angaben, die der Text noch nicht nennt
-      if (fresh) p.push(T('Dein Text nennt noch nicht alles, was die App inzwischen speichert (z. B. Sicherungen, Papierkorb, Anmelde-Links). Mit „Text ergänzen“ setzt du die fehlenden Sätze ein. Bitte danach prüfen und speichern.'));
-      if (vars.length) p.push(tf('Platzhalter einsetzen? Mit Platzhaltern wie {{*}} passt die App den Text selbst an die Einstellungen an – z. B. Fristen, Abfragen und Mail-Anbieter.', (vars[0][0])));
-      warn.hidden = !p.length; warn.replaceChildren(...[el('ul', null, p.map(x => el('li', { text: x }))),
-        open ? el('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: () => nextBracket(t) }, T('Zur nächsten offenen Stelle')) : null,
-        fix.length ? el('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: () => applyPurgeFixes(t) }, fresh ? T('Text ergänzen') : T('Platzhalter einsetzen')) : null].filter(Boolean));
-    };
-    fields.push({ key: 'seite:' + key, label: { infoText: T('Infotext'), privacyText: T('Datenschutz'), paymentText: T('Zahlungsinfo') }[key], field: t });
-    setTimeout(check);
-    return el('div', { class: 'card vw-sec' }, field(label, el('div', { class: 'rich-ed' }, toolbar(t, T), key === 'privacyText' ? bracketMarks(t) : t), note), extra ? extra(t) : null, warn);
+/** Textfeld einer Seite mit Knöpfen und Hinweisen darunter; fields sammelt die Felder für die Platzhalter. */
+function textBox(fields, label, key, o, note, extra, opt) {
+  const t = text(() => draft[key], v => { draft[key] = v; check(); }, o), warn = el('div', { class: 'warn', role: 'status', hidden: true });
+  const check = () => {
+    const off = key === 'privacyText' && draft.privacyOff;
+    const p = off ? [] : problems('seite', [t.value], key), open = key === 'privacyText' && !off ? openBrackets(t.value) : 0;
+    if (open) p.push(tf('Noch {*} in [eckigen Klammern] aus der Vorlage (im Feld farbig hinterlegt): bitte ausfüllen oder streichen.', open === 1 ? T('eine Stelle') : tf('{*} Stellen', open)));
+    const fix = key === 'privacyText' && !off ? purgeFixes(t.value) : [];
+    const vars = fix.filter(f => f[0]), fresh = fix.length > vars.length; // ohne Platzhalter: neue Angaben, die der Text noch nicht nennt
+    if (fresh) p.push(T('Dein Text nennt noch nicht alles, was die App inzwischen speichert (z. B. Sicherungen, Papierkorb, Anmelde-Links). Mit „Text ergänzen“ setzt du die fehlenden Sätze ein. Bitte danach prüfen und speichern.'));
+    if (vars.length) p.push(tf('Platzhalter einsetzen? Mit Platzhaltern wie {{*}} passt die App den Text selbst an die Einstellungen an – z. B. Fristen, Abfragen und Mail-Anbieter.', (vars[0][0])));
+    warn.hidden = !p.length; warn.replaceChildren(...[el('ul', null, p.map(x => el('li', { text: x }))),
+      open ? el('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: () => nextBracket(t) }, T('Zur nächsten offenen Stelle')) : null,
+      fix.length ? el('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: () => applyPurgeFixes(t) }, fresh ? T('Text ergänzen') : T('Platzhalter einsetzen')) : null].filter(Boolean));
   };
+  fields.push({ key: 'seite:' + key, label: { infoText: T('Infotext'), privacyText: T('Datenschutz'), paymentText: T('Zahlungsinfo') }[key], field: t });
+  setTimeout(check);
+  return el('div', { class: 'card vw-sec' }, field(label, el('div', { class: 'rich-ed' }, toolbar(t, T), key === 'privacyText' ? bracketMarks(t) : t), note, opt), extra ? extra(t) : null, warn);
+}
+function secTexts() {
+  const fields = [], box = (...a) => textBox(fields, ...a);
   const cards = [
     box(T('Infotext zur Con'), 'infoText', { multi: true, big: true, max: 5000, ph: T('Ort, Anreise, Ablauf, was mitbringen …') },
       T('Steht über dem Anmeldeformular. Absätze mit einer Leerzeile; Adressen mit https:// werden anklickbar. Fett, Kursiv, Listen und Links über die Knöpfe über dem Feld.')),
@@ -899,9 +897,6 @@ function secTexts() {
         el('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: () => insertPrivacyTemplate(t) }, T('Datenschutz-Vorlage einfügen')),
         el('a', { class: 'btn btn-ghost btn-sm', href: 'https://github.com/floppi77/con-verwaltung/blob/main/docs/' + (window.CV?.lang === 'en' ? 'Privacy-Template.md' : 'Datenschutz-Vorlage.md'), target: '_blank', rel: 'noopener' }, T('Vorlage mit Erklärungen'))),
         draft.privacyOff ? null : help(T('Die Vorlage beschreibt, was die App speichert und weitergibt. Viele Stellen (Abfragen, Tarife, Mail-Anbieter, Fristen) füllt die App über Platzhalter aus euren Einstellungen.')))),
-    !payOn() ? null : payWaysCard(),
-    !payOn() ? null : box(T('Zahlungsinfo'), 'paymentText', { multi: true, max: 1000, ph: T('z. B. Zahlungsfrist oder Hinweise zur Ratenzahlung') },
-      T('Steht über den Zahlungswegen in der Zusage, zusammen mit Betrag und Verwendungszweck. Steht {Verwendungszweck} schon in deinem Text, hängt die App ihn nicht noch einmal an.'), accountHint),
   ];
   // Platzhalter oben: so sieht man beim Einfügen Zielfeld und Stelle, ohne zu den Feldern zu scrollen
   return el('div', { class: 'vw-sec' },
@@ -911,6 +906,28 @@ function secTexts() {
       el('div', { class: 'actions' }, el('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: pageTextsPreview }, T('Vorschau: so sehen es Teilnehmende')),
       help(T('Öffnet die echte Anmeldeseite in einem neuen Fenster, mit den Texten aus diesem Entwurf (auch ungespeichert) – dazu „Nach der Anmeldung“ mit der Zahlungsinfo und „In E-Mails“.')))),
     ...cards.filter(Boolean));
+}
+/** Zahlung: alles, was Teilnehmende zum Bezahlen brauchen (die Preise selbst stehen unter „Verpflegung & Preise“). */
+function secPay() {
+  const fields = [], own = textBox(fields, T('Zahlungsinfo'), 'paymentText', { multi: true, max: 1000, ph: T('z. B. Zahlungsfrist oder Hinweise zur Ratenzahlung') },
+    T('Nur für zusätzliche Hinweise, zum Beispiel eine Frist. Kontodaten und Verwendungszweck gehören nicht hierher, die App zeigt sie von selbst.'), accountHint, T('optional'));
+  return el('div', { class: 'vw-sec' },
+    help(T('Hier steht, wie bezahlt wird. Teilnehmende sehen es mit ihrer Zusage: in der E-Mail und unter „Meine Anmeldung“.')),
+    payWaysCard(), own,
+    foldCard('zahlung-platzhalter', T('Platzhalter für die Zahlungsinfo'), T('z. B. Name und Datum der Con'), { open: false, keep: true }, placeholderPicker({ id: 'zahlung', kind: 'seite', api, rerender: render, targets: fields })),
+    el('div', { class: 'card vw-sec' }, el('h3', { text: T('Auf der Anmeldeseite') }),
+      help(T('Kostet eine Anmeldung etwas, heißt der Knopf automatisch „Zahlungspflichtig anmelden“. Direkt davor stehen Termin, Leistungen und Gesamtpreis.')), payWayBox()),
+    el('div', { class: 'actions' }, el('button', { class: 'btn btn-soft', type: 'button', onclick: pageTextsPreview }, T('Vorschau: so sehen es Teilnehmende'))));
+}
+/** Zahlungsart, wie sie am Anfang der Anmeldung steht: aus den eingeschalteten Wegen, auf Wunsch mit eigenem Wortlaut. */
+function payWayBox() {
+  const cur = window.CV.currency, on = waysOn(draft, cur), land = landCode(window.CV_LAND), bank = !['US', 'XX'].includes(land) || !!(draft.payHolder && (draft.payIban || draft.payAccount));
+  const names = [on.includes('transfer') && bank ? T('Überweisung') : '', on.includes('paypal') && paypalIn(draft.paypalTo) ? 'PayPal' : '', on.includes('wero') && (weroIn(draft.weroTo) || linkIn(draft.weroLink)) ? 'Wero' : '', // i18n-ok: Markennamen
+    ...(on.includes('other') ? (draft.otherWays || []).filter(w => w.name && w.info).map(w => w.name) : [])].filter(Boolean);
+  const auto = names.length < 2 ? names.join('') : tf('{*} oder {*}', names.slice(0, -1).join(', '), names.at(-1)), line = el('p', { class: 'ref-ex', role: 'status' }), draw = () => line.replaceChildren(...(draft.payWay || auto ? [T('Als Zahlungsart steht dort:'), ' ', el('b', { translate: 'no', text: draft.payWay || auto })] : [T('Noch keine Zahlungsart: Schalte oben einen Zahlungsweg ein.')]));
+  draw();
+  return [line, el('details', { class: 'more', open: draft.payWay ? true : null }, el('summary', { text: T('Zahlungsart selbst formulieren') }),
+    field(T('Eigener Text'), text(() => draft.payWay || '', v => { draft.payWay = v; draw(); }, { max: 120, ph: auto || T('Überweisung'), rule: 'payWay' }), T('Leer lassen, dann nennt die App alle eingeschalteten Zahlungswege.')))];
 }
 /**
  * Zahlungswege: Überweisung, PayPal, Wero und bis zu drei eigene, beliebig viele zugleich. Teilnehmende sehen sie mit der Zusage;
@@ -927,7 +944,7 @@ function payWaysCard() {
   drawSample();
   return el('div', { class: 'card vw-sec pay-ways' }, el('div', { class: 'card-h' }, el('h3', { text: T('Zahlungswege') }), lawTag(el)),
     help(T('Schalte ein, was ihr anbietet – mehrere sind möglich. Teilnehmende sehen die Wege mit ihrer Zusage. Die App bucht nichts ab: Zahlungseingänge tragt ihr weiter selbst ein.')),
-    way(T('Überweisung'), T('Aufs Konto, für Teilnehmende ohne Gebühren.'), 'payTransfer', () => accountBox(), true),
+    way(T('Überweisung'), T('Aufs Konto, für Teilnehmende ohne Gebühren.'), 'payTransfer', () => [accountBox(), refBox()], true),
     way('PayPal', T('Mit PayPal.Me steht der Betrag schon im Link.'), 'payPaypal', () => [ // i18n-ok: Markenname
       field(T('PayPal.Me-Name oder PayPal-Adresse'), inp(() => draft.paypalTo || '', v => { draft.paypalTo = v; drawSample(); }, 'paypalTo', 200, T('z. B. MeinVerein')), T('Den Namen findest du in deinem PayPal-Konto unter PayPal.Me. Mit einer E-Mail-Adresse geben Teilnehmende den Betrag selbst ein.')),
       sample,
@@ -942,16 +959,38 @@ function payWaysCard() {
         field(T('So geht es (Text oder Link)'), inp(() => w.info, v => { w.info = v; }, 'other:' + i + ':info', 300, T('z. B. am Einlass, bitte passend')), T('Ein Link mit https:// wird zum Knopf.'))),
         el('button', { class: 'btn btn-ghost btn-sm', type: 'button', 'aria-label': tf('Zahlungsweg {*} entfernen', w.name || i + 1), onclick: () => { others.splice(i, 1); if (!others.length) draft.payOther = false; changed(); } }, T('Entfernen')))),
       others.length < OTHER_MAX ? el('div', { class: 'actions', style: 'justify-content:flex-start' }, el('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: () => { others.push({ name: '', info: '' }); changed(); } }, T('Noch einen hinzufügen'))) : null)),
+    draft.payTransfer === false ? el('div', { class: 'way way-b' }, refBox()) : null, // ohne Überweisung brauchen ihn die anderen Wege
     help(T('Bietet am besten immer einen üblichen Weg ohne Gebühren an, zum Beispiel Überweisung. Aufschläge für einen Zahlungsweg berechnet die App nicht.')));
 }
 /** Wissen Teilnehmende, wie sie zahlen können (Text, Konto oder ein anderer Weg)? */
 const canPay = s => !!(s.paymentText || (s.payTransfer !== false && (s.payIban || s.payAccount)) || waysOn(s, window.CV.currency).some(w => w !== 'transfer'));
-/** Steht im Text der Zahlungsinfo schon ein Konto, lässt es sich in die Felder übernehmen. */
+/** Verwendungszweck: Anfang nach Wahl, dahinter setzt die App immer die Nummer der Anmeldung, auf Wunsch auch den Namen. */
+function refBox() {
+  const clean = v => v.toUpperCase().replace(/[^A-Z0-9-]/g, ''), was = JSON.parse(saved).refPrefix || '', sent = (data.counts || {}).confirmed > 0, uk = LAND[landCode(window.CV_LAND)].pay === 'uk';
+  const out = el('b', { translate: 'no' }), old = el('p', { class: 'note warn', role: 'status', text: tf('In schon verschickten E-Mails steht noch „{*}“. Zahlungen damit erkennt der Kontoabgleich nicht mehr an der Nummer.', was) });
+  const draw = () => { const no = (draft.refPrefix ? draft.refPrefix + '-' : '') + '0042', full = no + (draft.refName === true ? ' Anna ' + T('Beispiel') : ''); // i18n-ok: Beispielname
+    out.textContent = uk && full.length > 18 ? no : full; old.hidden = !(was && sent && was !== draft.refPrefix); };
+  const i = text(() => draft.refPrefix, v => { draft.refPrefix = clean(v); draw(); }, { max: 10, ph: T('z. B. VPS27'), rule: 'refPrefix' }); i.addEventListener('blur', () => { i.value = draft.refPrefix; });
+  draw();
+  return el('div', { class: 'vw-sec pay-ref' }, el('h3', { text: T('Verwendungszweck') }),
+    help(T('Die Nummer der Anmeldung setzt die App immer von selbst dazu. Du musst sie nirgends eintragen.')),
+    field(T('Anfang des Verwendungszwecks'), el('div', { class: 'ref-row' }, i, el('span', { text: T('+ Nummer (automatisch)') })), T('Kurz und eindeutig für diese Con: höchstens 10 Buchstaben, Ziffern oder Bindestriche.')),
+    sw(T('Name dahinter setzen'), uk ? T('Vor- und Nachname der anmeldenden Person. Wird es länger als 18 Zeichen, bleibt es bei der Nummer.') : T('Vor- und Nachname der anmeldenden Person. Auf Rechnungen steht nur die Nummer.'), () => draft.refName === true, v => { draft.refName = v; }),
+    el('p', { class: 'ref-ex' }, T('So steht es bei Teilnehmenden:'), ' ', out), old);
+}
+/** Steht im Text der Zahlungsinfo schon ein Konto: in die Felder übernehmen bzw. Doppeltes aus dem Text nehmen. */
 function accountHint(t) {
-  // Konto im Text eingetippt: gleich zum Übernehmen anbieten. Nur den Hinweis neu zeichnen, nie die Felder: Sonst verschwindet beim Wechsel ins Feld „Kontoinhaber“ genau dieses Feld
-  const hint = el('div', { class: 'pay-found' }), draw = () => {
-    const found = accountIn(t.value); hint.replaceChildren(...(found && !draft.payIban && draft.payTransfer !== false ? [el('div', { class: 'warn' }, el('p', { style: 'margin:0 0 8px', text: tf('In deiner Zahlungsinfo steht schon ein Konto ({*}).', ibanText(found.iban)) }),
-      el('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: () => { Object.assign(draft, { payIban: ibanText(found.iban), payHolder: draft.payHolder || found.holder, payBic: draft.payBic || found.bic }); syncSave(); render(); } }, T('Übernehmen')))] : [])); hint.hidden = !hint.childElementCount;
+  // Nur den Hinweis neu zeichnen, nie die Felder: Sonst verschwindet beim Wechsel ins Feld „Kontoinhaber“ genau dieses Feld
+  const hint = el('div', { class: 'pay-found' }), refs = ['{Verwendungszweck}', '{Payment-Reference}']; // i18n-ok: Platzhalter
+  const without = () => withoutPayLines(t.value, { iban: draft.payIban, holder: draft.payHolder, bic: draft.payBic }, refs);
+  const warn = (msg, label, fn) => el('div', { class: 'warn' }, el('p', { style: label ? 'margin:0 0 8px' : 'margin:0', text: msg }), label ? el('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: fn }, label) : null);
+  const draw = () => {
+    const found = draft.payTransfer !== false && accountIn(t.value), own = String(draft.payIban || '').replace(/\s/g, '').toUpperCase(); let box = null;
+    if (found && !own) box = warn(tf('In deiner Zahlungsinfo steht schon ein Konto ({*}).', ibanText(found.iban)), T('Zur Überweisung übernehmen'), () => {
+      Object.assign(draft, { payIban: ibanText(found.iban), payHolder: draft.payHolder || found.holder, payBic: draft.payBic || found.bic }); draft.paymentText = without(); syncSave(); render(); });
+    else if (found && found.iban === own) box = accountIn(without()) ? warn(T('Deine Kontodaten stehen doppelt: oben bei „Überweisung“ und in diesem Text. Lösche sie hier, die App zeigt sie von selbst.'))
+      : warn(T('Deine Kontodaten stehen doppelt: oben bei „Überweisung“ und in diesem Text. Hier brauchst du sie nicht.'), T('Aus dem Text entfernen'), () => { t.value = draft.paymentText = without(); t.dispatchEvent(new Event('input')); toast(T('Entfernt. Bitte prüfen und speichern.'), 5000); });
+    hint.replaceChildren(...(box ? [box] : [])); hint.hidden = !box;
   };
   t.addEventListener('input', draw); draw(); return hint;
 }
@@ -963,10 +1002,10 @@ function accountBox() {
   const uk = kind === 'uk' || all || draft.paySort, us = kind === 'us' || all || draft.payRouting, eu = kind === 'iban' || all || draft.payIban;
   const iban = field('IBAN', inp('payIban', { maxlength: 42, placeholder: swiss ? 'CH00 0000 0000 0000 0000 0' : 'DE00 0000 0000 0000 0000 00', id: 'pay-iban' })), bic = field('BIC', inp('payBic', { maxlength: 11, id: 'pay-bic' }), swiss ? null : T('Innerhalb Europas nicht nötig.'), T('optional')); // i18n-ok: Muster einer IBAN
   const intl = !eu && el('details', { class: 'more' }, el('summary', { text: T('Für Zahlungen aus dem Ausland') }), el('div', { class: 'cols', style: 'margin-top:10px' }, iban, bic));
-  return el('div', { class: 'vw-sec pay-acc' }, el('h3', { text: eu && (cur === 'EUR' || swiss) ? T('Konto für QR-Code und Kopier-Knöpfe') : T('Konto für die Überweisung') }),
-    help(swiss ? T('Mit Konto und Anschrift bekommen Teilnehmende den Schweizer QR-Code: in der Mail und unter „Meine Anmeldung“. Betrag und Mitteilung sind schon drin.')
-      : cur === 'EUR' && eu ? T('Mit Konto bekommen Teilnehmende einen QR-Code für ihre Banking-App: in der Mail und unter „Meine Anmeldung“. Betrag und Verwendungszweck sind schon drin.')
-      : T('Teilnehmende können Empfänger, Konto, Betrag und Verwendungszweck kopieren. Den QR-Code gibt es nur für Überweisungen in Euro oder in der Schweiz.')),
+  return el('div', { class: 'vw-sec pay-acc' }, el('h3', { text: T('Kontodaten') }),
+    help(swiss ? T('Du trägst sie nur hier ein. Teilnehmende sehen sie in der Zusage und unter „Meine Anmeldung“, mit Schweizer QR-Code. Betrag und Verwendungszweck sind schon drin.')
+      : cur === 'EUR' && eu ? T('Du trägst sie nur hier ein. Teilnehmende sehen sie in der Zusage und unter „Meine Anmeldung“, mit QR-Code für die Banking-App. Betrag und Verwendungszweck sind schon drin.')
+      : T('Du trägst sie nur hier ein. Teilnehmende sehen sie in der Zusage und unter „Meine Anmeldung“ und können alles kopieren. Den QR-Code gibt es nur für Überweisungen in Euro oder in der Schweiz.')),
     el('div', { class: 'cols' }, field(T('Kontoinhaber'), inp('payHolder', { maxlength: 70, id: 'pay-holder' })),
       uk ? field('Sort Code', inp('paySort', { maxlength: 8, placeholder: '12-34-56', inputmode: 'numeric', id: 'pay-sort' })) : null, us ? field(T('Routingnummer'), inp('payRouting', { maxlength: 11, inputmode: 'numeric', id: 'pay-routing' })) : null, // i18n-ok: Sort Code heißt überall so
       uk || us ? field(T('Kontonummer'), inp('payAccount', { maxlength: 20, inputmode: 'numeric', id: 'pay-account' })) : null, eu ? [iban, bic] : null),
@@ -2144,7 +2183,7 @@ function reviewPage() {
   const st = inv.regState;
   if (st !== 'open') warn.push(st === 'disabled' ? T('Die Anmeldung ist ausgeschaltet – der Link in der Einladung zeigt nur „noch nicht offen“.') : st === 'before' ? T('Die Anmeldung öffnet erst später – bis dahin zeigt der Link nur einen Hinweis.') : st === 'closed' ? T('Der Anmeldeschluss ist vorbei – der Link zeigt nur einen Hinweis.') : T('Die Anmeldung ist gerade nicht offen.'));
   if (!s.privacyText && !s.privacyOff) warn.push(T('Es fehlt der Datenschutztext (Anmeldung einrichten › Texte).'));
-  if (priced && payOn() && !canPay(s)) warn.push(T('Es gibt Preise, aber keine Zahlungsinfo (Anmeldung einrichten › Texte).'));
+  if (priced && payOn() && !canPay(s)) warn.push(T('Es gibt Preise, aber noch keinen Zahlungsweg (Anmeldung einrichten › Zahlung).'));
   if (!inv.mailReady) warn.push(T('Der E-Mail-Versand ist nicht eingerichtet (Startseite › „E-Mail-Versand einrichten“).'));
   const today = Math.max(0, inv.mailLeft - inv.reserve);
   const late = () => !inv.mailReady || count() <= today ? '' : (today === 1 ? tf('Heute geht noch 1 Einladung raus, der Rest automatisch an den nächsten Tagen (Tagesgrenze {*}).', (inv.perDay + inv.reserve)) : tf('Heute gehen noch {*} Einladungen raus, der Rest automatisch an den nächsten Tagen (Tagesgrenze {*}).', today, (inv.perDay + inv.reserve)));
@@ -2170,7 +2209,7 @@ function reviewPage() {
     priced ? yes(T('Preise'), [s.dayGuests ? tf('Tagesgast {*}/Tag', euroTxt(s.prices.dayGuest)) : '', s.overnight ? (s.roomChoice === false || s.priceByType === false ? tf('Übernachtung {*}/Nacht', euroTxt(s.prices.night)) : T('Übernachtung je Zimmerart')) : ''].filter(Boolean).join(' · '), '#essen') : no(T('Preise'), 'alles kostenlos', '#essen'),
     s.infoText ? yes(T('Infotext'), T('steht oben auf der Anmeldeseite'), '#texte') : no(T('Infotext'), T('leer'), '#texte'),
     s.privacyOff ? yes(T('Datenschutztext'), T('abgeschaltet (private Veranstaltung)'), '#texte') : s.privacyText ? yes(T('Datenschutztext'), 'vorhanden', '#texte') : no(T('Datenschutztext'), 'fehlt', '#texte'),
-    priced && payOn() ? (canPay(s) ? yes(T('Zahlungsinfo'), 'vorhanden', '#texte') : no(T('Zahlungsinfo'), 'fehlt', '#texte')) : null,
+    priced && payOn() ? (canPay(s) ? yes(T('Zahlungswege'), 'vorhanden', '#zahlung') : no(T('Zahlungswege'), 'fehlt', '#zahlung')) : null,
   ].filter(Boolean);
   // Beispiel: die erste ausgewählte Person mit Namen
   const ex = () => { const g = R.guests && picked(R).find(x => x.firstName || x.lastName); return g ? { Vorname: g.firstName, Nachname: g.lastName } : R.example; };

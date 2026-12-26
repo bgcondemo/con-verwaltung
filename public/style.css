@@ -268,7 +268,7 @@ dialog .card{box-shadow:none;border:0}
 .imp-open{color:var(--mark);font-weight:600} /* Impressum: offene [Stellen] */
 
 /* Einstellungen der Con-Verwaltung: schlichte Felder und Haken in den Karten */
-.set-body select{min-height:44px;max-width:100%;padding:8px 12px;border-radius:12px;border:1px solid var(--border-strong);background:var(--bg);color:var(--text);font:inherit}
+.set-body select,.wiz select:not(.wiz-select){min-height:44px;max-width:100%;padding:8px 12px;border-radius:12px;border:1px solid var(--border-strong);background:var(--bg);color:var(--text);font:inherit}
 .set-body>:not(h3,p),.set-body .card{margin-top:0!important}
 .set-body label[for=currency]{font-weight:800;font-size:18px}
 @media (max-width:760px){.set-head:has(+ .set-wrap:not(.list)){display:none}} /* Handy, im Bereich: „‹ Alle Einstellungen“ oben genügt */

@@ -98,7 +98,7 @@ export function pinSections(k) {
     t = t || 'gruen'; const st = document.getElementById('con-theme'); if (!st || st.dataset.themeKey === t) return;
     const n = ++themeReq;
     try {
-      const css = await (await fetch('/c/' + SLUG + '/theme.css?t=' + encodeURIComponent(t))).text();
+      const css = await (await fetch('/c/' + SLUG + '/theme.css?t=' + encodeURIComponent(t), { cache: 'no-cache' })).text();
       if (n !== themeReq) return;
       st.textContent = css; st.dataset.themeKey = t;
       const meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.content = getComputedStyle(document.documentElement).getPropertyValue('--brand').trim() || meta.content;

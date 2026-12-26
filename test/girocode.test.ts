@@ -27,6 +27,19 @@ describe('IBAN', () => {
   });
 });
 
+describe('Doppeltes im Zahlungstext', () => {
+  const acc = { iban: ibanText(DE), holder: 'Spieleverein Musterstadt e. V.', bic: 'COBADEFFXXX' }, ref = 'VPS27-0042 Anna Beispiel';
+  const text = 'Bitte überweise den Betrag auf folgendes Konto.\n\nName: Spieleverein Musterstadt e. V.\n**IBAN:** ' + DE + '\nBIC: COBADEFFXXX\nVerwendungszweck: ' + ref + '\n\nFrist: 14 Tage.';
+  it('nur ganze Zeilen mit denselben Angaben fallen weg, alles andere bleibt', () => {
+    expect(web.withoutPayLines(text, acc, [ref])).toBe('Bitte überweise den Betrag auf folgendes Konto.\n\nFrist: 14 Tage.');
+    expect(web.withoutPayLines(text, null, [ref])).toBe(text.replace('\nVerwendungszweck: ' + ref, '')); // kein Konto eingetragen: die Kontozeilen bleiben
+    expect(web.withoutPayLines(text, { ...acc, iban: AT }, [])).toBe(text); // anderes Konto: nichts anfassen
+    const satz = 'Bitte an ' + ibanText(DE) + ' (Spieleverein) überweisen.'; expect(web.withoutPayLines(satz, acc, [ref])).toBe(satz);
+    for (const t of ['', 'Bar vor Ort', 'Name: Spieleverein Musterstadt e. V.']) expect(web.withoutPayLines(t, acc, [ref]), t).toBe(t);
+    expect(web.withoutPayLines('- Sort Code: 12-34-56\n- Account number: 12345678', { holder: 'X', account: '12345678', sort: '12-34-56' }, [])).toBe('');
+  });
+});
+
 describe('Inhalt des Codes', () => {
   it('entspricht dem Aufbau der Norm, Betrag auf den Cent', () => {
     expect(giroText(konto, 4200, 'DEMO-0042 Anna Beispiel')).toBe(['BCD', '002', '1', 'SCT', 'COBADEFFXXX', 'Spieleverein Musterstadt e. V.', DE, 'EUR42.00', '', '', 'DEMO-0042 Anna Beispiel'].join('\n'));

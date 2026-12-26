@@ -2,7 +2,7 @@
 const T = s => (window.CV && window.CV.T ? window.CV.T(s) : s);
 const $ = id => document.getElementById(id);
 const q = new URLSearchParams(location.search);
-const el = (tag, attrs, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs || {})) { if (k === 'text') e.textContent = v; else if (v != null) e.setAttribute(k, v); } e.append(...kids.flat().filter(x => x != null)); return e; };
+const el = (tag, attrs, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs || {})) { if (k === 'text') e.textContent = v; else if (v != null) e.setAttribute(k, v); } e.append(...kids.flat(Infinity).filter(x => x != null)); return e; };
 if (q.get('nr') || q.get('code')) { // über Link oder QR-Code gekommen: Adresse zeigen (ein Angreifer könnte eine andere Seite verlinken)
   $('nr').value = q.get('nr') || ''; $('code').value = q.get('code') || '';
   const v = $('via'); v.hidden = false;

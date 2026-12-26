@@ -3,7 +3,7 @@
 const ALL = ['DE', 'AT', 'CH', 'GB', 'US', 'XX'], EU = ['DE', 'AT'];
 export const RECHTSPUNKTE = [
   { land: ALL, title: 'Texte und Vorlagen', text: 'Datenschutz, Kontaktseite, Stornoregel und Mails: Passen sie zu eurer Veranstaltung und sind sie vollständig?' },
-  { land: ['DE', 'AT', 'CH', 'GB', 'XX'], title: 'Pauschalreise', text: 'Übernachtung und Programm (oder Verpflegung) aus einer Hand können rechtlich eine Pauschalreise sein. Dann braucht ihr eine Insolvenzabsicherung und müsst vor der Buchung ein Formblatt zeigen. Die Fragen dazu stehen in der Verwaltung jeder Con unter „Rechtliches“.' },
+  { land: ['DE', 'AT', 'CH', 'GB', 'XX'], title: 'Pauschalreise', text: 'Übernachtung und Beförderung aus einer Hand sind rechtlich meist eine Pauschalreise, Übernachtung mit einem beworbenen Programm kann eine sein. Dann braucht ihr eine Insolvenzabsicherung und müsst vor der Buchung ein Formblatt zeigen. Die Fragen dazu stehen in der Verwaltung jeder Con unter „Rechtliches“.' },
   { land: ['US'], title: 'Seller of Travel', text: 'Einige Bundesstaaten verlangen eine Registrierung, wenn ihr Übernachtungen oder Reiseleistungen verkauft. Bitte für den Ort der Con und eure Teilnehmenden klären.' },
   { land: ['DE', 'AT', 'GB'], title: 'Kein Widerrufsrecht', text: 'Die App sagt bei kostenpflichtigen Cons, dass kein Widerrufsrecht besteht, weil Termin und Leistung feststehen. Ob das für euer Angebot stimmt, bitte prüfen lassen.' },
   { land: ['DE', 'AT', 'CH', 'GB', 'XX'], title: 'Steuern auf der Rechnung', text: 'Steuersatz, Steuerbefreiung und Hinweistext hängen von eurer Rechtsform und der Leistung ab. Unterkunft, Verpflegung und Programm können verschiedene Steuersätze haben.' },

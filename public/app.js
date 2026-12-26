@@ -5,7 +5,7 @@ import { tfaSetup } from './zwei-faktor.js';
 import { loadChecks, showChecks } from './pruefung.js';
 import { askTemplate, templateFor, templateMark, templateNote } from './vorlagen-hinweis.js';
 import { landOf } from './laender.js';
-import { landFacts, landRechtSection, landSelect } from './land-recht.js';
+import { draftNote, landFacts, landRechtSection, landSelect } from './land-recht.js';
 import { instanceSections } from './verwaltung-instanz.js';
 import { protokollSection } from './verwaltung-protokoll.js';
 import { statsSection } from './kennzahlen.js';
@@ -35,7 +35,7 @@ function el(tag, attrs, ...kids) {
     else if (k === 'checked') n.checked = !!v;
     else n.setAttribute(k, v === true ? '' : v);
   }
-  for (const kid of kids.flat()) if (kid != null && kid !== false) n.append(kid);
+  for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) n.append(kid);
   return n;
 }
 async function api(path, body, again) {
@@ -450,7 +450,7 @@ function settingsSections() {
     { id: 'allgemein', ic: '🏷️', title: 'Name & Farbschema', sub: 'Name der Seite, Währung, Farben der Startseite', render: () => el('div', { class: 'vw-sec' }, viewOnly(nameCard()), viewOnly(currencyCard()), themeCard()) },
     { id: 'sprache', ic: '🌐', title: 'Sprache · Language', sub: 'Voreingestellte Sprache und Zeitformat für alle', render: () => el('div', { style: 'display:grid;gap:16px' }, viewOnly(langCard()), viewOnly(timeCard())) },
     landRechtSection(kit),
-    { id: 'impressum', ic: '⚖️', title: LAW.page, sub: LAW.pageMust ? 'Pflichtangaben für Startseite, Pinnwand und Anmeldung' : 'Wer hinter den Seiten steht und wie man euch erreicht', render: () => viewOnly(impressumCard()) },
+    { id: 'impressum', ic: '📄', title: LAW.page, sub: LAW.pageMust ? 'Pflichtangaben für Startseite, Pinnwand und Anmeldung' : 'Wer hinter den Seiten steht und wie man euch erreicht', render: () => viewOnly(impressumCard()) },
     ...instanceSections(kit),
     guvSection(kit), finanzamtSection(kit), statsSection(kit), backupSection(kit), incidentSection(kit), reportSection(kit),
     { id: 'zahlungen', ic: '🧾', title: 'Zahlungsunterlagen', sub: 'Zahlungen aus gelöschten Anmeldungen', render: paymentsCard, real: true },
@@ -583,7 +583,7 @@ let themeShown = '';
 async function applyStartTheme(t) {
   t = t || 'gruen'; if (t === themeShown) return;
   try {
-    const css = await (await fetch('/api/theme.css?t=' + encodeURIComponent(t))).text();
+    const css = await (await fetch('/api/theme.css?t=' + encodeURIComponent(t), { cache: 'no-cache' })).text();
     let st = document.getElementById('con-theme');
     if (!st) { st = document.createElement('style'); st.id = 'con-theme'; document.head.append(st); }
     st.textContent = css; themeShown = t;
@@ -626,7 +626,7 @@ function landCard() {
         if (cur && cur !== status.currency && !status.currencyLocked) await api('admin/currency', { currency: cur });
         location.reload(); // Land und Währung stecken in allen Texten der Seite
       } catch (err) { toast(err.message, 6000); e.target.disabled = false; }
-    }), chosen ? landFacts(el, code) : null,
+    }), ...(chosen ? [landFacts(el, code)] : []), draftNote(el), // ohne Wahl nichts: replaceChildren schriebe sonst „null“ hin
     el('p', { class: 'help', text: 'Die Währung stellt sich passend um, solange noch keine Zahlung gebucht ist. Mehr dazu steht unter Einstellungen › Land & Recht.' }));
   draw(false); api('admin/land').then(r => draw(r.chosen)).catch(() => {});
   return box;

@@ -1,3 +1,5 @@
+import { note } from './module/protokoll/protokoll';
+import { adjustTexts, otherTexts } from './sicherung-texte';
 import type { Env } from './env';
 import { isDemo } from './demo/demo-basis';
 import { ApiError, json, readBody } from './http';
@@ -11,6 +13,8 @@ import pkg from '../package.json';
  */
 const VERSION: string = pkg.version;
 export const KEEP_DAYS = 7;
+/** Auf Wunsch (Einstellung „backup_monthly“) bleibt zusätzlich die letzte nächtliche Sicherung jedes Monats. */
+export const KEEP_MONTHS = 6;
 const DAY = 864e5, CHUNK = 200;
 /** Nie in der Sicherung: Sitzungen und Sperren, Zugänge der Admins, Protokoll, Zählwerke und die Sicherung selbst. */
 const SKIP = new Set(['d1_migrations', 'backups', 'backup_parts', 'trash', 'erased', 'incidents', 'lockouts', 'sessions', 'account_sessions', 'person_sessions', 'pin_resets',
@@ -20,7 +24,7 @@ const SKIP = new Set(['d1_migrations', 'backups', 'backup_parts', 'trash', 'eras
 /** In der Sicherung, aber nie zurückgespielt: Rechnungen und Zahlungsverlauf sind unveränderlich und gehen weiter. */
 const LEDGER = new Set(['invoices', 'invoice_counters', 'payment_events', 'payment_records', 'finance_holds']);
 /** Einstellungen, die beim Zurückspielen bleiben, wie sie sind (sonst ginge z. B. der E-Mail-Versand auf einen alten Stand). */
-const KEEP_SETTINGS = "('mail', 'vapid', 'public_origin', 'currency', 'currency_locked', 'cron_ms', 'github_repo', 'update_dismissed', 'turbo_until', 'demo_seeded')";
+const KEEP_SETTINGS = "('mail', 'vapid', 'public_origin', 'currency', 'currency_locked', 'cron_ms', 'github_repo', 'update_dismissed', 'turbo_until', 'demo_seeded', 'backup_monthly')";
 const q = (n: string) => '"' + n.replace(/"/g, '""') + '"';
 const fail = (status: number, msg: string): never => { throw new ApiError(status, msg); };
 
@@ -58,13 +62,58 @@ export async function backupTick(env: Env, at: number) {
   if (m !== 2 || isDemo(env)) return; // höchstens einmal je Stunde nachsehen
   const last = await env.DB.prepare("SELECT MAX(created_ms) AS ms FROM backups WHERE kind = 'auto'").first<{ ms: number | null }>();
   if (last?.ms && (at - last.ms < 20 * 36e5 || (h > 4 && at - last.ms < 30 * 36e5))) return;
-  if (!(await env.DB.prepare('SELECT 1 AS x FROM cons LIMIT 1').first())) return; // noch nichts eingerichtet
-  await createBackup(env, 'auto', at);
+  // Ohne Con gibt es nichts zu sichern – aufgeräumt wird trotzdem, sonst blieben die Sicherungen einer gelöschten letzten Con für immer
+  if (await env.DB.prepare('SELECT 1 AS x FROM cons LIMIT 1').first()) await createBackup(env, 'auto', at);
+  const old = at - TRASH_DAYS * DAY;
   await env.DB.batch([
-    env.DB.prepare('DELETE FROM backups WHERE created_ms < ?').bind(at - KEEP_DAYS * DAY),
-    env.DB.prepare('DELETE FROM trash WHERE deleted_ms < ?').bind(at - TRASH_DAYS * DAY),
-    env.DB.prepare('DELETE FROM erased WHERE at_ms < ?').bind(at - (KEEP_DAYS + 90) * DAY), // so alte Dateien spielt niemand mehr zurück
+    dropOldStmt(env, at, await monthlyOn(env)),
+    // Aus dem Papierkorb gefallen heißt endgültig weg, auch für ältere Sicherungen
+    env.DB.prepare('INSERT INTO erased (id, at_ms) SELECT id, ?1 FROM trash WHERE deleted_ms < ?2 AND id NOT IN (SELECT id FROM registrations) ON CONFLICT(id) DO NOTHING').bind(at, old),
+    env.DB.prepare('DELETE FROM trash WHERE deleted_ms < ?').bind(old),
+    env.DB.prepare('DELETE FROM erased WHERE at_ms < ?').bind(at - (KEEP_MONTHS * 31 + 90) * DAY), // so alte Dateien spielt niemand mehr zurück
   ]);
+  await scrubBackups(env, at);
+}
+/* ---------- Monatssicherungen ---------- */
+export const monthlyOn = async (env: Env) => !!(await env.DB.prepare("SELECT 1 AS x FROM settings WHERE key = 'backup_monthly'").first());
+const month = (c: string) => `strftime('%Y-%m', ${c} / 1000, 'unixepoch')`;
+/** Weg fällt alles, was älter als 7 Tage ist – mit Monatssicherungen außer der jeweils letzten nächtlichen eines Monats, höchstens 6 Monate lang. */
+function dropOldStmt(env: Env, at: number, monthly: boolean) {
+  const from = new Date(at); from.setUTCMonth(from.getUTCMonth() - KEEP_MONTHS);
+  return env.DB.prepare(`DELETE FROM backups WHERE created_ms < ?1 AND id NOT IN (SELECT m.id FROM backups m WHERE ?2 = 1 AND m.kind = 'auto' AND m.created_ms >= ?3
+    AND NOT EXISTS (SELECT 1 FROM backups x WHERE x.kind = 'auto' AND x.created_ms > m.created_ms AND ${month('x.created_ms')} = ${month('m.created_ms')}))`).bind(at - KEEP_DAYS * DAY, monthly ? 1 : 0, from.getTime());
+}
+/** Wert einer Spalte in einer gesicherten Zeile (p = backup_parts, j = Zeile). */
+const cell = (c: string, p = 'p', j = 'j') => `json_extract(${j}.value, '$[' || (SELECT key FROM json_each(${p}.cols) WHERE value = '${c}') || ']')`;
+/**
+ * Gelöschtes auch aus den aufgehobenen Sicherungen entfernen (nicht erst beim Zurückspielen aussortieren):
+ *  - Anmeldungen und Konten, die auf Wunsch oder endgültig gelöscht wurden: ihre Zeilen fallen heraus.
+ *  - Eine gelöschte Con mit Anmeldungen oder Pinnwand-Namen: Monatssicherungen damit fallen ganz weg, sobald auch die täglichen sie nicht mehr kennen.
+ */
+async function scrubBackups(env: Env, at: number) {
+  const gone = 'IN (SELECT id FROM erased)', week = at - KEEP_DAYS * DAY;
+  const cut = (tbl: string, bad: string) => env.DB.prepare(`UPDATE backup_parts AS p SET data = (SELECT json_group_array(json(j.value)) FROM json_each(p.data) j WHERE NOT COALESCE(${bad}, 0))
+    WHERE p.tbl = '${tbl}' AND EXISTS (SELECT 1 FROM json_each(p.data) j WHERE ${bad})`);
+  const r = await env.DB.batch([
+    env.DB.prepare(`DELETE FROM backups WHERE created_ms < ?1 AND id IN (SELECT p.backup_id FROM backup_parts p, json_each(p.data) j WHERE p.tbl IN ('registrations', 'people')
+      AND ${cell('con_id')} NOT IN (SELECT id FROM cons)
+      AND ${cell('con_id')} NOT IN (SELECT ${cell('id', 'q', 'k')} FROM backup_parts q JOIN backups d ON d.id = q.backup_id, json_each(q.data) k WHERE q.tbl = 'cons' AND d.created_ms >= ?1))`).bind(week),
+    // zuerst, was über die Personen gefunden wird
+    cut('cook_entries', `${cell('who')} IN (SELECT 'r:' || ${cell('id', 'q', 'k')} FROM backup_parts q, json_each(q.data) k WHERE q.backup_id = p.backup_id AND q.tbl = 'registrants' AND ${cell('registration_id', 'q', 'k')} ${gone})`),
+    ...['mailing_recipients', 'access_mails', 'bank_bookings', 'registrants'].map(t => cut(t, `${cell('registration_id')} ${gone}`)),
+    ...['registrations', 'accounts'].map(t => cut(t, `${cell('id')} ${gone}`)),
+  ]);
+  if (r.slice(1).some(x => x.meta.changes)) await env.DB.prepare(`UPDATE backups SET bytes = (SELECT COALESCE(SUM(length(CAST(data AS BLOB))), 0) FROM backup_parts WHERE backup_id = backups.id),
+    row_count = (SELECT COALESCE(SUM(json_array_length(data)), 0) FROM backup_parts WHERE backup_id = backups.id) WHERE ready = 1`).run();
+}
+/** Schalter „Zusätzlich je eine Sicherung pro Monat“: Die Datenschutzhinweise nennen danach gleich die neue Frist (sicherung-texte.ts). */
+export async function setMonthly(env: Env, on: boolean) {
+  const was = await monthlyOn(env);
+  if (on) await env.DB.prepare("INSERT INTO settings (key, value) VALUES ('backup_monthly', '1') ON CONFLICT(key) DO UPDATE SET value = excluded.value").run();
+  else await env.DB.batch([env.DB.prepare("DELETE FROM settings WHERE key = 'backup_monthly'"), dropOldStmt(env, Date.now(), false)]);
+  const adjusted = await adjustTexts(env, on, was !== on);
+  for (const c of adjusted) note(env, 'Datenschutzhinweis angepasst: „' + c.name + '“');
+  return json({ ...await backupList(env, true), adjusted });
 }
 export const TRASH_DAYS = 30;
 /** Nach einem Löschschritt: Ältere Sicherungen enthielten die Daten noch. Sie fallen weg, die nächste entsteht innerhalb einer Stunde. */
@@ -78,9 +127,11 @@ export const erasedStmt = (env: Env, id: string) => env.DB.prepare('INSERT INTO 
 /* ---------- Verwaltung (nur Admins) ---------- */
 const row = async (env: Env, id: string) => (await env.DB.prepare('SELECT * FROM backups WHERE id = ? AND ready = 1').bind(id).first<{ id: string; created_ms: number; kind: string; version: string }>()) || fail(404, 'Diese Sicherung gibt es nicht mehr.');
 
-export async function listBackups(env: Env, owner = true) {
+export const listBackups = async (env: Env, owner = true) => json(await backupList(env, owner));
+async function backupList(env: Env, owner: boolean) {
   const { results } = await env.DB.prepare('SELECT id, created_ms AS atMs, kind, version, bytes, row_count AS rows FROM backups WHERE ready = 1 ORDER BY created_ms DESC').all();
-  return json({ backups: results, keepDays: KEEP_DAYS, owner });
+  const monthly = await monthlyOn(env);
+  return { backups: results, keepDays: KEEP_DAYS, keepMonths: KEEP_MONTHS, monthly, texts: monthly ? await otherTexts(env) : [], owner };
 }
 export async function backupNow(env: Env, owner: boolean) {
   const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM backups WHERE kind IN ('hand', 'vorher', 'datei')").first<{ n: number }>();
@@ -118,7 +169,7 @@ export async function restoreBackup(env: Env, id: string) {
   const from = `FROM backup_parts p, json_each(p.data) j WHERE p.backup_id = ?1 AND p.tbl = ?2`;
   const del: D1PreparedStatement[] = [], ins: D1PreparedStatement[] = [];
   for (const t of jobs) {
-    const cols = saved.get(t.name), keep = t.name === 'settings' ? ` AND key NOT IN ${KEEP_SETTINGS}` : '';
+    const cols = saved.get(t.name), keep = t.name === 'settings' ? ` AND key NOT IN ${KEEP_SETTINGS}` : t.name === 'invite_optout' ? ' AND 0' : ''; // wer Einladungen abbestellt hat, bleibt abbestellt
     if (!cols) { // gab es damals nicht oder war leer: leeren, außer die Tabelle kam erst mit einem Update dazu
       del.push(env.DB.prepare(`DELETE FROM ${q(t.name)} WHERE 1${keep}`)); continue;
     }
@@ -132,6 +183,8 @@ export async function restoreBackup(env: Env, id: string) {
   await env.DB.batch([
     env.DB.prepare('PRAGMA defer_foreign_keys = ON'), ...del, ...ins,
     // Auf Wunsch Gelöschtes bleibt gelöscht; was wieder da ist, braucht keinen Platz mehr im Papierkorb
+    env.DB.prepare("DELETE FROM cook_entries WHERE who IN (SELECT 'r:' || id FROM registrants WHERE registration_id IN (SELECT id FROM erased))"),
+    env.DB.prepare('DELETE FROM mailing_recipients WHERE registration_id IN (SELECT id FROM erased)'),
     env.DB.prepare('DELETE FROM registrants WHERE registration_id IN (SELECT id FROM erased)'),
     env.DB.prepare('DELETE FROM registrations WHERE id IN (SELECT id FROM erased)'),
     env.DB.prepare('UPDATE registrants SET account_id = NULL WHERE account_id IN (SELECT id FROM erased)'),

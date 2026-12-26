@@ -16,7 +16,7 @@ const NUR_ADMIN = ['GET orga/anmeldung/kontoabgleich', 'GET orga/datenschutz', '
   'POST ' + REG + '/auskunft/senden', 'POST ' + REG + '/buchung', 'POST ' + REG + '/buchung/vorschau', 'POST ' + REG + '/eingang'];
 const AUCH_ORGA = ['GET orga/anmeldung', 'GET orga/anmeldung/liste', 'GET orga/anmeldung/csv', 'GET orga/people', 'GET orga/kueche', 'GET orga/rundmail', 'POST orga/messages', 'POST orga/programm',
   'POST orga/rooms', 'POST orga/mealpolls', 'POST orga/people/create', 'POST orga/qr', 'POST ' + REG, 'POST ' + REG + '/delete'];
-const NUR_HAUPTADMIN = ['GET admin/sicherung/datei', 'POST admin/admins/add', 'POST admin/admins/delete', 'POST admin/admins/relink', 'POST admin/sicherung/hochladen', 'POST admin/sicherung/loeschen', 'POST admin/sicherung/zurueck'];
+const NUR_HAUPTADMIN = ['GET admin/sicherung/datei', 'POST admin/admins/add', 'POST admin/admins/delete', 'POST admin/admins/relink', 'POST admin/sicherung/hochladen', 'POST admin/sicherung/monatlich', 'POST admin/sicherung/loeschen', 'POST admin/sicherung/zurueck'];
 const AUCH_ADMIN = ['GET admin/admins', 'GET admin/sicherung', 'GET admin/konten', 'GET admin/guv', 'GET admin/euer', 'GET admin/finanzamt', 'GET admin/mail', 'GET admin/stoerungen', 'GET admin/leistung', 'GET admin/impressum', 'POST cons', 'POST cons/status', 'POST cons/delete'];
 
 it('Rechte: Gast, Orga-Link, Admin und Haupt-Admin kommen genau an ihre Schnittstellen', async () => {

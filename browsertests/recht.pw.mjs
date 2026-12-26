@@ -8,13 +8,13 @@ const eigene = async set => { const slug = 'rw-' + id().toLowerCase(), d = n => 
   await api('c/' + slug + '/orga/anmeldung/einstellungen', { enabled: true, privacyText: 'Datenschutz', dayGuests: true, overnight: false, meals: { offered: false }, prices: { dayGuest: 1999 }, admission: 'auto', refPrefix: 'RW', ...set }, admin()); return slug; };
 
 test('Zahlungswege: einschalten, Fehler steht am Feld, Teilnehmende sehen alle Wege mit dem richtigen Betrag', async ({ open }) => {
-  const slug = await eigene(), p = await open('admin', '/c/' + slug + '/verwaltung#texte'), w = p.locator('.card.pay-ways'), way = k => w.locator('.way[data-rule=' + k + ']');
-  await expect(way('payTransfer').getByRole('switch')).toBeChecked(); await expect(way('payPaypal').getByRole('switch')).not.toBeChecked();
+  const slug = await eigene(), p = await open('admin', '/c/' + slug + '/verwaltung#zahlung'), w = p.locator('.card.pay-ways'), way = k => w.locator('.way[data-rule=' + k + ']');
+  await expect(way('payTransfer').getByRole('switch').first()).toBeChecked(); await expect(way('payPaypal').getByRole('switch')).not.toBeChecked();
   await way('payPaypal').getByRole('switch').click(); await w.locator('[data-rule=paypalTo]').fill('Mein Verein'); await expect(w).toContainText('nur Buchstaben und Ziffern');
   await w.locator('[data-rule=paypalTo]').fill('https://paypal.me/MeinVerein'); await expect(w).not.toContainText('nur Buchstaben und Ziffern'); await expect(w.locator('a[href="https://paypal.me/MeinVerein/42.50EUR"]')).toBeVisible();
   await way('payWero').getByRole('switch').click(); await w.locator('[data-rule=weroTo]').fill('0170 1234567');
   await way('payOther').getByRole('switch').click(); await w.locator('[data-rule="other:0:name"]').fill('Bar'); await w.locator('[data-rule="other:0:info"]').fill('Am Einlass'); await clean(p);
-  await way('payTransfer').getByRole('switch').click(); await expect(p.locator('#pay-iban')).toHaveCount(0);
+  await way('payTransfer').getByRole('switch').first().click(); await expect(p.locator('#pay-iban')).toHaveCount(0);
   await p.locator('#save').click(); await expect.poll(async () => (await api('c/' + slug + '/orga/anmeldung', undefined, admin())).settings.payOther).toBe(true);
 
   const day = (await api('c/' + slug + '/anmeldung')).con.firstDay, r = await api('c/' + slug + '/anmeldung', { email: 'zahl@example.org', inviteOk: false, persons: ['Kai', 'Kim'].map(firstName => ({ firstName, lastName: 'Zahl', stay: 'day', days: [day] })) });
@@ -70,4 +70,35 @@ test('USA auf Englisch: „sales tax“ statt „VAT“ in der Auswertung; ander
   const p = await open('admin', V + '#ausgaben', { lang: 'en' }); await p.waitForTimeout(600);
   const word = land => p.evaluate(async l => { const old = window.CV_LAND; window.CV_LAND = l; const x = (await import('/guv.js')).categories().vat; window.CV_LAND = old; return x; }, land);
   expect(await word('US')).toMatch(/sales tax/i); expect(await word('GB')).toMatch(/VAT/);
+});
+
+test('Land & Recht: Überweisung und weitere Zahlungswege je Land; „Entwurf, nicht rechtlich geprüft“ steht auch bei Deutschland', async ({ open }) => {
+  const p = await open('admin', '/#/einstellungen/land'), sel = p.locator('#land'), facts = p.locator('.land-facts'), seen = { DE: ['IBAN und BIC', 'PayPal, Wero'], AT: ['IBAN und BIC', 'PayPal, Wero'], CH: ['IBAN und BIC', 'TWINT'], GB: ['Sort Code', 'PayPal'], US: ['Routing-Nummer', 'Venmo'], XX: ['alle Kontoarten', 'in Euro auch Wero'] };
+  for (const [land, words] of Object.entries(seen)) {
+    await sel.selectOption(land); for (const w of [...words, 'in jeder Con unter Zahlung']) await expect(facts).toContainText(w);
+    await expect(p.locator('.note', { hasText: 'nicht rechtlich geprüft' })).toBeVisible();
+  }
+});
+
+test('Pauschalreise: Jugendherberge spricht dagegen, Kreuzfahrt dafür, jede Antwort zeigt echte Fragen, in jedem Land', async ({ open }) => {
+  const slug = await eigene();
+  for (const [land, exempt] of [['DE', ['occasional', 'nonprofit', 'closed']], ['AT', ['occasional', 'nonprofit', 'closed']], ['GB', ['occasional', 'nonprofit', 'closed']], ['CH', ['occasional']]]) {
+    const p = await open('admin', '/logo.svg');
+    await p.route('**/api/sprache.js*', async r => { const a = await r.fetch(); await r.fulfill({ response: a, body: (await a.text()).replace(/CV_LAND="[A-Z]{2}"/, 'CV_LAND="' + land + '"') }); });
+    await p.goto('/c/' + slug + '/verwaltung#rechtliches');
+    const card = p.locator('.card', { has: p.locator('h3', { hasText: 'Pauschalreise' }) }), opt = key => card.locator('.seg', { has: p.locator('input[name=travel-' + key + ']') });
+    const say = (key, yes) => opt(key).locator('label', { hasText: yes ? 'Ja' : 'Nein' }).click();
+    const ok = async t => { await expect(card.locator('.note').first()).toContainText(t); await expect(card).not.toContainText('[object'); await expect(card).not.toContainText('undefined'); };
+    // Jugendherberge: eigene Anreise, kein festes Programm
+    await say('stay', true); await ok('übrigen Fragen'); await say('transport', false); await ok('übrigen Fragen'); await say('extras', false); await ok('einzige Reiseleistung'); await expect(opt('occasional')).toHaveCount(0);
+    // Extras als Nebensache, dann als Hauptsache
+    await say('extras', true); await ok('übrigen Fragen'); await say('major', false); await ok('nur Nebensache'); await say('major', true); await ok('übrigen Fragen');
+    // Schiff: Die Frage nach Extras entfällt
+    await say('transport', true); await expect(opt('extras')).toHaveCount(0); await ok('übrigen Fragen');
+    for (const k of exempt) { await ok('übrigen Fragen'); await say(k, true); }
+    await ok('Spricht gegen die Pflichten'); await say(exempt.at(-1), false); await ok('zwei verschiedene Reiseleistungen');
+    // Tagesfahrt ohne Übernachtung
+    await say('stay', false); await say('extras', true); await say('major', true); await say('short', true); await ok('Kurze Tagesreisen');
+    await clean(p); await p.close();
+  }
 });

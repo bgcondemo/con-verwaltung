@@ -20,7 +20,17 @@ Alle Befehle im Projektverzeichnis ausführen.
 python3 druck/build_pdfs.py https://<instanz>/c/<kurz-adresse> --kontakt "Anna, Ben oder Chris"
 ```
 
-Die vier Anleitungen in `docs/` entstehen mit `druck/anleitung_veranstalter.py`, `druck/anleitung_admins.py`, `druck/guide_organisers_en.py` und `druck/guide_admins_en.py` und werden eingecheckt.
+Die vier Anleitungen in `docs/` (Veranstalter und Admins, je Deutsch und Englisch) entstehen mit **einem Befehl**, bei jeder neuen Version:
+
+```bash
+npm run anleitungen
+```
+
+Er startet die Demo-Con auf Port 8799, nimmt alle Bilder neu auf (rund eine Minute, nur erfundene Personen) und erzeugt daraus die PDFs. Nicht gleichzeitig mit `npm run test:browser` starten, beide nutzen denselben Port. Ist Chromium schon installiert: `PW_CHROMIUM=/usr/bin/chromium` davorsetzen. Die PDFs werden eingecheckt, die Bilder (`druck/bilder/`) nicht.
+
+- `druck/bilder.pw.mjs`: Liste der Bilder. Einzelne neu aufnehmen: `NUR=zahlung,h-neu`, nur eine Sprache: `SPRACHEN=de`.
+- `druck/anleitung_teile.py`: gemeinsame Abschnitte (Pinnwand, Updates) und die Bild-Hilfe.
+- `druck/rechte.py`: Übersicht „Wer darf was“ in allen vier Anleitungen. Neue Funktion oder geändertes Recht: hier eine Zeile ergänzen.
 
 Mit `--orga-link "https://<instanz>/c/<kurz-adresse>?admin=…"` kommt ein Orga-Link als QR-Code auf die Orga-Hinweise – das Blatt ist dann ein Schlüssel. Die PDFs landen in `druck/` und werden nicht eingecheckt. Benötigt Python mit `reportlab` und `Pillow` sowie die Noto-Schriften.
 

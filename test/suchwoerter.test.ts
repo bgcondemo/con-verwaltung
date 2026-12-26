@@ -13,7 +13,7 @@ it('jeder Bereich der Verwaltung hat deutsche und englische Suchwörter', () => 
   for (const [id, w] of Object.entries(SECTION_WORDS as Record<string, any>)) if (id !== 'spiele') expect(!!w.de && !!w.en, id).toBe(true);
 });
 it('ausgeschaltetes Modul: seine Wörter führen nicht in einen Bereich ohne die Funktion', () => {
-  expect(wordsFor('texte')).toContain('IBAN'); expect(wordsFor('texte', { zahlung: false })).not.toContain('IBAN');
+  expect(wordsFor('zahlung')).toContain('IBAN'); expect(wordsFor('texte')).not.toContain('IBAN'); expect(wordsFor('zahlung')).toContain('payment');
   expect(wordsFor('anmeldungen', { zahlung: false })).not.toMatch(/refund|Rückzahlung/); expect(wordsFor('anmeldungen', { zahlung: false })).toContain('waiting list');
   expect(MODULE_WORDS.zahlung).toMatch(/IBAN.*refund/);
 });

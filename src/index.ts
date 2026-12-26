@@ -103,7 +103,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       const svg = ca[2] === 'icon.svg';
       return new Response(svg ? (isDemo(env) ? withDemoBadge(iconSvg(t)) : iconSvg(t)) : themeCss(t), { headers: {
         'content-type': svg ? 'image/svg+xml' : 'text/css; charset=utf-8',
-        'cache-control': url.searchParams.get('t') ? 'public, max-age=86400' : 'no-cache' } });
+        'cache-control': svg && url.searchParams.get('t') ? 'public, max-age=86400' : 'no-cache' } }); // Farben nie aus der Zeit vor einem Update
     }
     const cp = url.pathname.match(/^\/c\/([a-z0-9-]{3,40})(\/verwaltung|\/anmeldung|\/kueche)?\/?$/);
     if (cp) {

@@ -15,7 +15,7 @@ import { reiseInfo, reiseLuecken, reiseText } from '../../../public/pauschalreis
 export interface Travel {
   /** '' = noch nicht geprüft, 'nein' = keine Pauschalreise, 'ja' = Pauschalreise mit Pflichtangaben */
   status: '' | 'nein' | 'ja';
-  answers: Partial<Record<'services' | 'short' | 'occasional' | 'nonprofit' | 'closed', boolean>>;
+  answers: Partial<Record<(typeof ANSWERS)[number], boolean>>;
   /** Deutschland: keine Zahlung vor dem Ende der Con, keine Beförderung → keine Absicherung nötig */
   noAdvance: boolean;
   organiser: string; insurerName: string; insurerAddress: string; insurerPhone: string; insurerEmail: string; certificate: string; contact: string;
@@ -25,7 +25,8 @@ export interface TravelInfo { title: string; intro: string[]; facts: [string, st
 export type Withdrawal = 'auto' | 'own' | 'off';
 export const EMPTY_TRAVEL: Travel = { status: '', answers: {}, noAdvance: false, organiser: '', insurerName: '', insurerAddress: '', insurerPhone: '', insurerEmail: '', certificate: '', contact: '', minPeople: null, minUntil: '', mobility: '', entry: '' };
 const TEXT: [keyof Travel, number][] = [['organiser', 120], ['insurerName', 120], ['insurerAddress', 200], ['insurerPhone', 60], ['insurerEmail', 120], ['certificate', 300], ['contact', 200], ['mobility', 400], ['entry', 600]];
-const ANSWERS = ['services', 'short', 'occasional', 'nonprofit', 'closed'] as const;
+/** Fragen aus public/laender.js (REISE_FRAGEN); die frühere Sammelfrage „services“ (0.92.0) fällt beim Speichern weg. */
+const ANSWERS = ['stay', 'transport', 'extras', 'major', 'short', 'occasional', 'nonprofit', 'closed'] as const;
 
 export function travelIn(v: unknown, old: Travel | undefined, con: ConRow): Travel {
   if (v === undefined) return old ?? EMPTY_TRAVEL;

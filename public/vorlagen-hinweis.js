@@ -9,7 +9,7 @@ function el(tag, attrs, ...kids) {
     if (k === 'class') n.className = v; else if (k === 'text') n.textContent = v;
     else if (k.startsWith('on')) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v === true ? '' : v);
   }
-  for (const kid of kids.flat()) if (kid != null && kid !== false) n.append(kid);
+  for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) n.append(kid);
   return n;
 }
 export const templateMark = () => '[' + T('Vorlage, keine Rechtsberatung: Bitte den ganzen Text vor der Nutzung prüfen oder fachlich prüfen lassen und danach diese Zeile löschen.') + ']\n\n';
@@ -18,8 +18,7 @@ export function templateFor(byLand, de, en, english = x => x) {
   const own = byLand[window.CV_LAND], lang = window.CV?.lang === 'en' ? 'en' : 'de';
   return own ? (lang === 'de' && own.de) || english(own.en) : lang === 'en' ? en : de;
 }
-const abroad = () => !!window.CV_LAND && window.CV_LAND !== 'DE';
-const noteText = () => (abroad() ? T('⚖️ Diese Fassung für euer Land ist ein Entwurf und nicht rechtlich geprüft.') + ' ' : '') + T('Die Vorlage ist ein unverbindlicher Vorschlag. Ob sie für eure Veranstaltung und euer Land vollständig und richtig ist, müsst ihr als Veranstalter vor der Nutzung selbst prüfen oder fachlich prüfen lassen. Für den veröffentlichten Text seid ihr verantwortlich.');
+const noteText = () => T('⚖️ Diese Fassung ist ein Entwurf und nicht rechtlich geprüft.') + ' ' + T('Die Vorlage ist ein unverbindlicher Vorschlag. Ob sie für eure Veranstaltung und euer Land vollständig und richtig ist, müsst ihr als Veranstalter vor der Nutzung selbst prüfen oder fachlich prüfen lassen. Für den veröffentlichten Text seid ihr verantwortlich.');
 export const templateNote = () => el('div', { class: 'note tpl-note' }, el('b', { text: T('Vorlage, keine Rechtsberatung') }), el('div', { text: noteText() }));
 
 /** Vor dem Einfügen bestätigen. replaces: Text, was mit dem bisherigen Inhalt passiert (leer = Feld war leer). Promise<boolean>. */

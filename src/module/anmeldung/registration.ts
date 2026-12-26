@@ -256,7 +256,7 @@ export function regSettingsInput(b: Record<string, unknown>, con: ConRow, old: R
   if (s.access !== 'phase') s.publicFrom = '';
   if (s.maxDayGuests !== null && (!Number.isInteger(s.maxDayGuests) || s.maxDayGuests < 0 || s.maxDayGuests > 5000)) fail(400, 'Tagesgäste pro Tag: bitte eine Zahl von 0 bis 5000 oder leer lassen.');
   if (s.maxWaitlist !== null && (!Number.isInteger(s.maxWaitlist) || s.maxWaitlist < 0 || s.maxWaitlist > 5000)) fail(400, 'Warteliste: bitte eine Zahl von 0 (keine Warteliste) bis 5000 oder leer lassen (unbegrenzt).');
-  if (!/^[A-Z0-9-]{0,10}$/.test(s.refPrefix)) fail(400, 'Kürzel für den Verwendungszweck: höchstens 10 Zeichen, nur Buchstaben, Ziffern und Bindestrich.');
+  if (!/^[A-Z0-9-]{0,10}$/.test(s.refPrefix)) fail(400, 'Anfang des Verwendungszwecks: höchstens 10 Zeichen, nur Buchstaben, Ziffern und Bindestrich.');
   if (!s.dayGuests && !s.overnight) fail(400, 'Bitte Tagesgäste, Übernachtung oder beides anbieten.');
   const tz = con.time_zone;
   if (s.opensAt && s.closesAt && stampMs(s.closesAt, tz) <= stampMs(s.opensAt, tz)) fail(400, 'Der Anmeldeschluss muss nach dem Beginn der Anmeldung liegen.');

@@ -2,6 +2,70 @@
 
 Neue Versionen übernehmen: siehe [docs/Update.md](docs/Update.md).
 
+## 0.92.2 – 26. Dezember 2026
+
+### Neu
+
+#### Zahlung
+
+- **Eigener Bereich „Zahlung“ (Anmeldung einrichten):** Zahlungswege, Kontodaten, Verwendungszweck und Zahlungsinfo stehen jetzt an einer Stelle. Vorher waren sie auf „Texte“, „Anmeldung“ und „Rechtliches“ verteilt. Unter „Verpflegung & Preise“ stehen nur noch die Preise.
+- **Verwendungszweck direkt bei der Überweisung:** Du legst nur den Anfang fest, zum Beispiel „VPS27“. Die Nummer der Anmeldung setzt die App immer von selbst dazu, auf Wunsch auch den Namen. Ein Beispiel zeigt sofort, was Teilnehmende sehen. Änderst du den Anfang, nachdem schon Zusagen verschickt sind, warnt die Seite.
+- **Kontodaten nur einmal eintragen:** Sie gehören nur noch in das Feld bei „Überweisung“. Stehen sie auch noch in der Zahlungsinfo, bietet die App an, sie dort zu entfernen.
+- **Zahlungsart auf der Anmeldeseite:** Die Verwaltung zeigt jetzt, was dort steht. Die App nennt von selbst alle eingeschalteten Zahlungswege.
+
+#### Datensicherung
+
+- **Zusätzlich je eine Sicherung pro Monat (Einstellungen › System › Datensicherung):** Auf Wunsch bleibt die letzte Sicherung jedes Monats 6 Monate lang. Der Schalter ist anfangs aus, weil persönliche Daten damit länger gespeichert bleiben.
+- **Datenschutzhinweise passen sich an:** Schaltest du die Monatssicherungen ein oder aus, steht danach in den Datenschutzhinweisen gleich die richtige Frist. Die App nennt dir die geänderten Cons, und unter Con › Änderungshistorie lässt sich die Änderung zurücknehmen. Selbst formulierte Texte ändert sie nicht, sondern zeigt sie dir. Neuer Platzhalter dafür: {Löschung Sicherungen}.
+- **Gelöschtes bleibt gelöscht:** Endgültig gelöschte Anmeldungen und Konten entfernt die App nachts auch aus allen älteren Sicherungen. Monatssicherungen mit einer gelöschten Con fallen nach gut einer Woche ganz weg.
+
+#### Pauschalreise
+
+- **Genauer einschätzen (Verwaltung › Rechtliches):** Die App fragt jetzt einzeln nach Übernachtung, Beförderung und Extras wie Ausflügen oder Workshops und nennt den Grund für ihre Einschätzung. Eine gemietete Jugendherberge mit Vollverpflegung ohne festes Programm spricht dagegen, ein Brettspielwochenende auf einem Kreuzfahrtschiff dafür. Beispiele stehen dabei. Schon beantwortete Fragen bitte einmal prüfen.
+
+#### Anleitungen
+
+- **Alle vier Anleitungen ausführlicher und mit Bildern:** Sie zeigen die aktuelle Oberfläche, auf Deutsch und Englisch. Neu sind Abschnitte zur Pinnwand aus Sicht der Teilnehmenden, zu Mitbringspielen, Wunschspielen und Flohmarkt sowie eine Schritt-für-Schritt-Anleitung für Updates.
+- **Übersicht „Wer darf was“ vollständig:** Es fehlten unter anderem Updates, Sicherungen, Flohmarkt, Wunschspiele, „Mein Plan“ und Rechnungen. Klar steht jetzt auch: Haupt-Admin, Admin und Orga können ganz normal mitspielen, mit ihrer eigenen Person auf der Pinnwand.
+
+### Behoben
+
+#### Zahlung
+
+- **„Meine Anmeldung“:** Standen Kontodaten im Feld und zusätzlich in der Zahlungsinfo, erschienen sie doppelt. Jetzt steht alles genau einmal da.
+
+#### Datensicherung
+
+- Wurde die letzte Con gelöscht, räumte die App nachts nicht mehr auf, und alte Sicherungen blieben liegen. Jetzt werden sie wie vorgesehen gelöscht.
+- Hatte jemand Einladungen abbestellt, konnte das Zurückspielen einer älteren Sicherung die Abbestellung aufheben. Sie bleibt jetzt bestehen.
+
+#### Rechtliches
+
+- **Pauschalreise:** Statt der letzten Fragen stand dort „[object HTMLDivElement]“. Jetzt erscheinen sie wieder, und solange noch Fragen offen sind, sagt die App das.
+- **Pauschalreise:** Essen zählte in den Hinweisen als eigene Reiseleistung. Es gehört zur Übernachtung und steht jetzt richtig dort.
+
+#### Pinnwand
+
+- **Knopf „Auf die Warteliste“:** Für Admins und Orga lief der Text über den Rand, weil daneben zu viele Symbole standen. Jetzt passt er auf jeder Bildschirmgröße.
+- **„Nachricht an …“ ist kein Chat:** Die Nachricht an die Person, die den Tisch eröffnet hat, sah aus wie der Tisch-Chat. Nachrichten an einzelne Personen haben jetzt überall einen Briefumschlag, auch bei Spielen und Flohmarkt. Admins und Orga finden sie am Tisch unter „⋯“. Den Tisch-Chat sehen weiterhin nur alle, die am Tisch sitzen, ihn eröffnet haben oder dort die Regeln erklären.
+
+#### Aussehen und Störungen
+
+- Einrichtungsassistent: Unter der Auswahl des Landes stand „null“, solange noch kein Land gewählt war. Eine neue automatische Prüfung sucht jetzt in der ganzen App nach solchen Stellen.
+
+- Farbschema: In der Vorschau war „Hell“ nach einem Update zuerst dunkel, und zurück auf „Grün“ änderte sich nichts. Der Browser zeigte noch Farben der alten Version. Jetzt holt die App sie immer frisch.
+- Einstellungen: „Land & Recht“ hat jetzt die Waage als Symbol, das Impressum ein Blatt mit Text.
+- Verwaltung: Aufklappbare Hinweise wie „Beispiele“ haben jetzt einen kleinen Pfeil, damit man sieht, dass man sie öffnen kann.
+- Störungen: Verließ jemand in Firefox die Pinnwand, bevor sie fertig geladen war, erschienen mehrere Meldungen „Script not loaded“. Das war ein Fehlalarm und wird nicht mehr gemeldet. Fehlt eine Datei wirklich, steht das weiter dort.
+
+## 0.92.1 – 26. Dezember 2026
+
+### Behoben
+
+- Einstellungen: „Land & Recht“ hatte einen bunten Globus. Jetzt steht dort ein einfarbiges Symbol wie bei allen anderen Bereichen.
+- „Land & Recht“: Unter „Zahlung“ standen nur die Kontofelder. Jetzt sind Überweisung und weitere Zahlungswege wie PayPal und Wero getrennt aufgeführt.
+- Der Hinweis, dass Vorlagen Entwürfe und nicht rechtlich geprüft sind, fehlte bei Deutschland. Er steht jetzt bei jedem Land.
+
 ## 0.92.0 – 26. Dezember 2026
 
 ### Neu

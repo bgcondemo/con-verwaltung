@@ -33,7 +33,7 @@ export const test = base.extend({
   open: async ({ browser, contextOptions }, use, info) => {
     const list = [];
     await use(async (role, url, o = {}) => {
-      const c = await browser.newContext({ ...contextOptions, ...info.project.use, baseURL: URL_BASE, serviceWorkers: 'block', locale: o.lang === 'en' ? 'en-GB' : 'de-DE' });
+      const c = await browser.newContext({ ...contextOptions, ...info.project.use, ...o.view, baseURL: URL_BASE, serviceWorkers: 'block', locale: o.lang === 'en' ? 'en-GB' : 'de-DE' });
       await c.route('https://raw.githubusercontent.com/**/package.json', r => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { version: o.newest || '0.0.1' } })); // „Update verfügbar“: nie das echte GitHub fragen
       if (o.lang) await c.addCookies([{ name: 'cv_lang', value: o.lang, url: URL_BASE }]);
       const ls = { 'cv.demo.barMin': '1', ...(role === 'admin' ? { 'cv.adminToken': admin() } : {}), ...o.storage };
@@ -41,7 +41,7 @@ export const test = base.extend({
       await c.addInitScript(l => { for (const k in l) if (localStorage.getItem(k) === null) localStorage.setItem(k, l[k]); }, ls);
       const p = await c.newPage(), errors = []; list.push({ c, url, errors: o.errorsOk ? [] : errors });
       p.on('pageerror', e => errors.push('Skript: ' + e.message)); p.on('response', r => { if (r.status() >= 400 && !(o.allow || []).includes(r.status())) errors.push(r.status() + ' ' + r.url().replace(URL_BASE, '')); });
-      await p.goto(url); return p;
+      if (o.vor) await o.vor(p); await p.goto(url); return p;
     });
     for (const x of list) { await x.c.close(); expect.soft(x.errors, 'Fehler auf ' + x.url).toEqual([]); }
   },

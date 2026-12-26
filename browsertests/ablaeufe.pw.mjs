@@ -285,9 +285,9 @@ test('Verwaltung: Fehlendes steht am Feld – neue Con, Programmpunkt, Rezept', 
 });
 
 test('Zahlungsinfo getippt, dann gleich ins Kontofeld: Die Eingabe geht nicht verloren', async ({ open }) => {
-  const p = await open('admin', V + '#texte'), t = p.locator('textarea[data-rule=paymentText], main textarea').last(); await p.locator('#pay-holder').waitFor(); await expect(async () => { for (const f of ['#pay-iban', '#pay-holder']) { await p.fill(f, ''); await expect(p.locator(f)).toHaveValue('', { timeout: 500 }); } }).toPass();
+  const p = await open('admin', V + '#zahlung'), t = p.locator('main .rich-ed textarea'); await p.locator('#pay-holder').waitFor(); await expect(async () => { for (const f of ['#pay-iban', '#pay-holder']) { await p.fill(f, ''); await expect(p.locator(f)).toHaveValue('', { timeout: 500 }); } }).toPass();
   await t.click(); await t.press('End'); await p.keyboard.type(' Danke'); await p.locator('#pay-holder').click(); await p.keyboard.type('Testkonto'); await expect(p.locator('#pay-holder')).toHaveValue('Testkonto'); await expect(p.locator('#pay-holder')).toBeFocused();
-  await t.fill('Empfänger: Verein, IBAN DE89 3704 0044 0532 0130 00'); await expect(p.locator('.pay-found')).toContainText('steht schon ein Konto'); await p.locator('.pay-found button').click(); await expect(p.locator('#pay-iban')).toHaveValue(/DE89/); await expect(p.locator('.pay-found')).toBeHidden();
+  await t.fill('Empfänger: Verein, IBAN DE89 3704 0044 0532 0130 00'); await expect(p.locator('.pay-found')).toContainText('steht schon ein Konto'); await p.locator('.pay-found button').click(); await expect(p.locator('#pay-iban')).toHaveValue(/DE89/); await expect(p.locator('.pay-found')).toContainText('stehen doppelt');
   // Lange Meldung in der Speicherleiste: am Handy über den Knöpfen, nicht in einer schmalen Spalte daneben
   await p.fill('#pay-iban', 'DE66 0000 0000 0000 0000 42'); await expect(p.locator('#save-state')).toContainText('andere IBAN'); expect(await p.evaluate(() => document.getElementById('save-state').getBoundingClientRect().width)).toBeGreaterThan(280); await clean(p);
 });
@@ -296,7 +296,7 @@ test('Orga-Link: Hilfe vor Ort – Vorplanung, Preise, Rechnungen und Einladunge
   const { slug, K } = await laufend([]); await api(K + 'orga/module', { modules: { rechnung: true } }, admin()); await api(K + 'orga/rooms', { rooms: [{ name: 'Saal' }] }, admin());
   const { key } = await api(K + 'orga/keys', { label: 'Olaf' }, admin()), p = await open('gast', '/c/' + slug + '?admin=' + key); await p.waitForTimeout(900); await nein(p);
   await p.locator('#create:visible, #fab:visible').first().click(); await expect(p.locator('input[name=raum]')).toHaveCount(1); await expect(p.locator('input[name=raum]')).toBeChecked();
-  const weg = /#(con|aussehen|module|anmeldung|texte|zimmer|essen|einladungen|rechnung|ausgaben|orgalinks)$/, links = q => q.evaluate(() => [...document.querySelectorAll('a[href*="#"]')].map(a => a.getAttribute('href')));
+  const weg = /#(con|aussehen|module|anmeldung|texte|zimmer|essen|zahlung|einladungen|rechnung|ausgaben|orgalinks)$/, links = q => q.evaluate(() => [...document.querySelectorAll('a[href*="#"]')].map(a => a.getAttribute('href')));
   await p.goto('/c/' + slug + '/verwaltung'); await expect(p.locator('body')).toContainText('Teilnehmende'); await expect(p.locator('body')).not.toContainText('Anmeldung einrichten'); expect((await links(p)).filter(h => weg.test(h))).toEqual([]);
   for (const h of ['rechnung', 'einladungen', 'essen']) { await p.goto('/c/' + slug + '/verwaltung#' + h); await p.waitForTimeout(400); await expect(p.locator('main')).not.toContainText(/Rechnungsaussteller|Von Hand|Tarife/); }
   await clean(p);
@@ -423,7 +423,7 @@ test('„Tisch eröffnen“ passt in jeder Handybreite in den Knopf', async ({ o
 });
 
 test('„Springe zu …“ findet deutsche und englische Wörter, egal in welcher Sprache die Seite steht', async ({ open }) => {
-  const W = { aussehen: 'Farben Farbe Design Farbschema color colours branding', con: 'Adresse Uhrzeit Zeitzone address venue timezone', module: 'Funktionen features', texte: 'IBAN Überweisung Datenschutz bank+transfer privacy', anmeldung: 'Frist Kinder Stornofrist deadline minors',
+  const W = { aussehen: 'Farben Farbe Design Farbschema color colours branding', con: 'Adresse Uhrzeit Zeitzone address venue timezone', module: 'Funktionen features', texte: 'Datenschutz privacy', zahlung: 'IBAN Überweisung Verwendungszweck PayPal bank+transfer payment+reference', anmeldung: 'Frist Kinder Stornofrist deadline minors',
     zimmer: 'Unterkunft Betten accommodation beds', essen: 'Tarif Preise fees discount', anmeldungen: 'Kontoabgleich Rückzahlung Papierkorb bank+statement refund participants', ankunft: 'einchecken check-in', export: 'Namensschilder badges', kueche: 'Allergien allergies', kochen: 'Einkaufsliste groceries',
     raeume: 'Raumplan Karte floor+plan map', infos: 'Nachricht announcement', programm: 'Turnier program tournament', druck: 'Tischaufsteller poster', orgalinks: 'Helfer organizers volunteers', datenschutz: 'DSGVO erase', ausgaben: 'Gewinn profit', rechnung: 'Quittung receipt', spiele: 'Flohmarkt marketplace', protokoll: 'Protokoll audit', historie: 'rückgängig undo' };
   for (const lang of ['de', 'en']) {
@@ -467,5 +467,60 @@ test('Vorlagen: Hinweis „keine Rechtsberatung“ sichtbar, vor dem Einfügen z
     const ta = k ? p.locator('.card', { has: btn }).locator('textarea') : p.locator(sel), before = await ta.inputValue(), ok = d.locator('.btn-primary');
     await btn.click(); await expect(d).toContainText(W[lang][2]); await expect(ok).toBeDisabled(); await clean(p); await d.locator('.btn-ghost').click(); await expect(d).toHaveCount(0); expect(await ta.inputValue()).toBe(before);
     await btn.click(); await d.locator('input').check(); await ok.click(); await expect(d).toHaveCount(0); await expect.poll(() => ta.inputValue()).toMatch(new RegExp('^\\[' + W[lang][2] + '[^\\]\\n]+\\]\\n\\n' + first)); await clean(p);
+  }
+});
+
+test('Farb-Vorschau: „Hell“ ist beim Öffnen auch im dunklen Modus hell, und zurück auf das erste Schema wechselt wieder', async ({ open }) => {
+  const { slug } = await laufend([]), p = await open('admin', '/c/' + slug + '/verwaltung#aussehen'), hell = p.locator('.tp-p').first(), dunkel = p.locator('.tp-p').nth(1); await hell.waitFor();
+  await p.emulateMedia({ colorScheme: 'dark' }); await p.reload(); await hell.waitFor();
+  const bg = q => q.evaluate(e => getComputedStyle(e).getPropertyValue('--bg').trim() + '|' + getComputedStyle(e).getPropertyValue('--brand').trim()), licht = async q => { const h = (await bg(q)).split('|')[0].replace('#', ''); return parseInt(h.length === 3 ? h[0] + h[0] : h.slice(0, 2), 16); };
+  await expect.poll(() => licht(hell)).toBeGreaterThan(200); await expect.poll(() => licht(dunkel)).toBeLessThan(80);
+  const wahl = k => p.evaluate(v => { const i = [...document.querySelectorAll('input[type=radio]')].find(x => x.value === v); i.click(); }, k), gruen = await bg(hell);
+  await wahl('blau'); await expect.poll(() => bg(hell)).not.toBe(gruen); await wahl('gruen'); await expect.poll(() => bg(hell)).toBe(gruen);
+  // Nach einem Update darf keine Farbdatei der alten Version aus dem Zwischenspeicher kommen
+  for (const u of ['/api/theme.css?t=gruen', '/c/' + slug + '/theme.css?t=gruen']) expect(await p.evaluate(async x => (await fetch(x)).headers.get('cache-control'), u), u).toBe('no-cache');
+});
+
+test('Zahlung: eigener Bereich, Verwendungszweck mit Beispiel, Kontodaten stehen nicht doppelt', async ({ open }) => {
+  const { slug } = await laufend([]), p = await open('admin', '/c/' + slug + '/verwaltung#zahlung'), t = p.locator('main .rich-ed textarea'), ex = p.locator('.pay-ref .ref-ex'); await p.locator('#pay-iban').waitFor();
+  await p.locator('[data-rule=refPrefix]').fill('vps con 27'); await expect(ex).toContainText('VPSCON27-0042'); await p.locator('[data-rule=refPrefix]').blur(); await expect(p.locator('[data-rule=refPrefix]')).toHaveValue('VPSCON27');
+  const name = p.locator('.pay-ref').getByRole('switch'); if (!(await name.isChecked())) await name.click(); await expect(ex).toContainText('VPSCON27-0042 Anna Beispiel');
+  await p.fill('#pay-holder', 'Testverein e. V.'); await p.fill('#pay-iban', 'DE89 3704 0044 0532 0130 00');
+  await t.fill('Bitte überweise.\nEmpfänger: Testverein e. V.\nIBAN: DE89370400440532013000\nVerwendungszweck: {Verwendungszweck}\nFrist: 14 Tage.'); await expect(p.locator('.pay-found')).toContainText('stehen doppelt'); await clean(p);
+  await p.locator('.pay-found button').click(); await expect(t).toHaveValue('Bitte überweise.\nFrist: 14 Tage.'); await expect(p.locator('.pay-found')).toBeHidden();
+  // ohne Überweisung bleibt der Verwendungszweck erreichbar (PayPal und Co. brauchen ihn auch)
+  await p.locator('.way[data-rule=payTransfer]').getByRole('switch').first().click(); await expect(p.locator('#pay-iban')).toHaveCount(0); await expect(p.locator('.pay-ref')).toBeVisible(); await clean(p);
+  await p.goto('/c/' + slug + '/verwaltung#texte'); await expect(p.locator('main')).toContainText('Infotext zur Con'); await expect(p.locator('main')).not.toContainText('Zahlungswege');
+  await p.goto('/c/' + slug + '/verwaltung#rechtliches'); await expect(p.locator('main')).toContainText('Widerrufsrecht'); await expect(p.locator('main')).not.toContainText('Zahlungsart');
+});
+
+test('Monatssicherungen: Schalter, Kennzeichen, Hinweis auf den Datenschutztext, Rückfrage beim Ausschalten', async ({ open }) => {
+  // Antworten nachgestellt: Die Einstellung gilt für die ganze Instanz, die anderen Tests laufen gleichzeitig
+  const p = await open('admin', '/#/einstellungen/allgemein'), b = (d, kind = 'auto') => ({ id: 'b' + d, atMs: Date.now() - d * 864e5, kind, version: '0.92.2', bytes: 240000, rows: 900 }), sent = []; let on = false, again = true;
+  const body = () => ({ backups: [b(0.2), b(1.2), ...(on ? [b(30), b(61)] : [])], keepDays: 7, keepMonths: 6, monthly: on, owner: true, texts: on ? [{ slug: 'eigen', name: 'Eigene Con', known: false }, ...(again ? [{ slug: 'alt', name: 'Alte Con', known: true }] : [])] : [] });
+  await p.route('**/api/admin/sicherung', r => r.fulfill({ json: body() })); await p.route('**/api/admin/sicherung/monatlich', r => { on = r.request().postDataJSON().on; sent.push(on); again = sent.length < 2; return r.fulfill({ json: { ...body(), adjusted: [{ slug: 'demo', name: 'Demo-Con', signed: true }] } }); });
+  await p.goto('/#/einstellungen/sicherung'); const sw = p.getByRole('switch', { name: 'Zusätzlich je eine Sicherung pro Monat' }); await expect(sw).not.toBeChecked(); await expect(p.locator('main')).not.toContainText('Monatlich');
+  await sw.click(); await expect(sw).toBeChecked(); await expect(p.locator('.sys-row .badge', { hasText: 'Monatlich' })).toHaveCount(2); const box = p.locator('.okbox');
+  await expect(box).toContainText('Datenschutzhinweis angepasst'); await expect(box).toContainText('nach 7 Tagen gelöscht werden und eine je Monat nach 6 Monaten'); await expect(box).toContainText('Rundmail'); await expect(box.locator('a', { hasText: 'Demo-Con' })).toHaveAttribute('href', '/c/demo/verwaltung#texte');
+  await expect(p.locator('.warn', { hasText: 'selbst formuliert' })).toContainText('Eigene Con'); await clean(p);
+  await p.getByRole('button', { name: 'Jetzt anpassen' }).click(); await expect(p.getByRole('button', { name: 'Jetzt anpassen' })).toHaveCount(0); await expect(p.locator('.warn', { hasText: 'Alte Con' })).toHaveCount(0);
+  const asked = []; p.on('dialog', d => { asked.push(d.message()); return asked.length === 1 ? d.dismiss() : d.accept(); });
+  await sw.click(); await expect.poll(() => asked.length).toBe(1); await expect(sw).toBeChecked(); expect(asked[0]).toContain('2 älteren Monatssicherungen');
+  await sw.click(); await expect(sw).not.toBeChecked(); expect(sent).toEqual([true, true, false]); await expect(p.locator('.sys-row')).toHaveCount(2); await expect(box).toContainText('jetzt wieder, dass Sicherungen nach 7 Tagen');
+});
+
+test('Knopfzeile der Tischkarten: Text bleibt im Knopf, auch bei Admins an einem vollen Tisch; Nachricht ist nicht der Tisch-Chat', async ({ open }) => {
+  const { slug, K, day, as } = await laufend(['Hanna', 'Anton', 'Berta', 'Carla']), t = { day: day(1), clock: '14:00', game: 'Codenames', room: 'Saal', spot: '3', maxPlayers: 2, hostPlays: true, durationMin: 120 };
+  const tid = (await api(K + 'tables', t, '', as.Hanna.token)).id; await api(K + 'tables/' + tid + '/join', {}, '', as.Anton.token);
+  // Ragt der Inhalt eines Knopfs über seinen Rand? (Ausnahme: die kleine Zahl am Chat)
+  const zuEng = p => p.evaluate(() => [...document.querySelectorAll('.cact .btn')].filter(b => { const q = b.getBoundingClientRect(), g = document.createRange(); g.selectNodeContents(b); return q.width && !b.querySelector('.chat-n') && [...g.getClientRects()].some(r => r.width && (r.left < q.left - 1 || r.right > q.right + 1)); }).map(b => b.textContent + ' ' + Math.round(b.getBoundingClientRect().width) + 'px'));
+  for (const [role, o, lang] of [['admin', {}, 'de'], ['admin', {}, 'en'], ['gast', { storage: as.Berta.storage }, 'de'], ['gast', { storage: as.Anton.storage }, 'de']]) {
+    const p = await open(role, '/c/' + slug, { ...o, lang }), card = p.locator('.card[data-id="' + tid + '"]'); await expect(p.locator('#status-txt')).toContainText(lang === 'en' ? 'Updated' : 'Aktualisiert'); await p.waitForTimeout(400); await nein(p);
+    await p.evaluate(id => { if (!document.querySelector('.card[data-id="' + id + '"]')) document.querySelectorAll('#days button')[2]?.click(); }, tid); await card.waitFor();
+    const v = p.viewportSize(); for (const w of v.width > 700 ? [1440, 1100, 768, 740] : v.width > v.height ? [v.width] : [430, 375, 340, 320]) { await p.setViewportSize({ width: w, height: v.height }); await p.waitForTimeout(120); expect(await zuEng(p), role + ' ' + lang + ' ' + w).toEqual([]); }
+    await p.setViewportSize(v);
+    if (lang === 'de') { const sitzt = as.Anton.storage === o.storage; await expect(card.locator('.cact .btn[aria-label^="Chat"]')).toHaveCount(sitzt ? 1 : 0); // Tisch-Chat nur für die, die am Tisch sitzen
+      if (role === 'admin') await card.locator('.dots').click();
+      await expect(card.getByRole('button', { name: 'Nachricht an Hanna' })).toHaveCount(sitzt ? 0 : 1); await clean(p); }
   }
 });

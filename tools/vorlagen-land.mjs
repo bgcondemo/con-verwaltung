@@ -279,7 +279,7 @@ How long we keep it
 • {Aufbewahrung Rechnungen}
 • Board data is deleted {Löschung Pinnwand}.{Löschung Archiv}
 • Your board account {Löschung Konten}
-• The organizers' change log is deleted {Löschung Protokoll}. Backups are deleted after 7 days.
+• The organizers' change log is deleted {Löschung Protokoll}. Backups are deleted {Löschung Sicherungen}.
 
 Reviewing and changing your information
 

@@ -221,7 +221,7 @@ export function deleteConStmts(env: Env, id: string): D1PreparedStatement[] {
     env.DB.prepare('DELETE FROM lodgings WHERE con_id = ?').bind(id),
     env.DB.prepare('DELETE FROM lodging_types WHERE con_id = ?').bind(id),
     env.DB.prepare('DELETE FROM reg_settings WHERE con_id = ?').bind(id),
-    env.DB.prepare('DELETE FROM trash WHERE con_id = ?').bind(id), // die ganze Con steckt noch bis zu 7 Tage in der Sicherung
+    env.DB.prepare('DELETE FROM trash WHERE con_id = ?').bind(id), // die ganze Con steckt noch bis zu 7 Tage in der Sicherung, danach fallen auch Monatssicherungen mit ihr weg (scrubBackups)
     env.DB.prepare('DELETE FROM activity WHERE con_id = ?').bind(id),
     env.DB.prepare('DELETE FROM seen WHERE con_id = ?').bind(id),
     env.DB.prepare("DELETE FROM sessions WHERE kind = 'orga' AND con_id = ?").bind(id),

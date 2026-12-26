@@ -11,6 +11,8 @@ import { type Step, autoOf } from './purge';
 import { accountPurgeText, accountPurgeYears } from './module/konten/frist';
 import { privacyValues } from './datenschutz-werte';
 import { accountOf, accountRows, payCard, payImageNote } from './girocode';
+// @ts-ignore – reines JavaScript-Modul
+import { withoutPayLines } from '../public/konto.js';
 import { amountLinks, onlyTransfer, payWays, wayText, waysIn } from './zahlwege';
 import { rules } from './land';
 import englishNames from './i18n/placeholders.json';
@@ -54,7 +56,7 @@ export const VARS: VarDef[] = [
   { key: 'Ändern-bis', label: 'bis wann Teilnehmende ihre Anmeldung selbst ändern können', kinds: ALL, hint: 'Es ist keine Frist zum Ändern eingetragen (Anmeldung einrichten › Anmeldung).' },
   { key: 'Für-alle-ab', label: 'ab wann die Anmeldung für alle offen ist (bei „Erst Einladung, dann alle“)', kinds: ALL, hint: 'Es gibt kein „Für alle offen ab“ (nur bei „Erst Einladung, dann alle“).' },
   { key: 'Preise', label: 'Preise für Übernachtung (je Zimmerart) und Tagesgäste, mit Verpflegung', kinds: ALL, hint: 'Es sind keine Preise eingetragen (Anmeldung einrichten › Preise).' },
-  { key: 'Zahlungsinfo', label: 'Text zur Zahlung aus der Anmeldung', kinds: ['rundmail', 'zusage'], hint: 'Es gibt keinen Text zur Zahlung (Anmeldung einrichten › Texte › Zahlung; nur mit dem Modul „Preise & Zahlung“).' },
+  { key: 'Zahlungsinfo', label: 'Text zur Zahlung aus der Anmeldung', kinds: ['rundmail', 'zusage'], hint: 'Es gibt keinen Text zur Zahlung (Anmeldung einrichten › Zahlung; nur mit dem Modul „Preise & Zahlung“).' },
   { key: 'Info', label: 'Infotext der Anmeldung (Anfang)', kinds: ['einladung'], hint: 'Es gibt keinen Infotext (Anmeldung einrichten › Texte › Info).' },
   { key: 'Storno-Frist', label: 'Stornoregel (steht schon in {Zahlung}), z. B. „Stornierung bis 15. Oktober 2027, 23:59 Uhr kostenfrei. Danach …“', kinds: ['rundmail', 'einladung', 'zusage', 'seite'], hint: 'Es ist keine Frist eingetragen (Anmeldung einrichten › Anmeldung › „Kostenlos stornieren bis“; nur mit dem Modul „Preise & Zahlung“).' },
   { key: 'Anmeldelink', label: 'Adresse der Anmeldeseite', kinds: ['rundmail', 'seite'] },
@@ -81,6 +83,7 @@ export const VARS: VarDef[] = [
   { key: 'Zahlungsdienste', label: 'Satz zu PayPal, Wero und weiteren Zahlungswegen (nur, wenn ihr sie anbietet)', kinds: ['seite'], optional: true },
   { key: 'Löschung Archiv', label: 'Satz zum automatischen Löschen archivierter Cons (wenn eingeschaltet)', kinds: ['seite'], optional: true },
   { key: 'Löschung Protokoll', label: 'wann Protokolleinträge gelöscht werden, z. B. „nach 12 Monaten“', kinds: ['seite'] },
+  { key: 'Löschung Sicherungen', label: 'wann Sicherungen gelöscht werden, z. B. „nach 7 Tagen“', kinds: ['seite'] },
   { key: 'Stand', label: '„Stand: Monat Jahr“ – wann der Datenschutztext zuletzt geändert wurde', kinds: ['seite'], optional: true },
 ];
 const norm = (k: string) => k.toLowerCase().replace(/[\s_]/g, '-').replace(/^verwendungsweck$/, 'verwendungszweck');
@@ -196,10 +199,15 @@ export function withAccount(text: string, s: RegSettings, L: Lang = 'de') {
   // Mehrere Wege: jeder mit eigener Überschrift, damit klar ist, dass einer genügt
   return join((payWays(s, 0).length ? tf('Such dir einen Weg aus – einer genügt.', L) + '\n\n' + tf('Überweisung', L) + '\n' : '') + tf('Empfänger: {*}', L, a.holder) + accountRows(a).slice(1).map(([label, shown]) => '\n' + t(label, L) + ': ' + shown).join(''), ...more);
 }
+/** Text der Orga für „Meine Anmeldung“: Konto und Verwendungszweck stehen dort in der Box darunter und deshalb nicht noch einmal im Text. */
+export function ownPayText(s: RegSettings, v: Record<string, string>, number: number, name = ''): string {
+  const ref = payRef(s, number, name);
+  return withoutPayLines(fillText(s.paymentText || '', { ...v, Verwendungszweck: ref }), accountOf(s), [ref]);
+}
 /** Anmeldungs-Einstellungen mit ersetzten Platzhaltern in Infotext, Datenschutz und Zahlungsinfo – für alles, was Teilnehmende sehen. */
 export async function withTexts(env: Env, con: ConRow, s: RegSettings, origin: string, number?: number, name = ''): Promise<RegSettings> {
   const L = await defaultLang(env), v = await conVals(env, con, s, origin, L);
-  return { ...s, infoText: fillText(s.infoText || '', v), privacyText: fillText(s.privacyText || '', v), ownPaymentText: fillText(s.paymentText || '', number === undefined ? v : { ...v, Verwendungszweck: payRef(s, number, name) }), paymentText: number === undefined ? withAccount(fillText(s.paymentText || '', v), s, L) : paymentInfo(s, v, number, name, L) };
+  return { ...s, infoText: fillText(s.infoText || '', v), privacyText: fillText(s.privacyText || '', v), ownPaymentText: number === undefined ? fillText(s.paymentText || '', v) : ownPayText(s, v, number, name), paymentText: number === undefined ? withAccount(fillText(s.paymentText || '', v), s, L) : paymentInfo(s, v, number, name, L) };
 }
 /** Tippfehler in einem Platzhalter: der ähnlichste, der hier geht (höchstens zwei Buchstaben daneben), sonst nur der Hinweis auf die Liste. */
 function meant(k: string, ok: VarDef[]): string {
@@ -333,7 +341,7 @@ export async function pageTextPreview(req: Request, env: Env, con: ConRow) {
   const mail = !b.mailBody ? null : { subject: fillSubject(line(b.mailSubject, 120, 'einen Betreff', false), vals),
     text: fillText(multiline(b.mailBody, 8000), vals) + (payCard(s, 4200, payRef(s, 42, sampleName(L)))?.qr && usesPerson([multiline(b.mailBody, 8000)], ['Zahlung', 'Zahlungsinfo']) ? '\n\n' + payImageNote(L) : '') + '\n\n—\n' + tf('Deine Anmeldung ansehen, ändern oder stornieren:', L) + '\n' + origin + '/c/' + con.slug + '/anmeldung#t=…\n' + tf('Diesen Link bitte nicht weitergeben.', L) };
   const empty = [...new Set(Object.values(t).flatMap(tokens).map(k => BY.get(norm(k))!).filter(x => !x.person && !x.optional && !v[x.key]).map(x => '{' + x.key + '} ist leer: ' + (x.hint || 'kein Wert eingetragen.')))];
-  return json({ infoText: fillText(t.infoText, v), privacyText: fillText(t.privacyText, v), paymentText: pay, ownPaymentText: fillText(t.paymentText, { ...v, Verwendungszweck: payRef(s, 42, sampleName(L)) }), mail, pay: payCard(s, 4500, payRef(s, 42, sampleName(L))), ways: payWays(s, 4500),
+  return json({ infoText: fillText(t.infoText, v), privacyText: fillText(t.privacyText, v), paymentText: pay, ownPaymentText: ownPayText(s, v, 42, sampleName(L)), mail, pay: payCard(s, 4500, payRef(s, 42, sampleName(L))), ways: payWays(s, 4500),
     exampleRef: usesPerson([t.paymentText], ['Verwendungszweck']), ref: payRef(s, 42, sampleName(L)), privacyOff: s.privacyOff === true, empty });
 }
 

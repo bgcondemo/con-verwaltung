@@ -45,9 +45,10 @@ const cache = new Map();
 /** Alle Farben eines Schemas für hell und dunkel, vom Server gerechnet. */
 async function colors(t) {
   if (!cache.has(t)) {
-    const css = await (await fetch('/api/theme.css?t=' + encodeURIComponent(t))).text();
+    const css = await (await fetch('/api/theme.css?t=' + encodeURIComponent(t), { cache: 'no-cache' })).text(); // no-cache: nach einem Update nie die Datei der alten Version (0.90 lieferte für Grün eine leere)
     const read = re => Object.fromEntries((re.exec(css)?.[1] || '').split(';').filter(Boolean).map(x => { const i = x.indexOf(':'); return [x.slice(0, i), x.slice(i + 1)]; }));
-    cache.set(t, { light: read(/:root\{([^}]*)\}/), dark: read(/data-theme=dark\]\{([^}]*)\}/) });
+    const c = { light: read(/:root\{([^}]*)\}/), dark: read(/data-theme=dark\]\{([^}]*)\}/) }; if (!Object.keys(c.light).length || !Object.keys(c.dark).length) throw new Error('theme.css'); // i18n-ok: unvollständige Farbdatei nicht merken, die Meldung sieht niemand
+    cache.set(t, c);
   }
   return cache.get(t);
 }
@@ -68,10 +69,10 @@ function preview({ el, T }) {
   const L = panel('light'), D = panel('dark'), hint = el('p', { class: 'tp-hint', role: 'status', hidden: true }); // steht bei den eigenen Farben
   for (const [p, m] of [[L, 'light'], [D, 'dark']]) for (const [k, [ink, soft]] of Object.entries(SIGNALS[m])) { p.style.setProperty('--' + k, ink); p.style.setProperty('--' + k + '-soft', soft); }
   const fig = (name, p) => el('div', { class: 'tp-f' }, el('span', { class: 'lbl', text: T(name) }), p); [L, D].forEach(p => p.setAttribute('aria-hidden', 'true')); // nur ein Bild: Vorlesehilfen überspringen es
-  let n = 0;
+  let n = 0; const set = new Set();
   const show = async t => {
     const my = ++n; let c; try { c = await colors(t); } catch { return; } if (my !== n) return;
-    for (const [p, m] of [[L, 'light'], [D, 'dark']]) for (const k in c[m]) p.style.setProperty(k, c[m][k]);
+    for (const [p, m] of [[L, 'light'], [D, 'dark']]) { for (const k of set) if (!(k in c[m])) p.style.removeProperty(k); for (const k in c[m]) { p.style.setProperty(k, c[m][k]); set.add(k); } } // nichts vom vorigen Schema stehen lassen
     // Hell und dunkel prüfen: Welche der drei Farben liegt nah an einem Signal, welche gleichen sich?
     const near = (x, y) => ['light', 'dark'].some(m => apart(x(m), y(m)) < NEAR), role = [['--brand-ink', 'Hauptfarbe'], ['--gold', 'Zweite Farbe'], ['--third', 'Dritte Farbe']], sig = [['live', 'Läuft'], ['warn', 'Warnung'], ['danger', 'Fehler']], out = [];
     if (isOwn(t)) for (const [v, name] of role) { const like = sig.filter(([k]) => near(m => c[m][v], m => SIGNALS[m][k][0])).map(x => x[1]); if (like.length) out.push([name, ...like]); }

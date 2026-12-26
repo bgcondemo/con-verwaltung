@@ -112,9 +112,9 @@ PinnwandModul.registrieren('spiele', ctx => {
           if (!(await confirmDialog(tf('„{*}“ entfernen?', i.title), T('Das Angebot und alle Nachrichten dazu verschwinden.'), T('Entfernen'), true))) return;
           try { await backend.deleteItem(i.id, i.seller.id); await loadMarket(); } catch (e) { gErr(T(e.message)); }
         }, 'trash'));
-        if (mine) acts.append(btn(T('Nachrichten'), 'btn-soft btn-sm', () => setGTab('inbox'), 'chat'));
+        if (mine) acts.append(btn(T('Nachrichten'), 'btn-soft btn-sm', () => setGTab('inbox'), 'mail'));
       }
-      if (!mine && i.status !== 'sold') acts.append(btn(mkCompose === i.id ? T('Abbrechen') : tf('Nachricht an {*}', i.seller.name), mkCompose === i.id ? 'btn-ghost btn-sm' : 'btn-primary btn-sm', () => { mkCompose = mkCompose === i.id ? '' : i.id; renderMarket(); }, mkCompose === i.id ? null : 'chat'));
+      if (!mine && i.status !== 'sold') acts.append(btn(mkCompose === i.id ? T('Abbrechen') : tf('Nachricht an {*}', i.seller.name), mkCompose === i.id ? 'btn-ghost btn-sm' : 'btn-primary btn-sm', () => { mkCompose = mkCompose === i.id ? '' : i.id; renderMarket(); }, mkCompose === i.id ? null : 'mail'));
       if (!mine) acts.append(btn(T('Melden'), 'btn-ghost btn-sm', () => openReport('market', i.id, i.title), 'flag'));
       if (acts.childElementCount) it.append(acts);
       if (mkEdit === i.id && (mine || ctx.adminKey)) it.append(itemEditForm(i));
@@ -131,7 +131,7 @@ PinnwandModul.registrieren('spiele', ctx => {
             mkCompose = ''; toast(tf('Nachricht an {*} gesendet', i.seller.name)); setGTab('inbox');
           } catch (e) { claimErr($('games-error'), e, send); }
           finally { send.disabled = false; }
-        }, 'chat');
+        }, 'mail');
         c.append(ta, send); enterSends(ta, send); it.append(c); setTimeout(() => ta.focus(), 0);
       }
       list.append(it);
@@ -161,7 +161,7 @@ PinnwandModul.registrieren('spiele', ctx => {
       if (!ta.value.trim()) { ta.focus(); return; }
       send.disabled = true; gErr('');
       try { await submit(ta.value.trim()); ta.value = ''; await loadInbox(); } catch (e) { gErr(T(e.message)); } finally { send.disabled = false; }
-    }, 'chat');
+    }, 'mail');
     c = el('div', 'mk-compose'); c.append(ta, send); enterSends(ta, send); composes.set(key, c);
     return c;
   }
@@ -363,7 +363,7 @@ PinnwandModul.registrieren('spiele', ctx => {
             try { await backend.deleteGame(g.id, g.personId); await loadGames(); } catch (e) { gErr(T(e.message)); }
           }, 'trash'));
         }
-        if (!g.mine) acts.append(btn(gmMsg === g.id ? T('Abbrechen') : T('Nachricht'), gmMsg === g.id ? 'btn-ghost btn-sm' : 'btn-soft btn-sm', () => { gmMsg = gmMsg === g.id ? '' : g.id; renderGames(); }, gmMsg === g.id ? null : 'chat'));
+        if (!g.mine) acts.append(btn(gmMsg === g.id ? T('Abbrechen') : T('Nachricht'), gmMsg === g.id ? 'btn-ghost btn-sm' : 'btn-soft btn-sm', () => { gmMsg = gmMsg === g.id ? '' : g.id; renderGames(); }, gmMsg === g.id ? null : 'mail'));
         if (!g.mine) acts.append(btn(T('Melden'), 'btn-ghost btn-sm', () => openReport('game', g.id, g.title), 'flag'));
         if (acts.childElementCount) row.append(acts);
         ow.append(row);
@@ -379,7 +379,7 @@ PinnwandModul.registrieren('spiele', ctx => {
               gmMsg = ''; toast(tf('Nachricht an {*} gesendet', g.name)); setGTab('inbox');
             } catch (e) { claimErr($('games-error'), e, send); }
             finally { send.disabled = false; }
-          }, 'chat');
+          }, 'mail');
           c.append(ta, send); enterSends(ta, send); ow.append(c); setTimeout(() => ta.focus(), 0);
         }
       });
@@ -487,7 +487,7 @@ PinnwandModul.registrieren('spiele', ctx => {
         toast(tf('Nachricht an {*} gesendet', toName)); hostBox = null; await loadInbox();
       } catch (e) { claimErr($('games-error'), e, send); }
       finally { send.disabled = false; }
-    }, 'chat');
+    }, 'mail');
     const wrap = el('div', 'mk-compose'); wrap.append(ta, send); c.append(wrap); enterSends(ta, send);
     hostBox = c;
     setTimeout(() => { box.prepend(c); ta.focus(); }, 400);

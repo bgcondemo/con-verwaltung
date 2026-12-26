@@ -548,7 +548,7 @@
   function msgChip(){
     const n = backend.marketUnread(); if (!n) return null;
     const txt = n === 1 ? T('1 neue Nachricht') : tf('{*} neue Nachrichten', n);
-    return named(chip('chat', 'hot', () => modCall('spiele', 'openGames', 'inbox'), el('span', 'lbl', txt), el('b', 'n', n)), txt);
+    return named(chip('mail', 'hot', () => modCall('spiele', 'openGames', 'inbox'), el('span', 'lbl', txt), el('b', 'n', n)), txt);
   }
   // Neue Mitteilungen der Orga: mit den ersten Worten der neuesten
   function newsChip(){
@@ -1096,7 +1096,9 @@
         side.unshift(cb);
       }
     } else if (t.hostId && !t.hostManual && !conOver && mod('spiele')) {
-      side.push(act(tf('Nachricht an {*}', t.ersteller), 'btn-ghost', () => modCall('spiele', 'openHostMsg', t), 'chat'));
+      // Briefumschlag statt Sprechblase: Das ist eine Nachricht an die eröffnende Person, nicht der Tisch-Chat. Admins und Orga haben daneben schon „Verwalten“, dort liegt sie unter „⋯“.
+      const lab = tf('Nachricht an {*}', t.ersteller), go = () => modCall('spiele', 'openHostMsg', t);
+      if (t.owner) more.push(btn(lab, 'btn-ghost btn-sm', go, 'mail')); else side.push(act(lab, 'btn-ghost', go, 'mail'));
     }
     if (me && isQuizName(t.spiel) && t.owner && !t.gruppen) more.push(btn(T('Gruppen auslosen'),'btn-ghost btn-sm', () => ownerGroups(t), 'seat'));
     if (t.owner) { // Mitspieler, Bearbeiten, Gruppen auslosen, Schließen, Löschen: alles in „Verwalten“
@@ -2011,7 +2013,7 @@
     t = t || 'gruen'; const st = document.getElementById('con-theme'); if (!st || st.dataset.themeKey === t) return;
     const n = ++themeReq;
     try {
-      const css = await (await fetch('/c/' + SLUG + '/theme.css?t=' + encodeURIComponent(t))).text();
+      const css = await (await fetch('/c/' + SLUG + '/theme.css?t=' + encodeURIComponent(t), { cache: 'no-cache' })).text();
       if (n !== themeReq) return;
       st.textContent = css; st.dataset.themeKey = t;
       const meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.content = getComputedStyle(document.documentElement).getPropertyValue('--brand').trim() || meta.content;

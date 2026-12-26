@@ -3,11 +3,22 @@
 // Texte sind deutsche Schlüssel fürs Wörterbuch (src/i18n/en.json). Quellen: docs/Rechtsraeume.md. Keine Rechtsberatung.
 // Ein neues Land = ein weiterer Eintrag hier, eine Impressum- und eine Datenschutz-Vorlage (tools/datenschutz-vorlage.mjs).
 
-const EU_PACKAGE = {
-  // Fragenhilfe zur Pauschalreise: Reihenfolge und Auswertung siehe reiseHinweis()
-  short: 'Dauert die Con weniger als 24 Stunden und ist keine Übernachtung dabei?',
-  occasional: 'Veranstaltet ihr so etwas nur gelegentlich?', nonprofit: 'Veranstaltet ihr ohne Gewinnabsicht?', closed: 'Steht die Con nur einem begrenzten Kreis offen (z. B. nur Vereinsmitgliedern), ohne öffentliche Werbung?',
+/** Fragen zur Pauschalreise: [Frage, Erklärung]. Welche davon wann kommen und was daraus folgt: reiseHilfe(). */
+export const REISE_FRAGEN = {
+  stay: ['Gehört eine Übernachtung zum Angebot?', 'Essen, Bettwäsche und die Räume der Unterkunft gehören zur Übernachtung und zählen nicht extra.'],
+  transport: ['Organisiert ihr eine Beförderung, zum Beispiel mit Bus, Bahn oder Schiff?', 'Nein, wenn alle selbst anreisen. Eine kurze Abholung vom Bahnhof zählt nicht. Eine Con auf einem fahrenden Schiff zählt.'],
+  extras: ['Gehören Ausflüge, Führungen, Eintrittskarten oder ein festes Programm mit Workshops, Turnieren oder Shows dazu?', 'Nein bei einer Begrüßung, freien Spielrunden und mitgebrachten Spielen.'],
+  major: ['Machen diese Extras mindestens ein Viertel des Preises aus, oder werbt ihr mit ihnen als Hauptsache?', 'Entscheidend ist, ob jemand gerade wegen dieser Extras bucht.'],
+  short: ['Dauert die Con weniger als 24 Stunden?', ''],
+  occasional: ['Veranstaltet ihr so etwas nur gelegentlich?', ''],
+  nonprofit: ['Veranstaltet ihr ohne Gewinnabsicht?', ''],
+  closed: ['Steht die Con nur einem begrenzten Kreis offen?', 'Zum Beispiel nur Vereinsmitgliedern. Eine öffentliche Anmeldung spricht dagegen, auch wenn die Plätze begrenzt sind.'],
 };
+const REISE_LAND = {
+  DE: { short: ['Dauert die Con weniger als 24 Stunden und kostet sie höchstens 500 €?', ''] },
+  CH: { major: ['Machen diese Extras einen beträchtlichen Teil der ganzen Leistung aus?', ''] },
+};
+export const reiseFrage = (code, key) => (REISE_LAND[landCode(code)] || {})[key] || REISE_FRAGEN[key];
 export const LAND = {
   DE: {
     name: 'Deutschland', currency: 'EUR', paper: 'A4', money: 'de-DE', pay: 'iban', office: 'Finanzamt',
@@ -19,7 +30,7 @@ export const LAND = {
     keepYears: 8, keepText: 'In Deutschland sind es für Rechnungen und Belege meist 8 Jahre, für Bücher und Aufzeichnungen 10 Jahre (§ 147 AO).',
     tax: { name: 'Umsatzsteuer', rate: 19, rates: '19 % allgemein, 7 % für kurzfristige Übernachtungen', small: 'Kleinunternehmer (§ 19 UStG)', smallNote: 'Steuerbefreiung für Kleinunternehmer gemäß § 19 UStG.', smallNoteEn: 'Small business exemption under section 19 German VAT Act.' },
     prefix: 'RE-{JJJJ}-', cash: 'Einnahmenüberschussrechnung', datev: true,
-    travel: { law: '§§ 651a ff. BGB', ...EU_PACKAGE },
+    travel: { law: '§§ 651a ff. BGB' },
   },
   AT: {
     name: 'Österreich', currency: 'EUR', paper: 'A4', money: 'de-DE', pay: 'iban', office: 'Finanzamt',
@@ -31,7 +42,7 @@ export const LAND = {
     keepYears: 7, keepText: 'In Österreich sind es 7 Jahre ab dem Ende des Kalenderjahres (§ 132 BAO).',
     tax: { name: 'Umsatzsteuer', rate: 20, rates: '20 % allgemein, 10 % für Beherbergung und Speisen', small: 'Kleinunternehmer (§ 6 Abs. 1 Z 27 UStG)', smallNote: 'Umsatzsteuerfrei aufgrund der Kleinunternehmerregelung (§ 6 Abs. 1 Z 27 UStG 1994).', smallNoteEn: 'VAT exempt under the small business scheme (section 6(1)(27) of the Austrian VAT Act 1994).' },
     prefix: 'RE-{JJJJ}-', cash: 'Einnahmen-Ausgaben-Rechnung', datev: false,
-    travel: { law: 'Pauschalreisegesetz (PRG)', ...EU_PACKAGE },
+    travel: { law: 'Pauschalreisegesetz (PRG)' },
   },
   CH: {
     name: 'Schweiz', currency: 'CHF', paper: 'A4', money: 'de-CH', pay: 'iban', office: 'Steuerverwaltung',
@@ -43,7 +54,7 @@ export const LAND = {
     keepYears: 10, keepText: 'In der Schweiz sind es 10 Jahre ab dem Ende des Geschäftsjahres (Art. 958f OR).',
     tax: { name: 'Mehrwertsteuer', rate: 8.1, rates: '8,1 % allgemein, 3,8 % für Beherbergung, 2,6 % reduziert', small: 'Nicht mehrwertsteuerpflichtig', smallNote: '', smallNoteEn: '' },
     prefix: 'RE-{JJJJ}-', cash: 'Einnahmen und Ausgaben', datev: false,
-    travel: { law: 'Pauschalreisegesetz (SR 944.3)', ...EU_PACKAGE, nonprofit: '', closed: '' },
+    travel: { law: 'Pauschalreisegesetz (SR 944.3)' },
   },
   GB: {
     name: 'Großbritannien', currency: 'GBP', paper: 'A4', money: 'en-GB', pay: 'uk', office: 'HMRC',
@@ -55,7 +66,7 @@ export const LAND = {
     keepYears: 7, keepText: 'Im Vereinigten Königreich sind es je nach Steuerart 5 bis 6 Jahre; mit 7 Jahren seid ihr auf der sicheren Seite.',
     tax: { name: 'VAT', rate: 20, rates: '20 %', small: 'Nicht VAT-registriert', smallNote: '', smallNoteEn: '' },
     prefix: 'INV-{JJJJ}-', cash: 'Einnahmen und Ausgaben', datev: false, minAge: 13,
-    travel: { law: 'Package Travel and Linked Travel Arrangements Regulations 2018', ...EU_PACKAGE },
+    travel: { law: 'Package Travel and Linked Travel Arrangements Regulations 2018' },
   },
   US: {
     name: 'USA', currency: 'USD', paper: 'Letter', money: 'en-US', pay: 'us', office: 'IRS',
@@ -67,7 +78,7 @@ export const LAND = {
     keepYears: 7, keepText: 'In den USA sind es laut IRS meist 3 Jahre, in Sonderfällen 6 oder 7. Mit 7 Jahren seid ihr auf der sicheren Seite.',
     tax: { name: 'Sales Tax', addOn: true, rate: 0, rates: 'je nach Ort der Con verschieden', small: 'Keine Sales Tax', smallNote: '', smallNoteEn: '' },
     prefix: 'INV-{JJJJ}-', cash: 'Einnahmen und Ausgaben', datev: false, mailAddress: true, minAge: 13,
-    travel: { law: 'Seller of Travel laws', ...EU_PACKAGE, short: '', occasional: '', nonprofit: '', closed: '' },
+    travel: { law: 'Seller of Travel laws' },
   },
   XX: {
     name: 'Anderes Land', currency: '', paper: 'A4', money: '', pay: 'all', office: 'Finanzamt',
@@ -79,7 +90,7 @@ export const LAND = {
     keepYears: 10, keepText: 'Wie lange ihr Belege aufheben müsst, regelt das Recht eures Landes. Mit 10 Jahren seid ihr meist auf der sicheren Seite.',
     tax: { name: 'Umsatzsteuer', rate: 0, rates: 'je nach Land verschieden', small: 'Keine Steuer', smallNote: '', smallNoteEn: '' },
     prefix: 'INV-{JJJJ}-', cash: 'Einnahmen und Ausgaben', datev: false,
-    travel: { law: '', ...EU_PACKAGE },
+    travel: { law: '' },
   },
 };
 export const LAENDER = Object.keys(LAND);
@@ -90,22 +101,30 @@ export const landOf = v => LAND[landCode(v)];
 export const DSA = new Set(['DE', 'AT']);
 
 /**
- * Fragenhilfe zur Pauschalreise. a: Antworten true/false/undefined auf {services, short, occasional, nonprofit, closed}.
- * Ergebnis: 'ja' (spricht dafür), 'nein' (spricht dagegen), 'offen' (noch nicht beantwortet oder unklar). Entscheiden muss der Veranstalter.
+ * Fragenhilfe zur Pauschalreise. a: Antworten true/false/undefined je Frage (REISE_FRAGEN).
+ * Eine Pauschalreise verbindet mindestens zwei verschiedene Arten von Reiseleistungen (§ 651a BGB, § 2 PRG, Art. 1 des Schweizer Gesetzes, reg. 2 PTR 2018).
+ * Übernachtung und Beförderung zählen je für sich, ein Extra nur, wenn es Gewicht hat. Essen und Räume der Unterkunft zählen nicht extra (Richtlinie (EU) 2015/2302, Erwägungsgrund 17).
+ * ask: Fragen in der Reihenfolge, in der sie erscheinen; result: 'ja' (spricht dafür), 'nein' (spricht dagegen), 'offen' (Antworten fehlen); why: Grund. Entscheiden muss der Veranstalter.
  */
-export function reiseHinweis(code, a = {}) {
-  const c = landCode(code);
-  if (a.services === false) return 'nein';
-  if (c === 'US' || c === 'XX') return 'offen';
-  if (a.short === true) return 'nein';
-  if (c === 'CH') { // Veranstalter ist nur, wer nicht nur gelegentlich organisiert (Art. 2 PRG-CH)
-    if (a.occasional === true) return 'nein';
-    return a.services && a.short === false && a.occasional === false ? 'ja' : 'offen';
+export function reiseHilfe(code, a = {}) {
+  const c = landCode(code), ask = [], q = k => { ask.push(k); return a[k]; }, end = (result, why = '') => ({ ask, result, why });
+  if (c === 'US' || c === 'XX') return end('offen');
+  const stay = q('stay'), transport = q('transport');
+  if (stay === undefined || transport === undefined) return end('offen');
+  if (!stay && !transport) return end('nein', 'none');
+  if (!stay || !transport) { // nur eine Reiseleistung: Dann kommt es auf die Extras an
+    const extras = q('extras'); if (extras === undefined) return end('offen');
+    if (!extras) return end('nein', stay ? 'stay' : 'transport');
+    const major = q('major'); if (major === undefined) return end('offen');
+    if (!major) return end('nein', 'minor');
   }
-  if (a.occasional && a.nonprofit && a.closed) return 'nein'; // alle drei zusammen, sonst keine Ausnahme
-  if (a.services && a.short === false && (a.occasional === false || a.nonprofit === false || a.closed === false)) return 'ja';
-  return 'offen';
+  if (!stay) { const short = q('short'); if (short === undefined) return end('offen'); if (short) return end('nein', 'short'); }
+  const yes = stay && transport ? 'both' : 'major';
+  if (c === 'CH') { const o = q('occasional'); return o === undefined ? end('offen') : o ? end('nein', 'occasional') : end('ja', yes); } // Art. 2: Veranstalter ist nur, wer nicht bloß gelegentlich organisiert
+  const three = ['occasional', 'nonprofit', 'closed'].map(q); // Ausnahme nur mit allen drei Punkten
+  return three.includes(false) ? end('ja', yes) : three.includes(undefined) ? end('offen') : end('nein', 'exempt');
 }
+export const reiseHinweis = (code, a) => reiseHilfe(code, a).result;
 
 /** Anschrift „Straße Nr. / PLZ Ort“ in Teile zerlegt (für den Schweizer QR-Code); null, wenn Postleitzahl und Ort nicht erkennbar sind. */
 export function adresseTeile(text, land = 'CH') {

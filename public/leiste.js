@@ -18,7 +18,7 @@
   const el = (tag, attrs = {}, ...kids) => {
     const n = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs)) { if (v == null || v === false) continue; if (k === 'text') n.textContent = v; else if (k.startsWith('on')) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v === true ? '' : v); }
-    n.append(...kids.flat().filter(x => x != null && x !== false)); return n;
+    n.append(...kids.flat(Infinity).filter(x => x != null && x !== false)); return n;
   };
   const PATHS = {
     haus: '<path d="m3 11 9-8 9 8M5.5 9.5V20h13V9.5M10 20v-6h4v6"/>',

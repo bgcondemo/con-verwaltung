@@ -54,6 +54,13 @@
       leaving = true; location.reload();
     }, WAIT[n] * 1000);
   }
+  /* Firefox bricht beim Verlassen oder Neuladen laufende Downloads ab und meldet das als Fehler am Skript. Ob eine Datei wirklich fehlt, zeigt
+     sich erst, wenn die Seite danach noch da ist: also kurz warten, und beim Weggehen verwerfen, was gerade erst kam. */
+  var lost = [];
+  function scriptLost(src) {
+    if (!ready) { problem('Script not loaded', '', src); if (held.length) held[held.length - 1][3] = Date.now(); return; }
+    lost.push(setTimeout(function () { report('Script not loaded', '', src); }, 1500));
+  }
   function problem(message, stack, file) {
     if (ready) return report(message, stack, file);
     if (!message || IGNORE.test(message) || /(chrome|moz|safari-web)-extension:/.test(String(stack || '') + file)) return;
@@ -66,10 +73,14 @@
     try { sessionStorage.removeItem(KEY); } catch (e) { /* egal */ }
     flush();
   };
-  window.addEventListener('pagehide', function () { if (!ready && !leaving) flush(); }); // jemand gibt auf: dann doch melden
+  window.addEventListener('pagehide', function () {
+    while (lost.length) clearTimeout(lost.pop());
+    held = held.filter(function (h) { return !h[3] || Date.now() - h[3] > 1000; });
+    if (!ready && !leaving) flush(); // jemand gibt auf: dann doch melden
+  });
   window.addEventListener('error', function (e) {
     var t = e.target;
-    if (t && t !== window && t.tagName === 'SCRIPT') return problem('Script not loaded', '', t.src);
+    if (t && t !== window && t.tagName === 'SCRIPT') return scriptLost(t.src);
     if (e.message) problem((e.error && e.error.name && e.message.indexOf(e.error.name) < 0 ? e.error.name + ': ' : '') + e.message, e.error && e.error.stack, e.filename + ':' + e.lineno + ':' + e.colno);
   }, true);
   window.addEventListener('unhandledrejection', function (e) {

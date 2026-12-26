@@ -22,11 +22,11 @@ const MON_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 
 /** Einstellungen der Instanz, die der Text braucht – in einer Abfrage. */
 async function instance(env: Env) {
-  const { results } = await env.DB.prepare("SELECT key, value FROM settings WHERE key IN ('mail', 'archive_delete_months', 'audit_days', 'finanz_aufbewahrung')").all<{ key: string; value: string }>();
+  const { results } = await env.DB.prepare("SELECT key, value FROM settings WHERE key IN ('mail', 'archive_delete_months', 'audit_days', 'finanz_aufbewahrung', 'backup_monthly')").all<{ key: string; value: string }>();
   const get = (k: string) => results.find(r => r.key === k)?.value;
   const months = Number(get('archive_delete_months') || 0), days = Number(get('audit_days') ? JSON.parse(get('audit_days')!) : 365);
   let ret = 0; try { ret = Number(JSON.parse(get('finanz_aufbewahrung') || '{}').years); } catch { /* keine Frist */ }
-  return { retention: Number.isInteger(ret) && ret >= 1 && ret <= 30 ? ret : 0, mail: isDemo(env) ? DEMO_MAIL : parseCfg(get('mail')), archiveMonths: Number.isInteger(months) && months > 0 ? months : 0, auditDays: [90, 180, 365, 730].includes(days) ? days : 365 };
+  return { monthly: !!get('backup_monthly'), retention: Number.isInteger(ret) && ret >= 1 && ret <= 30 ? ret : 0, mail: isDemo(env) ? DEMO_MAIL : parseCfg(get('mail')), archiveMonths: Number.isInteger(months) && months > 0 ? months : 0, auditDays: [90, 180, 365, 730].includes(days) ? days : 365 };
 }
 
 export async function privacyValues(env: Env, con: ConRow, s: RegSettings, L: Lang): Promise<Record<string, string>> {
@@ -69,6 +69,7 @@ export async function privacyValues(env: Env, con: ConRow, s: RegSettings, L: La
     'Zahlungsdienste': linked.length ? T('Bezahlung über {*} (nur wenn du diesen Weg wählst): Dabei verarbeitet der Anbieter deine Zahlungsdaten in eigener Verantwortung, nach seiner Datenschutzerklärung. Die App überträgt nichts dorthin, erst dein Tipp auf den Link öffnet die Seite des Anbieters. Wir sehen Name, Betrag und Nachricht deiner Zahlung.', linked.join(', ')) : '',
     'Löschung Archiv': inst.archiveMonths ? ' ' + T(inst.archiveMonths === 1 ? 'Die ganze Con wird einen Monat nach dem Archivieren automatisch gelöscht; nur Zahlungsunterlagen bleiben erhalten.' : 'Die ganze Con wird {*} Monate nach dem Archivieren automatisch gelöscht; nur Zahlungsunterlagen bleiben erhalten.', ...(inst.archiveMonths === 1 ? [] : [inst.archiveMonths])) : '',
     'Löschung Protokoll': T('nach {*} Monaten', auditMonths),
+    'Löschung Sicherungen': T(inst.monthly ? 'nach 7 Tagen (eine je Monat nach 6 Monaten)' : 'nach 7 Tagen'),
     'Stand': stand ? T('Stand: {*}', (L === 'en' ? MON_EN : MON)[Number(stand.slice(5, 7)) - 1] + ' ' + stand.slice(0, 4)) : '',
   };
 }

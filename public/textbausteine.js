@@ -8,7 +8,7 @@ function el(tag, attrs, ...kids) {
     if (k === 'class') n.className = v; else if (k === 'text') n.textContent = v;
     else if (k.startsWith('on')) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v === true ? '' : v);
   }
-  for (const kid of kids.flat()) if (kid != null && kid !== false) n.append(kid);
+  for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) n.append(kid);
   return n;
 }
 const TOKEN = /\{([^{}\n]{1,40})\}/g;

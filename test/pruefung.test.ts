@@ -35,9 +35,9 @@ it('Vorabprüfung: kritische Punkte und Empfehlungen, nur für die Orga, alles �
   has('empfehlung', /E-Mail-Versand ist nicht eingerichtet/); // Anmeldung noch zu
   has('empfehlung', /eine Stelle in \[eckigen Klammern\]/); // Anmeldung noch zu: nur Empfehlung
   has('empfehlung', /^Infotext: \{Anmeldestart\} bleibt leer\. Es ist kein Anmeldebeginn/);
-  has('empfehlung', /Preise, aber keinen Text zur Zahlung/);
+  has('empfehlung', /Preise, aber noch keinen Zahlungsweg/);
   has('empfehlung', /^Es gibt kein Impressum/); // Instanz ohne Impressum
-  expect((await call(C + 'orga/pruefung', { reg: { ...rs, enabled: true } }, T)).data.checks.some((c: any) => c.level === 'kritisch' && /Text zur Zahlung/.test(c.text))).toBe(true);
+  expect((await call(C + 'orga/pruefung', { reg: { ...rs, enabled: true } }, T)).data.checks.some((c: any) => c.level === 'kritisch' && /noch keinen Zahlungsweg/.test(c.text))).toBe(true);
   has('empfehlung', /nur für Angemeldete, aber noch kann niemand hinein/);
   expect(checks.find(c => /nur für Angemeldete/.test(c.text))!.link).toBe('/c/pruef/verwaltung#anmeldung');
   has('empfehlung', /endet erst nach Beginn der Con/);
@@ -47,7 +47,7 @@ it('Vorabprüfung: kritische Punkte und Empfehlungen, nur für die Orga, alles �
   has('empfehlung', /Essensplan hat keine Mahlzeiten/);
   has('empfehlung', /Automatisches Löschen nach der Con ist aus/);
   expect(checks.find(c => /E-Mail-Versand/.test(c.text))!.link).toBe('/#/e-mail-versand');
-  expect(checks.find(c => /Zahlung/.test(c.text))!.link).toBe('/c/pruef/verwaltung#texte');
+  expect(checks.find(c => /Zahlung/.test(c.text))!.link).toBe('/c/pruef/verwaltung#zahlung');
 
   // Gibt es schon eine Person (von der Orga angelegt), kommt sie hinein – kein Hinweis mehr
   expect((await call(C + 'orga/people/create', { name: 'Helga', firstName: 'Helga', lastName: 'Helfer', pin: '7391' }, T)).status).toBeLessThan(300);
@@ -59,7 +59,7 @@ it('Vorabprüfung: kritische Punkte und Empfehlungen, nur für die Orga, alles �
   const d2 = (await call(C + 'orga/pruefung', { reg: draft }, T)).data;
   expect(d2.invalid).toBeUndefined();
   const r2 = d2.checks as typeof checks;
-  expect(r2.some(c => /Text zur Zahlung/.test(c.text))).toBe(false);
+  expect(r2.some(c => /noch keinen Zahlungsweg/.test(c.text))).toBe(false);
   expect(r2.some(c => /nur für Angemeldete/.test(c.text))).toBe(false);
   expect(r2.some(c => c.level === 'kritisch' && /keine E-Mail-Adresse/.test(c.text))).toBe(true);
   expect(r2.some(c => c.level === 'kritisch' && /E-Mail-Versand ist nicht eingerichtet/.test(c.text))).toBe(true);

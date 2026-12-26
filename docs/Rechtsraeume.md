@@ -28,7 +28,7 @@ Das Land steht unter *Einstellungen › Land & Recht*. Es gilt für die ganze In
 
 ## Zahlungswege: PayPal, Wero und andere
 
-Unter *Verwaltung › Texte › Zahlungswege* schaltet ihr ein, was ihr anbietet, auch mehreres zugleich. Die App zeigt nur Links und Angaben zum Kopieren. Sie ruft bei keinem Anbieter etwas ab und bucht nichts.
+Unter *Verwaltung › Zahlung › Zahlungswege* schaltet ihr ein, was ihr anbietet, auch mehreres zugleich. Die App zeigt nur Links und Angaben zum Kopieren. Sie ruft bei keinem Anbieter etwas ab und bucht nichts.
 
 - **PayPal:** Mit einem [PayPal.Me-Namen](https://www.paypal.com/nz/cshelp/article/what-is-paypalme-help432) steht der Betrag schon im Link. Ein privater Link darf laut [PayPal](https://www.paypal.com/paypalme/pages/terms?country.x=DE&locale.x=de_DE) nicht geschäftlich genutzt werden, und „Freunde und Familie“ ist nicht für Waren und Dienstleistungen gedacht. ⚖️ Klärt mit PayPal, welches Konto euer Verein braucht.
 - **Wero:** der europäische Bezahldienst vieler Banken, nur in Euro. Vereine und Veranstalter brauchen dafür ein Geschäftskonto mit Wero, zum Beispiel [Wero Pro bei der GLS Bank](https://www.gls.de/konten-karten/zahlungsverkehr/wero-fuer-vereine/). Ein öffentliches Linkformat mit Betrag gibt es nach unserer Suche nicht, Teilnehmende tippen ihn selbst ein.
@@ -39,7 +39,18 @@ Unter *Verwaltung › Texte › Zahlungswege* schaltet ihr ein, was ihr anbietet
 
 **Die App kann euch hier unterstützen, aber nicht entscheiden, ob eure Con eine Pauschalreise ist.** Unter *Verwaltung › Rechtliches* stellt sie die Fragen, auf die es ankommt, und sagt, was dafür und was dagegen spricht. Entscheidet ihr euch für „Ja“, verlangt sie alle nötigen Angaben und zeigt vor dem Anmelden das amtliche Formblatt.
 
-- **Worum es geht:** Übernachtung zusammen mit Programm oder Verpflegung kann eine Pauschalreise sein. Dann braucht ihr unter anderem eine Absicherung für den Fall der Zahlungsunfähigkeit: [§ 651a BGB](https://www.gesetze-im-internet.de/bgb/__651a.html), [§ 651r BGB](https://www.gesetze-im-internet.de/bgb/__651r.html), [Art. 250 EGBGB](https://www.gesetze-im-internet.de/bgbeg/art_250__3.html), [PRG in Österreich](https://www.ris.bka.gv.at/NormDokument.wxe?Abfrage=Bundesnormen&Gesetzesnummer=20009859&Paragraf=2), [Pauschalreisegesetz der Schweiz](https://www.fedlex.admin.ch/eli/cc/1993/3152_3152_3152/de), [Regulations 2018 in Großbritannien](https://www.legislation.gov.uk/uksi/2018/634/contents).
+- **Worum es geht:** Eine Pauschalreise verbindet mindestens zwei verschiedene Arten von Reiseleistungen, zum Beispiel Übernachtung und Beförderung. Dann braucht ihr unter anderem eine Absicherung für den Fall der Zahlungsunfähigkeit: [§ 651a BGB](https://www.gesetze-im-internet.de/bgb/__651a.html), [§ 651r BGB](https://www.gesetze-im-internet.de/bgb/__651r.html), [Art. 250 EGBGB](https://www.gesetze-im-internet.de/bgbeg/art_250__3.html), [PRG in Österreich](https://www.ris.bka.gv.at/NormDokument.wxe?Abfrage=Bundesnormen&Gesetzesnummer=20009859&Paragraf=2), [Pauschalreisegesetz der Schweiz](https://www.fedlex.admin.ch/eli/cc/1993/3152_3152_3152/de), [Regulations 2018 in Großbritannien](https://www.legislation.gov.uk/uksi/2018/634/contents).
+- **Was nicht extra zählt:** Essen und die Räume der Unterkunft gehören zur Übernachtung, eine kurze Abholung vom Bahnhof zählt auch nicht ([Richtlinie (EU) 2015/2302, Erwägungsgrund 17](https://www.legislation.gov.uk/eudr/2015/2302/introduction)). Kocht ihr selbst oder liefert ein Caterer, ist das dort nicht ausdrücklich geregelt. ⚖️
+- **Extras wie Ausflüge, Workshops oder Turniere:** Sie zählen neben einer einzigen Reiseleistung nur, wenn sie mindestens 25 % des Gesamtwerts ausmachen, ein wesentliches Merkmal sind oder so beworben werden (§ 651a Abs. 4 BGB, § 2 PRG). In Großbritannien steht keine feste Prozentzahl im Gesetz, in der Schweiz geht es um einen „beträchtlichen Teil der Gesamtleistung“ (Art. 1). Ob eine Brettspiel-Con selbst schon so ein Merkmal ist, ist offen; ein Urteil dazu kennen wir nicht. ⚖️
+- **Beispiele, wie die App einordnet:**
+
+| Con | Einschätzung |
+|---|---|
+| Gemietete Jugendherberge mit Vollverpflegung, eigene Anreise, eigene Spiele, kein festes Programm außer der Begrüßung | spricht dagegen: Übernachtung ist die einzige Reiseleistung |
+| Brettspielwochenende auf einem Kreuzfahrtschiff | spricht dafür: Kabine und Fahrt zählen beide |
+| Hotelwochenende, das mit Workshops und Turnier wirbt | kann eine sein: Das Extra hat Gewicht |
+
+- **Tagesreisen:** Unter 24 Stunden ohne Übernachtung gelten die Regeln nicht, in Deutschland nur bis 500 € Reisepreis (§ 651a Abs. 5 BGB).
 - **Ausnahme in Deutschland, Österreich und Großbritannien:** Angebote, die nur gelegentlich, ohne Gewinnabsicht und für einen begrenzten Kreis stattfinden. Alle drei Punkte müssen zusammenkommen. Eine öffentlich beworbene Con erfüllt den letzten meist nicht.
 - **Schweiz:** Veranstalter ist nur, wer nicht bloß gelegentlich organisiert (Art. 2).
 - **USA:** Einige Bundesstaaten verlangen eine Registrierung als „Seller of Travel“.

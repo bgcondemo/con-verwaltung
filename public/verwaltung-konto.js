@@ -114,7 +114,7 @@ export function bankView(k) {
       el('div', { class: 'card vw-sec' }, el('h2', { text: T('Kontoauszug abgleichen') }),
         help(T('Exportiere im Online-Banking die Umsätze als CSV. Die App sucht darin die Nummern der Anmeldungen, du prüfst die Vorschläge und trägst sie mit einem Klick ein.')),
         el('p', { class: 'bank-safe' }, ico('schloss'), el('span', { text: T('Der Auszug bleibt auf diesem Gerät. Gespeichert werden nur die Zahlungen, die du einträgst.') })),
-        k.prefix() ? null : el('div', { class: 'warn', text: T('Diese Con hat kein Kürzel für den Verwendungszweck. Die App kann Zahlungen deshalb nur über Namen und Betrag vorschlagen (Anmeldung einrichten › Anmeldung).') }),
+        k.prefix() ? null : el('div', { class: 'warn', text: T('Diese Con hat kein Kürzel für den Verwendungszweck. Die App kann Zahlungen deshalb nur über Namen und Betrag vorschlagen (Anmeldung einrichten › Zahlung).') }),
         el('div', { class: 'actions', style: 'justify-content:flex-start' }, pickFile, k.demo() ? el('button', { class: 'btn btn-soft', type: 'button', onclick: sample }, T('Beispiel-Auszug herunterladen')) : null),
         st.error ? el('div', { class: 'warn', role: 'alert', text: st.error }) : null),
       st.done ? el('div', { class: 'card vw-sec', role: 'status' }, el('h3', { text: st.done.ok.length === 1 ? T('Eine Zahlung eingetragen') : tf('{*} Zahlungen eingetragen', st.done.ok.length) }),

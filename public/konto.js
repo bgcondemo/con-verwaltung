@@ -23,3 +23,14 @@ export function accountIn(text) {
   }
   return null;
 }
+/**
+ * Zahlungstext ohne die Zeilen, die nur wiederholen, was die App daneben ohnehin zeigt: den Verwendungszweck (refs) und – steht das
+ * eingetragene Konto (acc) mit im Text – Inhaber, IBAN bzw. Kontonummer und BIC. Es fallen nur ganze Zeilen weg („IBAN: DE…“), nie Sätze.
+ */
+export function withoutPayLines(text, acc, refs = []) {
+  const bare = v => String(v || '').replace(/[\s*_-]/g, '').toUpperCase(), src = String(text || ''), all = bare(src);
+  const named = acc && [acc.iban, acc.account].some(v => bare(v) && all.includes(bare(v)));
+  const drop = new Set([...refs, ...(named ? [acc.holder, acc.iban, acc.bic, acc.account, acc.sort, acc.routing] : [])].map(bare).filter(Boolean));
+  const rows = src.split('\n'), left = rows.filter(l => !drop.has(bare(l.replace(/^\s*[•*-]\s+/, ''))) && !drop.has(bare(l.replace(/^[^:]{1,40}:/, ''))));
+  return left.length === rows.length ? src : left.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}

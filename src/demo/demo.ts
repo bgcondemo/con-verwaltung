@@ -44,7 +44,7 @@ export const DEMO_API_BLOCKED = new Set([
   'GET /api/admin/stoerungen', 'POST /api/admin/stoerungen',
   'GET /api/admin/auskunft', 'POST /api/admin/auskunft', 'POST /api/admin/auskunft/vorschau', 'POST /api/admin/auskunft/senden', 'POST /api/admin/auskunft/erledigt',
   // Sicherungen enthalten die Daten aller; in der Demo setzt ohnehin die Nacht zurück
-  'GET /api/admin/sicherung', 'POST /api/admin/sicherung', 'GET /api/admin/sicherung/vergleich', 'GET /api/admin/sicherung/datei', 'POST /api/admin/sicherung/hochladen', 'POST /api/admin/sicherung/loeschen', 'POST /api/admin/sicherung/zurueck',
+  'GET /api/admin/sicherung', 'POST /api/admin/sicherung', 'GET /api/admin/sicherung/vergleich', 'GET /api/admin/sicherung/datei', 'POST /api/admin/sicherung/hochladen', 'POST /api/admin/sicherung/loeschen', 'POST /api/admin/sicherung/zurueck', 'POST /api/admin/sicherung/monatlich',
   'POST /api/admin/finanzamt/ausgaben-loeschen', 'GET /api/admin/euer/datev', 'POST /api/admin/euer/datev',
   'GET /api/admin/leistung', 'POST /api/admin/leistung',
   'POST /api/admin/update-ausblenden', 'POST /api/admin/github', 'POST /api/admin/name',

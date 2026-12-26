@@ -45,3 +45,11 @@ test('Ohne Netz: Startseite sagt es, statt neu zu laden', async ({ open }) => {
   const { p, n, go } = await mixed(open, SEITEN[0], 0); await p.route('**/api/status', r => r.abort()); await go();
   await expect(p.locator('#main .err')).toContainText('Keine Verbindung'); await p.waitForTimeout(3000); expect(n.loads).toBe(1); await expect(p.locator('#cv-neuladen')).toHaveCount(0);
 });
+
+test('Seite verlassen, während noch Dateien laden: keine Störung (Firefox meldet Abgebrochenes als Fehler); fehlt die Datei wirklich, kommt die Meldung', async ({ open }) => {
+  const { p, n, go } = await mixed(open, SEITEN[2], 0), da = () => expect(p.locator('#main form, #main .card').first()).toBeVisible(); await go(); await da();
+  // type=text/plain: Der Browser lädt nichts, das Fehler-Ereignis kommt genau wie beim Abbruch
+  const fail = weg => p.evaluate(w => { const s = document.createElement('script'); s.type = 'text/plain'; s.src = '/pinnwand-probe.js'; document.head.append(s); s.dispatchEvent(new Event('error')); if (w) location.reload(); }, weg);
+  await fail(true); await expect.poll(() => n.loads).toBe(2); await da(); await p.waitForTimeout(2000); expect(n.reports).toEqual([]);
+  await fail(false); await expect.poll(() => n.reports.length, { timeout: 8000 }).toBe(1); expect(n.reports[0]).toMatchObject({ message: 'Script not loaded', at: 'pinnwand-probe.js' });
+});

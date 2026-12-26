@@ -218,6 +218,7 @@ const API_RULES: Rule[] = [
   { re: /^\/api\/admin\/sprache$/, area: 'Admin', action: c => 'Sprache für alle: ' + (c.b.lang === 'en' ? 'Englisch' : 'Deutsch') },
   { re: /^\/api\/admin\/github$/, area: 'Admin', action: 'GitHub-Verknüpfung (Update holen) geändert' },
   { re: /^\/api\/admin\/update-ausblenden$/, area: 'Admin', action: c => c.b.version ? 'Update-Hinweis für Version ' + c.b.version + ' ausgeblendet' : 'Update-Hinweis wieder eingeblendet' },
+  { re: /^\/api\/admin\/sicherung\/monatlich$/, area: 'Admin', action: c => 'Zusätzlich je eine Sicherung pro Monat: ' + (c.b.on === true ? 'an' : 'aus') },
   { re: /^\/api\/admin\/archiv-loeschen$/, area: 'Admin', action: c => 'Archivierte Cons automatisch löschen: ' + (c.b.months ? 'nach ' + c.b.months + ' Monaten' : 'aus') },
   { re: /^\/api\/admin\/protokoll\/einstellungen$/, area: 'Protokoll', action: c => 'Protokoll aufbewahren: ' + (c.b.days ? Math.round(Number(c.b.days) / 30) + ' Monate' : '') },
   { re: /^\/api\/cons$/, area: 'Cons', action: c => 'Con angelegt: ' + quote(c.b.name) },
@@ -233,8 +234,8 @@ async function write(env: Env, e: { actor: Actor; con?: { id: string; name: stri
   return Number(r.meta.last_row_id) || 0;
 }
 /** Eintrag des Systems (Zeitsteuerung): z. B. „Erinnerung an 5 Eingeladene verschickt“. Fehler werden nur geloggt. */
-export async function logSystem(env: Env, area: string, action: string, detail = '', con?: { id: string; name: string } | null) {
-  try { await write(env, { actor: { kind: 'system', name: 'System' }, con, area, action, detail }); } catch (e) { console.error('Protokoll', e); }
+export async function logSystem(env: Env, area: string, action: string, detail = '', con?: { id: string; name: string } | null, undo?: Undo | null) {
+  try { await write(env, { actor: { kind: 'system', name: 'System' }, con, area, action, detail, undo }); } catch (e) { console.error('Protokoll', e); }
 }
 
 async function around(req: Request, env: Env, scope: Scope, run: () => Promise<Response>): Promise<Response> {

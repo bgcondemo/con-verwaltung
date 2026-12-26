@@ -163,9 +163,9 @@ export function newConWizard(k) {
     const tpl = el('select', { id: 'n-tpl', class: 'wiz-select' });
     const fillTpl = () => {
       const v = tpl.value;
-      tpl.replaceChildren(
+      tpl.replaceChildren(...[
         k.cons().length ? el('optgroup', { label: 'Cons' }, ...k.cons().map(x => el('option', { value: x.slug, text: x.name + ' (' + k.rangeTxt(x) + ')' }))) : null,
-        saved.length ? el('optgroup', { label: 'Gesicherte Vorlagen' }, ...saved.map(t => el('option', { value: 'tpl:' + t.id, text: t.name + ' (' + k.rangeTxt(t) + ')' }))) : null);
+        saved.length ? el('optgroup', { label: 'Gesicherte Vorlagen' }, ...saved.map(t => el('option', { value: 'tpl:' + t.id, text: t.name + ' (' + k.rangeTxt(t) + ')' }))) : null].filter(Boolean));
       if (v) tpl.value = v;
     };
     fillTpl();
