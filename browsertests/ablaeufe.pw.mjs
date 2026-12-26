@@ -41,7 +41,7 @@ test('Tisch: mitspielen und wieder abmelden', async ({ open }) => {
 });
 
 test('Verwaltung: Untertitel ändern, speichern, neu laden', async ({ open }) => {
-  const p = await open('admin', V + '#aussehen'), text = 'Untertitel ' + id();
+  const { slug } = await laufend([]), p = await open('admin', '/c/' + slug + '/verwaltung#aussehen'), text = 'Untertitel ' + id(); // eigene Con: PC- und Handy-Lauf speichern sonst gleichzeitig dieselbe
   const f = p.getByLabel(/^Untertitel/).first(), old = await f.inputValue(); await f.fill(text);
   await p.locator('#savebar button.btn-primary').click(); await expect(p.locator('#savebar')).toBeHidden();
   await p.reload(); await expect(p.getByLabel(/^Untertitel/).first()).toHaveValue(text);
@@ -87,7 +87,8 @@ test('„Update verfügbar“ sehen weder Gäste noch andere Admins', async ({ o
   const other = (await api('demo/login', {})).token; expect(other).toBeTruthy();
   for (const [role, o] of [['gast', {}], ['person', {}], ['admin', { storage: { 'cv.adminToken': other } }]]) {
     const p = await open(role, '/c/demo', { ...o, newest: '98.0.0' }); let asked = 0; p.on('request', r => { if (/raw\.githubusercontent/.test(r.url())) asked++; });
-    await p.reload(); await p.waitForTimeout(1500); await expect(p.locator('#leiste')).toHaveCount(role === 'admin' ? 1 : 0); await expect(p.locator('#ls-up')).toHaveCount(0); expect(asked).toBe(0);
+    // Die Demo verbindet einen neuen Demo-Admin beim ersten Besuch mit seiner Person und lädt dafür selbst neu – trifft das unser Neuladen, gilt ihres
+    await p.reload().catch(e => { if (role !== 'admin' || !/ERR_ABORTED/.test(e.message)) throw e; return p.waitForLoadState(); }); await p.waitForTimeout(1500); await expect(p.locator('#leiste')).toHaveCount(role === 'admin' ? 1 : 0); await expect(p.locator('#ls-up')).toHaveCount(0); expect(asked).toBe(0);
   }
 });
 
@@ -269,8 +270,8 @@ test('Tisch eröffnen: fehlender Raum steht am Feld; Folgetisch nach Mitternacht
 
 test('Neu laden ganz oben: Die Seite bleibt oben, die Filterzeile sichtbar', async ({ open }) => {
   const { slug, K, day, as } = await laufend(['Hanna']); for (let h = 10; h < 18; h++) await api(K + 'tables', { day: day(0), clock: '23:' + h, game: 'Spiel ' + h, room: 'Saal', maxPlayers: 4, hostPlays: h === 10, durationMin: 60 }, '', as.Hanna.token);
-  const p = await open('gast', '/c/' + slug, { storage: as.Hanna.storage }); await expect(p.locator('article.card').first()).toBeVisible();
-  for (let i = 0; i < 3; i++) { await p.evaluate(() => scrollTo(0, 600)); await p.waitForTimeout(150); await p.evaluate(() => scrollTo(0, 0)); await p.waitForTimeout(200); await p.reload(); await expect(p.locator('article.card').first()).toBeVisible(); await p.waitForTimeout(700); expect(await p.evaluate(() => scrollY)).toBe(0); await expect(p.locator('#f-free')).toBeVisible(); }
+  const p = await open('gast', '/c/' + slug, { storage: as.Hanna.storage }); await expect(p.locator('article.card, .dauer').first()).toBeVisible();
+  for (let i = 0; i < 3; i++) { await p.evaluate(() => scrollTo(0, 600)); await p.waitForTimeout(150); await p.evaluate(() => scrollTo(0, 0)); await p.waitForTimeout(200); await p.reload(); await expect(p.locator('article.card, .dauer').first()).toBeVisible(); await p.waitForTimeout(700); expect(await p.evaluate(() => scrollY)).toBe(0); await expect(p.locator('#f-free')).toBeVisible(); }
 });
 
 test('Verwaltung: Fehlendes steht am Feld – neue Con, Programmpunkt, Rezept', async ({ open }) => {
@@ -314,7 +315,23 @@ test('Küche: Ausdruck ohne Namen nennt nur Anzahlen, der mit Namen alle Persone
   const print = async label => { const [w] = await Promise.all([p.waitForEvent('popup'), p.getByRole('button', { name: label, exact: true }).click()]); await expect(w.locator('h1')).toBeVisible(); const t = await w.locator('body').innerText(); await w.close(); return t; };
   const mit = await print('Mit Namen drucken'), ohne = await print('Ohne Namen drucken');
   for (const n of names) { expect(mit).toContain(n); expect(ohne).not.toContain(n); }
-  expect(ohne).toMatch(/Nüsse\s+\d+ Person/); expect(ohne).toMatch(/vegan\s+\d+ Person/); await clean(p);
+  expect(ohne).toMatch(/Nüsse\s+Angegeben: „.+“\s+\d+ Person/); expect(ohne).toMatch(/vegan\s+\d+ Person/); await clean(p);
+});
+test('Allergien: der Ausdruck ohne Namen verliert keine Angabe und nennt niemanden; die Anmeldung bittet um das Gespräch mit der Orga', async ({ open }) => {
+  const essen = await eigene(1, { meals: { offered: true, nightRule: 'optional', dayRule: 'optional', prices: {} } }), ohneEssen = await eigene(), K = 'c/' + essen + '/', day = (await api(K + 'anmeldung')).con.firstDay;
+  const regs = []; for (const [firstName, allergies] of [['Olga', 'Nüsse oder Erdbeeren'], ['Paul', 'Paul verträgt keine Milch (Kiwi)']]) regs.push(await api(K + 'anmeldung', { email: firstName.toLowerCase() + '@example.org', inviteOk: false, persons: [{ firstName, lastName: 'Probe', stay: 'day', days: [day], meals: true, allergies }] }));
+  for (const r of (await api(K + 'orga/anmeldung/liste', undefined, admin())).registrations) await api(K + 'orga/anmeldung/entscheiden', { ids: [r.id], decision: 'zusage', subject: 'Zusage', body: 'Hallo {Vorname}, du bist dabei.' }, admin());
+  const p = await open('admin', '/c/' + essen + '/verwaltung#kueche'); await expect(p.locator('.allergy-list').first()).toContainText('Erdbeeren');
+  await p.evaluate(() => { const o = window.open.bind(window); window.open = (...a) => { const w = o(...a); if (w) w.print = () => {}; return w; }; });
+  const [w] = await Promise.all([p.waitForEvent('popup'), p.getByRole('button', { name: 'Ohne Namen drucken', exact: true }).click()]); await expect(w.locator('h1')).toBeVisible(); const t = await w.locator('body').innerText(); await w.close();
+  expect(t).toMatch(/Erdbeeren\s+1 Person/); expect(t).toContain('Angegeben: „Nüsse oder Erdbeeren“'); expect(t).toContain('„[Name] verträgt keine Milch (Kiwi)“'); expect(t).not.toMatch(/Olga|Paul|Probe/); await clean(p);
+  // Meine Anmeldung und Formular: Hinweis genau einmal, auch bei mehreren Personen; ohne Verpflegung keiner
+  const m = await open('gast', '/c/' + essen + '/anmeldung#t=' + regs[0].token); await expect(m.locator('.reg-al')).toHaveCount(1); await expect(m.locator('.reg-al')).toContainText('unbedingt direkt mit der Orga'); await clean(m);
+  const f = await open('gast', '/c/' + essen + '/anmeldung'); await f.locator('[data-k=email]').fill('neu@example.org'); await expect(f.locator('.reg-al')).toBeHidden();
+  for (let n = 0; n < 4 && !await f.locator('.reg-al:visible').count(); n++) { await f.evaluate(fill, 'Neu'); await next(f); }
+  await expect(f.locator('.reg-al')).toBeVisible(); await expect(f.locator('.reg-al')).toContainText('auch, wenn du hier nichts einträgst'); await clean(f);
+  await f.locator('.reg-steps button').first().click(); await f.locator('button:visible', { hasText: 'Begleitperson hinzufügen' }).click(); await expect(f.locator('.person')).toHaveCount(2); await expect(f.locator('.reg-al')).toHaveCount(1);
+  const o = await open('gast', '/c/' + ohneEssen + '/anmeldung'); await expect(o.locator('[data-k=email]').first()).toBeVisible(); await expect(o.locator('.reg-al')).toHaveCount(0);
 });
 test('Küche: gleiche Allergien in einer Zeile mit Anzahl, Namen und Tage erst unter „Mehr“', async ({ open }) => {
   const p = await open('admin', '/c/demo/verwaltung#kueche'), box = p.locator('.allergy-list').first(), row = box.locator('.al > li', { hasText: 'Nüsse' }).first();
@@ -346,4 +363,109 @@ test('Fehler am Feld: fehlender Betreff und unbekannter Platzhalter in der Rundm
   await box.fill('Hallo {Vornme}, bis bald!'); await subj.fill('Infos'); await p.locator('main button.btn-primary').first().click(); await expect(p.locator('main .f-err')).toContainText('{Vornme}'); await expect(box).toBeFocused(); await clean(p);
   await p.goto('/#/einstellungen/admins'); const name = p.locator('main input[placeholder="z. B. kim"]'); await name.fill('x'); await p.getByRole('button', { name: 'Einladen', exact: true }).click();
   await expect(p.locator('.f-err')).toBeVisible(); await expect(name).toBeFocused(); await clean(p);
+});
+
+test('Laufende Partie: eine schmale Zeile mit Zeit, Ort und Spielerzahl; Antippen öffnet die Karte; zum Beginn von selbst', async ({ open }) => {
+  const { slug, K, day, as } = await laufend(['Hanna', 'Anton']), mk = (game, clock, spot) => api(K + 'tables', { day: day(1), clock, game, room: 'Saal', spot, maxPlayers: 4, hostPlays: true, durationMin: 120 }, '', as.Hanna.token);
+  await mk('Azul', '14:00', '3'); await mk('Brass', '16:00', '');
+  const p = await open('gast', '/c/' + slug, { storage: as.Anton.storage }); await expect(p.locator('#status-txt')).toContainText('Aktualisiert'); const start = (await api(K + 'board')).tables.find(t => t.game === 'Azul').startMs;
+  await p.clock.install({ time: start - 40e3 }); await p.reload(); await expect(p.locator('#status-txt')).toContainText('Aktualisiert'); await p.clock.runFor(1000); await nein(p);
+  const tag = p.locator('#days button').nth(2); await tag.click(); const row = p.locator('.live-g .dauer'), azul = p.locator('article.card', { hasText: 'Azul' }); await expect(azul).toBeVisible(); await expect(row).toHaveCount(0);
+  await p.clock.runFor(75e3); await expect(row).toHaveCount(1); await expect(azul).toHaveCount(0); await expect(p.locator('article.card', { hasText: 'Brass' })).toBeVisible();
+  expect((await row.innerText()).replace(/\s+/g, ' ')).toBe('Azul Läuft 14:00 – 16:00 Uhr · Saal · Tisch 3 · 1/4 Spieler'); await clean(p);
+  await row.locator('button').click(); await expect(azul.locator('button:visible', { hasText: 'Mitspielen' })).toBeVisible(); await expect(row).toHaveCount(0);
+  await azul.locator('.card-toggle').click(); await expect(row).toHaveCount(1);
+});
+
+test('Farbschema: Vorschau in Hell und Dunkel, drei eigene Farben, Hinweis bei Nähe zu einer Signalfarbe', async ({ open }) => {
+  const { slug, K } = await laufend([]), p = await open('admin', '/c/' + slug + '/verwaltung#aussehen'), panels = p.locator('.tp-p'), own = p.locator('.own-row input[type=text]');
+  await expect(panels).toHaveCount(2); const v = (i, k) => panels.nth(i).evaluate((e, k) => getComputedStyle(e).getPropertyValue(k).trim(), k);
+  await expect.poll(async () => await v(0, '--bg') !== await v(1, '--bg')).toBe(true); /* Farben kommen vom Server, bis dahin erben beide die Seite */ for (const i of [0, 1]) for (const t of ['Läuft', 'Warnung', 'Fehler', 'Regelerklärer benötigt']) await expect(panels.nth(i).locator('.tp-sig')).toContainText(t);
+  // Hell und Dunkel nebeneinander, auch am Handy nichts abgeschnitten
+  const [a, b] = [await panels.nth(0).boundingBox(), await panels.nth(1).boundingBox()]; expect(Math.abs(a.y - b.y)).toBeLessThan(2); expect(b.x).toBeGreaterThanOrEqual(a.x + a.width);
+  expect(await p.evaluate(() => [...document.querySelectorAll('.schemes *')].filter(e => e.clientWidth && getComputedStyle(e).display !== 'inline' && e.scrollWidth > e.clientWidth + 1).length)).toBe(0);
+  await p.locator('.swatch', { hasText: 'Hafen' }).click(); await expect(own.nth(0)).toHaveValue('#1d4e89'); await expect(p.locator('.tp-hint')).toBeHidden(); const live = await v(0, '--live'), alt = await v(0, '--gold');
+  // Nur die Vorschau wechselt: Die Seite selbst behält ihre Farben, bis gespeichert ist
+  const seite = () => p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--brand').trim()), vorher = '#1e6b3c'; await expect.poll(() => v(0, '--brand')).toBe('#1d4e89'); await p.waitForTimeout(400); expect(await seite()).toBe(vorher); expect((await api(K + 'board')).con.theme).toBe('gruen');
+  await own.nth(1).fill('#c04010'); await expect(p.locator('input[name=theme][value=eigen]')).toBeChecked(); await expect(p.locator('.tp-hint')).toContainText('Zweite Farbe'); expect(await v(0, '--gold')).not.toBe(alt); expect(await v(0, '--live')).toBe(live);
+  await own.nth(1).fill('#c0'); await expect(own.nth(1)).toHaveAttribute('aria-invalid', ''); await own.nth(1).fill('#117a5c'); await expect(p.locator('.tp-hint')).toBeHidden(); await own.nth(2).fill('#8a3ea0');
+  await p.locator('#savebar button.btn-primary').click(); await expect(p.locator('#savebar')).toBeHidden(); expect((await api(K + 'board')).con.theme).toBe('#1d4e89,#117a5c,#8a3ea0');
+  await expect.poll(seite).toBe('#1d4e89');
+  await p.reload(); await expect(own.nth(2)).toHaveValue('#8a3ea0'); await expect(p.locator('input[name=theme][value=eigen]')).toBeChecked(); await clean(p);
+});
+
+test('Mein Plan: geöffnet zeigt er einen verlegten Programmpunkt von selbst, ferne Termine in Tagen', async ({ open }) => {
+  const { slug, K, as } = await laufend(['Hanna']), con = await api(K + 'board'), day = con.con.days.at(-1).date, put = x => api(K + 'orga/programm', { title: 'Quiz', day, from: '20:00', to: '22:00', note: '', ...x }, admin());
+  const { programme: [{ id: pid }] } = await put({ id: '', room: 'Raum Eins' }), p = await open('gast', '/c/' + slug, { storage: as.Hanna.storage }); await expect(p.locator('#status-txt')).toContainText('Aktualisiert'); await nein(p);
+  await p.locator('#f-plan').click(); const plan = p.locator('#plan-body'); await expect(plan).toContainText('Raum Eins');
+  await put({ id: pid, room: 'Raum Zwei', from: '20:30' }); await expect(plan).toContainText('Raum Zwei', { timeout: 12000 }); await expect(plan).toContainText('20:30'); await expect(plan).not.toContainText('Raum Eins');
+  await api(K + 'orga/programm/delete', { id: pid }, admin()); await expect(plan).not.toContainText('Quiz', { timeout: 12000 }); await clean(p);
+  const far = 'pw-' + id().toLowerCase(), d = n => new Date(Date.now() + n * 864e5).toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' }); await api('cons', { name: 'Fern', slug: far, firstDay: d(90), lastDay: d(91), startTime: '10:00', endTime: '18:00' }, admin()); await api('cons/status', { slug: far, status: 'active' }, admin());
+  await api('c/' + far + '/orga/programm', { id: '', title: 'Quiz', day: d(90), from: '20:00', to: '22:00', room: '', note: '' }, admin()); const q = await open('admin', '/c/' + far); await expect(q.locator('#status-txt')).toContainText('Aktualisiert'); await nein(q); await q.locator('#f-plan').click(); await expect(q.locator('#pl-next')).toContainText('in 90 Tagen');
+});
+
+test('Gesperrte Pinnwand fragt nicht weiter ab', async ({ open }) => {
+  const { slug, K } = await laufend([]), c = (await api(K + 'board')).con; await api(K + 'orga/settings', { name: c.name, subtitle: '', firstDay: c.firstDay, lastDay: c.lastDay, startTime: c.startTime, endTime: c.endTime, boardClosed: true }, admin());
+  const p = await open('gast', '/c/' + slug, { allow: [401] }); await expect(p.locator('#gate')).toBeVisible(); let n = 0; p.on('request', r => { if (/\/board(\?|$)/.test(r.url())) n++; });
+  await p.clock.install(); await p.reload(); await expect(p.locator('#gate')).toBeVisible(); n = 0; await p.clock.runFor(200e3); await p.waitForTimeout(300); expect(n).toBe(0);
+});
+
+test('„Tisch eröffnen“ passt in jeder Handybreite in den Knopf', async ({ open }) => {
+  const p = await open('person', '/c/demo'); await expect(p.locator('#status-txt')).toContainText('Aktualisiert'); await nein(p); const bad = [];
+  // auch mit klassischer Bildlaufleiste (15 px schmaler); gemessen wird, ob Symbol und Schrift innerhalb des Knopfs liegen
+  for (const bar of [0, 15]) { await p.evaluate(b => { document.querySelector('.mobile-dock').style.right = b + 'px'; }, bar);
+    for (const w of [320, 340, 360, 375, 390, 414, 430, 431, 445, 460, 461, 480, 520, 700]) {
+      await p.setViewportSize({ width: w, height: 800 }); await p.waitForTimeout(60);
+      const r = await p.evaluate(() => [...document.querySelectorAll('.mobile-dock .btn')].filter(e => e.getBoundingClientRect().width && getComputedStyle(e).display !== 'none').flatMap(e => { const o = e.getBoundingClientRect(), k = [...e.children].map(c => c.getBoundingClientRect()).filter(c => c.width); const l = Math.min(...k.map(c => c.left)), x = Math.max(...k.map(c => c.right)); return l < o.left || x > o.right ? [e.id + ' ' + Math.round(x - l) + '>' + Math.round(o.width)] : []; }));
+      if (r.length) bad.push(w + (bar ? ' mit Leiste' : '') + ': ' + r.join(', '));
+    } }
+  expect(bad).toEqual([]);
+});
+
+test('„Springe zu …“ findet deutsche und englische Wörter, egal in welcher Sprache die Seite steht', async ({ open }) => {
+  const W = { aussehen: 'Farben Farbe Design Farbschema color colours branding', con: 'Adresse Uhrzeit Zeitzone address venue timezone', module: 'Funktionen features', texte: 'IBAN Überweisung Datenschutz bank+transfer privacy', anmeldung: 'Frist Kinder Stornofrist deadline minors',
+    zimmer: 'Unterkunft Betten accommodation beds', essen: 'Tarif Preise fees discount', anmeldungen: 'Kontoabgleich Rückzahlung Papierkorb bank+statement refund participants', ankunft: 'einchecken check-in', export: 'Namensschilder badges', kueche: 'Allergien allergies', kochen: 'Einkaufsliste groceries',
+    raeume: 'Raumplan Karte floor+plan map', infos: 'Nachricht announcement', programm: 'Turnier program tournament', druck: 'Tischaufsteller poster', orgalinks: 'Helfer organizers volunteers', datenschutz: 'DSGVO erase', ausgaben: 'Gewinn profit', rechnung: 'Quittung receipt', spiele: 'Flohmarkt marketplace', protokoll: 'Protokoll audit', historie: 'rückgängig undo' };
+  for (const lang of ['de', 'en']) {
+    const p = await open('admin', V, { lang }); await expect(p.locator('#vw-jump')).toBeVisible();
+    expect(await p.evaluate(W => { const i = document.querySelector('#vw-jump'), bad = []; for (const [id, ws] of Object.entries(W)) for (const w of ws.split(' ')) { i.value = w.replace('+', ' '); i.dispatchEvent(new Event('input', { bubbles: true })); if (!document.querySelector('#vw-jump-res a[href="#' + id + '"]')) bad.push(w + ' → ' + id); } return bad; }, W), lang).toEqual([]);
+  }
+});
+
+test('Protokoll: Suche auf Englisch, der Cursor bleibt beim Tippen im Feld', async ({ open }) => {
+  const { slug, K } = await laufend([]); await api(K + 'orga/infos', { title: 'Hallo', text: 'Test' }, admin()).catch(() => {}); const p = await open('admin', '/c/' + slug + '/verwaltung#protokoll', { lang: 'en' });
+  const f = p.locator('#log-q'); await expect(p.locator('.log-e').first()).toBeVisible(); const word = (await p.locator('.log-e b').first().innerText()).split(' ')[0]; await f.pressSequentially(word, { delay: 120 }); await expect(p.locator('.log-e').first()).toContainText(word);
+  await f.pressSequentially('qqq', { delay: 200 }); await expect(p.locator('.log-e')).toHaveCount(0); await expect(f).toHaveValue(word + 'qqq'); await expect(f).toBeFocused();
+});
+
+test('Anmeldung: Aufsichtsperson folgt der Namenskorrektur, gleiche Vornamen in den Kosten unterscheidbar', async ({ open }) => {
+  const p = await open('gast', '/c/demo/anmeldung'), a = p.locator('.person').nth(0), b = p.locator('.person').nth(1), set = async (x, f, l) => { await x.locator('[data-k=first]').fill(f); await x.locator('[data-k=last]').fill(l); }, ward = b.locator('[data-k=guardian]');
+  await p.locator('button', { hasText: 'Begleitperson hinzufügen' }).click(); await expect(b.locator('[data-k=first]')).toBeFocused(); await set(a, 'Mira', 'Somer'); await set(b, 'Mira', 'Klein'); await b.locator('input[aria-label="Unter 18"]').check({ force: true });
+  await expect(ward).toHaveValue('Mira Somer'); await a.locator('[data-k=last]').fill('Sommer'); await expect(ward).toHaveValue('Mira Sommer');
+  await a.locator('[data-k=first]').fill('Ina'); await expect(ward).toHaveValue('Ina Sommer');
+  // Selbst eingetragener Name bleibt
+  await ward.fill('Oma Else'); await a.locator('[data-k=last]').fill('Berg'); await expect(ward).toHaveValue('Oma Else'); await clean(p);
+  // Bis zum Abschluss: gleiche Vornamen stehen mit Nachnamen in den Kosten
+  await a.locator('[data-k=first]').fill('Mira'); await p.locator('[data-k=email]').fill('mira@example.org'); for (let n = 0; n < 5 && !await p.locator('.cost-who').first().isVisible(); n++) { await p.evaluate(fill, 'Berg'); await next(p); }
+  await expect(p.locator('.cost-who')).toHaveText(['Mira Berg', 'Mira Klein']); await clean(p);
+});
+
+test('Anmeldung: Sprachwechsel im Abschluss behält Schritt, Tarif und Bemerkung, nichts bleibt liegen', async ({ open }) => {
+  const p = await open('gast', '/c/demo/anmeldung'), name = id(), last = p.locator('main h2.step-h'), note = p.locator('[data-step="4"] textarea').first(); await p.locator('[data-k=email]').fill(name.toLowerCase() + '@example.org');
+  for (let n = 0; n < 5 && !await note.isVisible(); n++) { await p.evaluate(fill, name); await next(p); } await expect(note).toBeVisible();
+  const tariff = () => p.evaluate(() => document.querySelector('input[name=tariff0]:checked')?.value); await p.evaluate(() => document.querySelectorAll('input[name=tariff0]')[1].click()); const t = await tariff(); expect(t).toBeTruthy(); await note.fill('Komme später'); await p.evaluate(() => scrollTo(0, 0));
+  await Promise.all([p.waitForEvent('load'), p.evaluate(() => window.CV.setLang('en'))]); await expect(note).toBeVisible(); await expect(note).toHaveValue('Komme später'); expect(await tariff()).toBe(t); await expect(last).toContainText('4');
+  expect(await p.evaluate(() => Object.keys(sessionStorage).filter(k => /sprachwechsel/.test(k)))).toEqual([]); expect(await p.evaluate(() => JSON.stringify(localStorage))).not.toContain('Komme später');
+  // Normales Neuladen: wie bisher nur der Entwurf ohne Tarif und Bemerkung
+  await p.reload(); await expect(p.locator('[data-k=email]')).toBeVisible(); await expect(p.locator('[data-k=email]')).toHaveValue(name.toLowerCase() + '@example.org'); expect(await tariff()).toBeUndefined(); await expect(note).toHaveValue('');
+});
+
+test('Vorlagen: Hinweis „keine Rechtsberatung“ sichtbar, vor dem Einfügen zu bestätigen, Zeile bleibt als offene Stelle', async ({ open }) => {
+  const W = { de: ['Impressum-Vorlage einfügen', 'Datenschutz-Vorlage einfügen', 'Vorlage, keine Rechtsberatung', 'Angaben gemäß'], en: ['Insert legal notice template', 'Insert privacy template', 'Template, not legal advice', 'Information according'] };
+  for (const lang of ['de', 'en']) for (const [k, path, sel, first] of [[0, '/#/einstellungen/impressum', '#imp-text', W[lang][3]], [1, V + '#texte', '.rich-ed textarea', lang === 'en' ? 'Privacy notice' : 'Datenschutzhinweise']]) {
+    const p = await open('admin', path, { lang }), btn = p.locator('button', { hasText: W[lang][k] }).first(), d = p.locator('#tpl-dlg'); await expect(btn).toBeVisible(); await expect(p.locator('.tpl-note').first()).toContainText(W[lang][2]);
+    const ta = k ? p.locator('.card', { has: btn }).locator('textarea') : p.locator(sel), before = await ta.inputValue(), ok = d.locator('.btn-primary');
+    await btn.click(); await expect(d).toContainText(W[lang][2]); await expect(ok).toBeDisabled(); await clean(p); await d.locator('.btn-ghost').click(); await expect(d).toHaveCount(0); expect(await ta.inputValue()).toBe(before);
+    await btn.click(); await d.locator('input').check(); await ok.click(); await expect(d).toHaveCount(0); await expect.poll(() => ta.inputValue()).toMatch(new RegExp('^\\[' + W[lang][2] + '[^\\]\\n]+\\]\\n\\n' + first)); await clean(p);
+  }
 });

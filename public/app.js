@@ -3,6 +3,7 @@ const $ = id => document.getElementById(id);
 import { backupBeforeUpdate, backupSection, incidentSection, reportSection } from './system.js';
 import { tfaSetup } from './zwei-faktor.js';
 import { loadChecks, showChecks } from './pruefung.js';
+import { askTemplate, templateMark, templateNote } from './vorlagen-hinweis.js';
 import { instanceSections } from './verwaltung-instanz.js';
 import { protokollSection } from './verwaltung-protokoll.js';
 import { statsSection } from './kennzahlen.js';
@@ -10,7 +11,7 @@ import { finanzamtSection } from './verwaltung-finanzamt.js';
 import { guvSection } from './guv.js';
 import { setupWizard, newConWizard, startWizard, wizBackLink } from './assistent.js';
 import { ico } from './symbole.js';
-import { baseOf, isHex, schemePicker } from './farben.js';
+import { schemePicker } from './farben.js';
 import { conProblems, liveNumbers, markProblems, needField } from './pruefregeln.js';
 import { deviceZone, zoneSelect } from './zeitzone.js';
 const KEY_ADMIN = 'cv.adminToken', KEY_USER = 'cv.adminUser', KEY_SENDER = 'cv.feedbackSender', KEY_FBMAIL = 'cv.feedbackMail';
@@ -545,7 +546,7 @@ function performanceCard() {
   action.onclick = () => update({ hours: active ? 0 : duration.value === 'unlimited' ? 'unlimited' : Number(duration.value) });
   box.append(state,
     help('Was dahintersteckt: Jedes Handy mit offener Pinnwand fragt immer wieder beim Server nach, ob es etwas Neues gibt. Mit dem Turbo fragt es öfter.'),
-    el('div', { role: 'note', style: 'background:var(--gold-soft);border-radius:12px;padding:12px' },
+    el('div', { role: 'note', style: 'background:var(--warn-soft);border-radius:12px;padding:12px' },
       el('strong', { text: 'Höherer Verbrauch für alle Cons' }),
       help('Jede Nachfrage zählt. Im kostenlosen Cloudflare-Tarif sind 100.000 am Tag enthalten, für alle eure Cons zusammen – ähnlich wie das Datenvolumen beim Handy. Mit dem Turbo ist das schneller aufgebraucht, und dann kann die App bis zum nächsten Tag ausfallen.'),
       help('Tipp: Nur für die Con-Tage einschalten. Bei großen Cons vorher den bezahlten Cloudflare-Tarif buchen; der Schalter selbst ändert keinen Tarif und kostet nichts.')),
@@ -623,20 +624,16 @@ function currencyCard() {
     el('p', { class: 'help', text: 'Gilt für alle Cons. Preise werden nicht umgerechnet. Ab der ersten Zahlung, Zahlungsunterlage, Ausgabe oder Rechnung ist die Währung dauerhaft gesperrt.' }), save);
 }
 function themeCard() {
-  const box = el('div', { class: 'card', style: 'margin-top:14px;display:grid;gap:10px' });
-  const col = el('input', { type: 'color', value: baseOf(status.theme), 'aria-label': 'Eigene Farbe' }), dot = el('i'); dot.style.background = col.value;
+  const box = el('div', { class: 'card theme-start', style: 'margin-top:14px;display:grid;gap:10px' });
   const save = async v => {
-    try { const r = await api('admin/theme', { theme: v }); status.theme = r.theme; status.auto = r.auto; applyStartTheme(r.theme); toast('Farbschema gespeichert.'); } catch (e) { toast(e.message); }
+    try { const r = await api('admin/theme', { theme: v }); status.theme = r.theme; status.auto = r.auto; applyStartTheme(r.theme); if (v === null) picker.show(r.theme); toast('Farbschema gespeichert.'); } catch (e) { toast(e.message); }
   };
   const radio = (value, on, onchange) => el('input', { type: 'radio', name: 'start-theme', value, checked: on ? true : null, onchange });
-  const own = radio('eigen', !status.auto && isHex(status.theme), () => save(col.value));
-  col.addEventListener('input', () => { dot.style.background = col.value; });
-  col.addEventListener('change', () => { own.checked = true; save(col.value); });
-  const picker = schemePicker({ el, T: x => x, name: 'start-theme', value: status.auto ? '' : status.theme, pick: save,
-    first: el('div', { class: 'swatches' }, el('label', { class: 'swatch' }, radio('', status.auto, () => save(null)), el('span', { text: 'Automatisch – wie die aktuelle Con' }))),
-    custom: [el('label', { class: 'swatch' }, own, dot, el('span', { text: 'Eigene Farbe' })), el('div', { class: 'swatch-custom' }, col)] });
+  const picker = schemePicker({ el, T: x => x, name: 'start-theme', value: status.auto ? '' : status.theme, shown: status.theme, pick: save, late: true,
+    first: el('div', { class: 'swatches' }, el('label', { class: 'swatch' }, radio('', status.auto, () => save(null)), el('span', { text: 'Automatisch – wie die aktuelle Con' }))) });
   box.append(el('h2', { style: 'margin:0;font-size:18px', text: 'Farbschema der Startseite' }),
     el('p', { class: 'help', text: 'Automatisch übernimmt die Startseite das Farbschema der laufenden oder nächsten Con. Die Farben der einzelnen Cons stellst du in deren Verwaltung unter Con › „Name & Aussehen“ ein.' }),
+    el('p', { class: 'help', text: 'Was du hier auswählst, gilt sofort für alle Besucher.' }),
     ...(demoAdmin ? [help('Probier es ruhig aus: Die Startseite ändert sich für alle Besucher der Demo. Beim nächtlichen Zurücksetzen kommen die ursprünglichen Farben wieder.')] : []),
     picker);
   return box;
@@ -732,8 +729,8 @@ function impressumCard() {
   const insert = el('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: async () => {
     try {
       const { IMPRESSUM_VORLAGE, IMPRESSUM_VORLAGE_EN } = await import('./impressum-vorlage.js');
-      if (ta.value.trim() && !confirm('Den bisherigen Text durch die Vorlage ersetzen?\n\nDer alte Text geht verloren, sobald du speicherst.')) return;
-      ta.value = window.CV?.lang === 'en' ? IMPRESSUM_VORLAGE_EN : IMPRESSUM_VORLAGE; upd(); ta.focus(); ta.selectionStart = ta.selectionEnd = 0; ta.scrollTop = 0;
+      if (!await askTemplate('Impressum-Vorlage einfügen', ta.value.trim() ? 'Dein bisheriger Text wird durch die Vorlage ersetzt. Er geht verloren, sobald du speicherst.' : '')) return;
+      ta.value = templateMark() + (window.CV?.lang === 'en' ? IMPRESSUM_VORLAGE_EN : IMPRESSUM_VORLAGE); upd(); ta.focus(); ta.selectionStart = ta.selectionEnd = 0; ta.scrollTop = 0;
       toast('Vorlage eingefügt. Bitte alles in [eckigen Klammern] ausfüllen oder die Zeile streichen, dann speichern.', 9000);
     } catch (e) { toast('Vorlage konnte nicht geladen werden: ' + e.message, 6000); }
   } }, 'Impressum-Vorlage einfügen');
@@ -748,7 +745,8 @@ function impressumCard() {
   return el('div', { class: 'card', style: 'display:grid;gap:12px' },
     el('h2', { style: 'margin:0;font-size:18px', text: 'Impressum' }), offBox,
     el('p', { class: 'help', text: 'Wer eine Con mit öffentlicher Anmeldung und Teilnahmebeitrag anbietet, braucht in Deutschland meist ein Impressum (§ 5 Digitale-Dienste-Gesetz). Es gilt für alle Cons dieser Instanz und steht unter /impressum; unten auf Startseite, Pinnwand und Anmeldeseite erscheint dann der Link „Impressum“.' }),
-    el('p', { class: 'help', text: 'Hinein gehören Name und Anschrift (kein Postfach), E-Mail und ein zweiter schneller Kontaktweg; bei einem eingetragenen Verein auch Vorstand, Registergericht und Registernummer. Die Vorlage ist keine Rechtsberatung.' }),
+    el('p', { class: 'help', text: 'Hinein gehören Name und Anschrift (kein Postfach), E-Mail und ein zweiter schneller Kontaktweg; bei einem eingetragenen Verein auch Vorstand, Registergericht und Registernummer.' }),
+    templateNote(),
     impErr ? el('div', { class: 'err', text: impErr }) : null,
     el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, insert, el('a', { class: 'btn btn-ghost btn-sm', href: '/impressum', target: '_blank', rel: 'noopener', text: 'Seite ansehen' })),
     ta, state,
@@ -771,7 +769,7 @@ function contactBox() {
     el('h3', { style: 'margin:0;font-size:16px', text: 'Kontaktformular' }),
     el('p', { class: 'help', text: 'Steht hier eine Empfangsadresse, erscheint unter dem Impressum ein Kontaktformular. Nachrichten gehen über den eingerichteten E-Mail-Versand an diese Adresse; „Antworten“ geht direkt an die Person, die geschrieben hat. Gespeichert wird nichts. Das Formular zählt als zweiter schneller Kontaktweg neben der E-Mail-Adresse im Impressum.' }),
     el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center' }, el('div', { style: 'flex:1 1 260px' }, inp), btn),
-    !impMail ? el('div', { role: 'note', style: 'background:var(--gold-soft);border-radius:12px;padding:10px 14px;font-size:14px;line-height:1.45', text: 'Der E-Mail-Versand ist noch nicht eingerichtet (⚙️ Einstellungen › System › E-Mail-Versand) – bis dahin gibt es kein Kontaktformular. Dann gehören eine E-Mail-Adresse und ein zweiter schneller Kontaktweg, z. B. eine Telefonnummer, direkt ins Impressum.' })
+    !impMail ? el('div', { role: 'note', style: 'background:var(--warn-soft);border-radius:12px;padding:10px 14px;font-size:14px;line-height:1.45', text: 'Der E-Mail-Versand ist noch nicht eingerichtet (⚙️ Einstellungen › System › E-Mail-Versand) – bis dahin gibt es kein Kontaktformular. Dann gehören eine E-Mail-Adresse und ein zweiter schneller Kontaktweg, z. B. eine Telefonnummer, direkt ins Impressum.' })
       : live ? el('p', { class: 'help', text: '✓ Das Kontaktformular steht unter dem Impressum.' })
       : !impContact ? el('p', { class: 'help', text: 'Ohne Empfangsadresse gibt es kein Formular – dann gehört ein zweiter schneller Kontaktweg (z. B. Telefonnummer) direkt ins Impressum.' }) : null);
 }

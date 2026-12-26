@@ -11,6 +11,7 @@ import { spieleSection } from './verwaltung-spiele.js';
 import { moduleSection } from './verwaltung-module.js';
 import { englishTemplate, forgetTemplates, placeholderPicker, problems, textEditor, varInfo } from './textbausteine.js';
 import { loadChecks, showChecks } from './pruefung.js';
+import { askTemplate, templateMark, templateNote } from './vorlagen-hinweis.js';
 import { csvBlob, inviteRows, readTable, xlsxBlob } from './verwaltung-tabelle.js';
 import { noAllergy } from './allergiegruppen.js';
 import { T, tf, pluralT, midT, clk, tH, htmlLang, pageFootCss, fold } from './verwaltung-i18n.js';
@@ -21,6 +22,7 @@ import { copyNotice, editBooking } from './verwaltung-buchung.js';
 import { fieldError, liveNumbers, markProblems, needField, regProblems } from './pruefregeln.js';
 import { accountIn, ibanText } from './konto.js';
 import { bankView } from './verwaltung-konto.js';
+import { MODULE_WORDS, wordsFor } from './suchwoerter.js';
 const $ = id => document.getElementById(id);
 const SLUG = (location.pathname.match(/^\/c\/([a-z0-9-]{3,40})/) || [])[1] || '';
 const API = '/api/c/' + SLUG + '/';
@@ -435,9 +437,9 @@ const SECTIONS = [
   { id: 'zimmer', ic: '🛏️', title: T('Übernachtung & Zimmer'), sub: T('Tagesgäste, Zimmerarten, Zimmer'), render: secRooms },
   { id: 'essen', ic: '🍽️', get title() { return mealPriceName(); }, get sub() { return !payOn() ? T('Essen, vegetarisch/vegan') : mealsOn() ? T('Essen, vegetarisch/vegan, Preise, Tarife') : T('Übernachtung, Tagesgäste, Tarife'); }, render: secMeals },
   { id: 'anmeldungen', group: 'people', ic: '👥', title: T('Anmeldungen'), get sub() { return payOn() ? T('Liste, bezahlt, Warteliste, Bemerkungen') : T('Liste, Warteliste, Bemerkungen'); }, render: secRegs },
-  { id: 'zimmerplan', group: 'people', ic: '🗝️', title: T('Zimmerplan'), sub: T('Zimmer zuweisen, Wünsche, Belegung'), keys: T('Zimmerverteilung'), render: secRoomPlan },
-  { id: 'ankunft', group: 'people', ic: '🧳', title: T('Ankunft'), get sub() { return mods().zimmer ? T('Alle alphabetisch: angekommen abhaken, Zimmer sehen') : T('Alle alphabetisch: angekommen abhaken'); }, keys: T('Check-in Checkin einchecken angekommen Schlüssel'), render: secArrival },
-  { id: 'export', group: 'people', ic: '🖨️', title: T('Export & Druck'), get sub() { return mods().zimmer ? T('CSV, Schlüsselliste, Teilnehmerliste') : T('CSV, Teilnehmerliste, Namensschilder'); }, keys: T('Namensschilder Namen drucken Excel Tabelle Liste'), render: secExport },
+  { id: 'zimmerplan', group: 'people', ic: '🗝️', title: T('Zimmerplan'), sub: T('Zimmer zuweisen, Wünsche, Belegung'), render: secRoomPlan },
+  { id: 'ankunft', group: 'people', ic: '🧳', title: T('Ankunft'), get sub() { return mods().zimmer ? T('Alle alphabetisch: angekommen abhaken, Zimmer sehen') : T('Alle alphabetisch: angekommen abhaken'); }, render: secArrival },
+  { id: 'export', group: 'people', ic: '🖨️', title: T('Export & Druck'), get sub() { return mods().zimmer ? T('CSV, Schlüsselliste, Teilnehmerliste') : T('CSV, Teilnehmerliste, Namensschilder'); }, render: secExport },
   { id: 'einladungen', group: 'people', ic: '✉️', title: T('Einladungen'), sub: T('Frühere Teilnehmende oder einzelne Adressen'), render: secInvites },
 ];
 const PIN = pinSections({ $, el, api, apiUpload, rootApi, toast, help, field, sw, onOff, eitherOr, text, SLUG, rare: (key, d, n) => rare(key, d, n), render: () => render(), changed: (re) => changed(re), mods: () => mods(),
@@ -503,21 +505,11 @@ const openHashGroup = () => { const s = SECTIONS.find(x => x.id === location.has
 
 /**
  * Sprungleiste („Springe zu …“): erst ab vielen Bereichen – bei schlanken Cons mit wenigen Modulen bleibt die Leiste weg.
- * Sucht in Titel, Untertitel und Gruppe, deutsch und in der angezeigten Sprache.
+ * Sucht in Titel, Untertitel und Gruppe wie angezeigt und in den Suchwörtern (suchwoerter.js, immer deutsch und englisch).
  */
 const JUMP_FROM = 14;
-/** Ausgeschaltete Module, nach denen man trotzdem sucht: Modul, Titel, Suchwörter (deutsch und englisch). */
-const OFF_HINTS = [
-  ['zahlung', T('Preise & Zahlung'), T('Preise Preis Zahlung Zahlungseingang bezahlt Tarif Tarife Storno Kosten Betrag prices payment paid rates incoming payments')],
-  ['zimmer', T('Übernachtung & Zimmer'), T('Zimmer Zimmerplan Zimmerverteilung Übernachtung Betten Schlüssel rooms lodging beds room allocation')],
-  ['raeume', T('Räume & Tische'), T('Räume Raum Tischliste Tischnummer Raumplan Tischaufsteller rooms tables')],
-  ['einladungen', T('Einladungen'), T('Einladungen Einladung einladen invitations')],
-  ['rundmail', T('Rundmail'), T('Rundmail Mail an alle Zahlungserinnerung newsletter')],
-  ['essen', T('Essen'), T('Essen Essensplan Küche Mahlzeiten Allergien meals kitchen')],
-  ['programm', T('Programm'), T('Programm Programmpunkte Turnier programme')],
-  ['schnellauswahl', T('Schnellauswahl'), T('Schnellauswahl Kneipenquiz quick')],
-  ['konten', T('Teilnehmer-Konten'), T('Konten Konto Zugang Benutzername accounts')],
-];
+/** Ausgeschaltete Module, nach denen man trotzdem sucht (Suchwörter: suchwoerter.js). */
+const OFF_HINTS = [['zahlung', T('Preise & Zahlung')], ['zimmer', T('Übernachtung & Zimmer')], ['raeume', T('Räume & Tische')], ['einladungen', T('Einladungen')], ['rundmail', T('Rundmail')], ['essen', T('Essen')], ['programm', T('Programm')], ['schnellauswahl', T('Schnellauswahl')], ['konten', T('Teilnehmer-Konten')]];
 let jumpQ = '';
 let jumpTarget = null;
 const JUMP_TASKS = {
@@ -532,18 +524,18 @@ function jumpBox(groups) {
     const task = s.id === 'anmeldungen' && !payOn() ? null : JUMP_TASKS[s.id];
     const terms = task ? [fold(task.title), fold(trn(task.title))] : [];
     return { s, task, terms, title: [fold(s.title), fold(trn(s.title))],
-      hay: fold([s.title, s.sub, gt, s.keys || '', trn(s.title), trn(s.sub), trn(gt), s.keys ? trn(s.keys) : '', ...terms].join(' ')) };
+      hay: fold([s.title, s.sub, gt, wordsFor(s.id, mods()), trn(s.title), trn(s.sub), trn(gt), ...terms].join(' ')) };
   }));
   if (all.length < JUMP_FROM) return null;
   const res = el('ul', { class: 'vw-jump-res', id: 'vw-jump-res', role: 'listbox', 'aria-label': T('Treffer') });
   const input = el('input', { type: 'search', id: 'vw-jump', placeholder: T('Springe zu …'), 'aria-label': T('Springe zu Bereich'), 'aria-controls': 'vw-jump-res', autocomplete: 'off', value: jumpQ });
-  // Reihenfolge: Titel genau getroffen, Titel beginnt damit, dann der Rest (z. B. „Küche“ vor „Essensabfragen … für die Küche“)
-  const rank = (x, q) => x.title.includes(q) ? 0 : x.title.some(t => t.startsWith(q)) ? 1 : 2;
+  // Reihenfolge: Titel genau getroffen, Titel beginnt damit, ein Wort beginnt damit, dann der Rest (z. B. „Küche“ vor „Essensabfragen … für die Küche“, „pin“ vor „shopping“)
+  const rank = (x, q) => x.title.includes(q) ? 0 : x.title.some(t => t.startsWith(q)) ? 1 : x.hay.startsWith(q) || x.hay.includes(' ' + q) ? 2 : 3;
   const hits = () => { const q = fold(jumpQ).trim(), w = q.split(/\s+/).filter(Boolean);
     return w.length ? all.filter(x => w.every(v => x.hay.includes(v))).sort((a, b) => rank(a, q) - rank(b, q)).slice(0, 8) : []; };
   // Gesucht, aber das Modul ist aus: Hinweis statt „Nichts gefunden“ (schaltet nichts ein)
   const offHits = () => { const w = fold(jumpQ).split(/\s+/).filter(Boolean);
-    return w.length ? OFF_HINTS.filter(([id, , words]) => mods()[id] === false && w.every(v => fold(words).includes(v))) : []; };
+    return w.length ? OFF_HINTS.filter(([id, title]) => mods()[id] === false && w.every(v => fold(title + ' ' + MODULE_WORDS[id]).includes(v))) : []; };
   const go = (s, task) => {
     jumpQ = '';
     jumpTarget = task;
@@ -860,9 +852,9 @@ async function insertPrivacyTemplate(t) {
   try {
     // Vorlage in der Sprache der Oberfläche (englisch: Übersetzung, bei Abweichungen gilt die deutsche)
     const { DATENSCHUTZ_VORLAGE, DATENSCHUTZ_VORLAGE_EN } = await import('./datenschutz-vorlage.js');
-    if (t.value.trim() && !confirm(T('Den bisherigen Datenschutztext durch die Vorlage ersetzen?\n\nDer alte Text geht verloren, sobald du speicherst („Verwerfen“ holt ihn bis dahin zurück).'))) return;
-    t.value = window.CV?.lang === 'en' ? englishTemplate(DATENSCHUTZ_VORLAGE_EN) : DATENSCHUTZ_VORLAGE; t.dispatchEvent(new Event('input')); t.focus(); t.selectionStart = t.selectionEnd = 0; t.scrollTop = 0;
-    toast(T('Vorlage eingefügt – nur ein Vorschlag, keine Rechtsberatung. Bitte alles in [eckigen Klammern] ausfüllen oder streichen, den Text prüfen und speichern. {Platzhalter} setzt die App selbst ein.'), 10000);
+    if (!await askTemplate(T('Datenschutz-Vorlage einfügen'), t.value.trim() ? T('Dein bisheriger Text wird durch die Vorlage ersetzt. Er geht verloren, sobald du speicherst („Verwerfen“ holt ihn bis dahin zurück).') : '')) return;
+    t.value = templateMark() + (window.CV?.lang === 'en' ? englishTemplate(DATENSCHUTZ_VORLAGE_EN) : DATENSCHUTZ_VORLAGE); t.dispatchEvent(new Event('input')); t.focus(); t.selectionStart = t.selectionEnd = 0; t.scrollTop = 0;
+    toast(T('Vorlage eingefügt. Bitte den Text prüfen, alles in [eckigen Klammern] ausfüllen oder streichen und dann speichern. {Platzhalter} setzt die App selbst ein.'), 10000);
   } catch (e) { toast(tf('Vorlage konnte nicht geladen werden: {*}', e.message), 6000); }
 }
 function secTexts() {
@@ -894,10 +886,11 @@ function secTexts() {
         el('input', { type: 'checkbox', checked: draft.privacyOff ? true : null, onchange: e => { draft.privacyOff = e.target.checked; syncSave(); render(); } }),
         T('Kein Datenschutzhinweis – rein private Veranstaltung')),
         draft.privacyOff ? help(T('Die Anmeldeseite zeigt dann keinen Datenschutzhinweis und fragt keine Bestätigung ab; die Vorabprüfung meldet nichts. Das passt nur für Treffen im privaten Kreis (Freunde, Familie) – dafür gilt die DSGVO meist nicht. Für öffentliche Cons oder Veranstaltungen eines Vereins ist ein Datenschutzhinweis Pflicht. Keine Rechtsberatung.')) : null,
-        el('div', { class: 'actions', style: 'justify-content:flex-start' },
+        draft.privacyOff ? null : templateNote(),
+        el('div', { class: 'actions', style: 'justify-content:flex-start;margin:0 0 10px' },
         el('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: () => insertPrivacyTemplate(t) }, T('Datenschutz-Vorlage einfügen')),
         el('a', { class: 'btn btn-ghost btn-sm', href: 'https://github.com/floppi77/con-verwaltung/blob/main/docs/' + (window.CV?.lang === 'en' ? 'Privacy-Template.md' : 'Datenschutz-Vorlage.md'), target: '_blank', rel: 'noopener' }, T('Vorlage mit Erklärungen'))),
-        draft.privacyOff ? null : help(T('Die Vorlage ist nur ein Vorschlag und keine Rechtsberatung: Sie beschreibt, was die App speichert und weitergibt. Ob der Text für eure Veranstaltung vollständig und richtig ist, prüft ihr selbst – verantwortlich seid ihr als Veranstalter. Viele Stellen (Abfragen, Tarife, Mail-Anbieter, Fristen) füllt die App über Platzhalter aus euren Einstellungen.')))),
+        draft.privacyOff ? null : help(T('Die Vorlage beschreibt, was die App speichert und weitergibt. Viele Stellen (Abfragen, Tarife, Mail-Anbieter, Fristen) füllt die App über Platzhalter aus euren Einstellungen.')))),
     !payOn() ? null : box(T('Zahlungsinfo'), 'paymentText', { multi: true, max: 1000, ph: T('Kontoinhaber, IBAN, Zahlungsfrist …') },
       T('Erscheint mit Betrag und Verwendungszweck in der Bestätigung. Steht {Verwendungszweck} schon in deinem Text, hängt die App ihn nicht noch einmal an. Die App bucht nichts ab.'), accountFields),
   ];
@@ -1073,7 +1066,7 @@ function secMeals() {
           el('div', { class: 'checks' },
             el('label', null, el('input', { type: 'checkbox', checked: m.veg, onchange: e => { m.veg = e.target.checked; changed(); } }), T('vegetarisch')),
             el('label', null, el('input', { type: 'checkbox', checked: m.vegan, onchange: e => { m.vegan = e.target.checked; changed(); } }), T('vegan'))),
-          help(T('Allergien und Unverträglichkeiten können immer als Freitext angegeben werden.')))) : null);
+          help(T('Allergien und Unverträglichkeiten können immer als Freitext angegeben werden. Das Formular bittet darum, schwere Allergien zusätzlich direkt mit euch abzusprechen.')))) : null);
   return el('div', { class: 'vw-sec' },
     first ? offer : null,
     !payOn() ? el('div', { class: 'card vw-sec' }, el('h3', { text: T('Preise') }),
@@ -2087,7 +2080,7 @@ function reviewPage() {
     s.overnight ? (s.askSmoker !== false ? yes(T('Rauchen (bei Übernachtung, freiwillig)'), T('für die Zimmerverteilung'), '#zimmer') : no(T('Rauchen'), T('aus: wird nicht abgefragt'), '#zimmer')) : null,
     meals.offered ? yes(T('Verpflegung'), tf('Übernachtung: {*}', T({ none: 'keine', optional: 'wählbar', included: 'immer dabei' }[meals.overnight] || 'immer dabei')) + (s.dayGuests ? ' · ' + tf('Tagesgäste: {*}', T({ none: 'keine', optional: 'wählbar', required: 'immer dabei' }[meals.dayGuests] || '')) : ''), '#essen') : no(T('Verpflegung'), T('kein Essen über die Anmeldung'), '#essen'),
     meals.offered ? (meals.veg || meals.vegan ? yes(T('Ernährungsform'), tf('{*} zur Auswahl', [meals.veg ? T('vegetarisch') : '', meals.vegan ? T('vegan') : ''].filter(Boolean).join(', ')), '#essen') : no(T('Ernährungsform'), T('vegetarisch/vegan nicht zur Auswahl'), '#essen')) : null,
-    yes(T('Allergien, Unverträglichkeiten'), T('freiwilliger Freitext (immer)'), null),
+    yes(T('Allergien, Unverträglichkeiten'), T('freiwilliger Freitext (immer), dazu die Bitte, schwere Allergien direkt mit der Orga abzusprechen'), null),
     sq.length ? yes(T('Essensfrage bei der Anmeldung'), sq.map(q => q.title + (q.editUntilMs ? ' ' + tf('(änderbar bis {*})', new Date(q.editUntilMs).toLocaleDateString((window.CV?.locale || 'de-DE'))) : T(' (danach nur Orga)'))).join(' · '), '#essensplan') : no(T('Essensfrage bei der Anmeldung'), T('z. B. Mittag am letzten Tag – nicht gestellt'), '#essensplan'),
     s.minors ? yes(T('„Unter 18“'), T('mit volljähriger Aufsichtsperson'), '#anmeldung') : no(T('„Unter 18“'), T('wird nicht abgefragt'), '#anmeldung'),
     yes(T('Einladungen zu künftigen Cons'), T('Pflichtfrage ja/nein (immer)'), null),

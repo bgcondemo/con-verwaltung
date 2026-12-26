@@ -55,8 +55,10 @@
   }
   $('f-plan').addEventListener('click', openPlan);
   /** Die Pinnwand hat sich geändert (Live-Verbindung): offenen Plan kurz danach neu laden. */
-  function planBoardChanged(){ if (!$('planmodal').open) return; clearTimeout(planReload); planReload = setTimeout(loadPlan, 1200); }
+  function planBoardChanged(){ if (!$('planmodal').open) return; clearTimeout(planReload); planReload = setTimeout(() => planLoading ? planBoardChanged() : loadPlan(), 1200); }
 
+  /** Kalendertage bis zu einem Termin (Zeitzone der Con). */
+  const daysTo = ms => Math.round((Date.parse(dateOfMs(ms)) - Date.parse(localDate())) / 864e5);
   function nextBox(items){
     // Lange Dauerspiele (über mehrere Tage) überspringen – sonst stünde tagelang dasselbe oben
     const now = Date.now(), soon = items.filter(i => i.endMs > now && !i.multiDay && i.endMs - i.startMs <= 12 * 3600e3);
@@ -67,7 +69,7 @@
     box.append(eln('span', 'help', T('Als Nächstes')));
     const b = eln('b'); b.append(KIND_IC[n.kind] + ' ', n.kind === 'meal' ? eln('span', null, n.title) : noTr(eln('span', null, n.title))); box.append(b);
     const line = eln('div');
-    line.append(eln('span', 'cd', m <= 0 ? tf('läuft seit {*}', fmtDur(-m)) : tf('in {*}', fmtDur(m))), ' · ', eln('span', null, DAYS[dateOfMs(n.startMs)]), ', ', eln('span', null, tf('{*} Uhr', hm(n.startMs))));
+    line.append(eln('span', 'cd', m <= 0 ? tf('läuft seit {*}', fmtDur(-m)) : m >= 48 * 60 ? tf('in {*} Tagen', daysTo(n.startMs)) : tf('in {*}', fmtDur(m))), ' · ', eln('span', null, DAYS[dateOfMs(n.startMs)]), ', ', eln('span', null, tf('{*} Uhr', hm(n.startMs))));
     if (placeOf(n)) line.append(' · ', noTr(eln('span', null, placeOf(n))));
     box.append(line);
     return box;
@@ -83,7 +85,7 @@
     const t = eln('span', 't', clk(i.point ? hm(i.startMs) : hm(i.startMs) + '–' + hm(i.endMs)));
     if (multi) { t.append(eln('br'), eln('small', null, tf('bis {*}', DAYS[dateOfMs(i.endMs)]))); }
     r.append(t);
-    const w = eln('div', 'w'), tag = eln('span', 'pl-tag' + (i.kind === 'wait' ? ' wait' : ''), KIND[i.kind]);
+    const w = eln('div', 'w'), tag = eln('span', 'pl-tag' + (i.kind === 'wait' ? ' wait' : i.kind === 'programm' ? ' programm' : ''), KIND[i.kind]);
     let title;
     if (i.tableId && tables.some(t => t.id === i.tableId)) { title = eln('button', 'link'); title.type = 'button'; title.append(noTr(eln('span', null, i.title))); title.addEventListener('click', () => { $('planmodal').close(); focusTable(i.tableId); }); }
     else title = i.kind === 'meal' ? eln('b', null, i.title) : noTr(eln('b', null, i.title)); // Mahlzeiten sind feste Begriffe (übersetzen), alles andere Eingaben

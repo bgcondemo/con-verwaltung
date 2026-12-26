@@ -8,7 +8,7 @@ import { problems, textEditor } from './textbausteine.js';
 import { ALLERGEN_NOTE, recipeLibrary, scaleNote } from './verwaltung-rezepte.js';
 import { planEditor } from './verwaltung-raumplan.js';
 import { ico, mitIco } from './symbole.js';
-import { baseOf, isHex, schemePicker } from './farben.js';
+import { schemePicker } from './farben.js';
 import { zoneSelect } from './zeitzone.js';
 import { joinSpan, spanError, splitSpan } from './essenszeit.js';
 import { conProblems, needField } from './pruefregeln.js';
@@ -82,16 +82,16 @@ export function pinSections(k) {
         if (!confirm(e.message)) throw new Error(T('Nicht gespeichert.'));
         return api('orga/settings', { ...body, confirmPast: true }).catch(staleReload);
       });
-      board.con = r.con; this.reset(); applyLook(); k.setHeader(r.con); k.notes(r.warnings);
+      board.con = r.con; this.reset(); applyLook(); applyScheme(r.con.theme); k.setHeader(r.con); k.notes(r.warnings);
     },
-    discard() { this.reset(); applyScheme(this.draft ? this.draft.theme : null); },
+    discard() { this.reset(); },
     problems() { return conProblems(this.draft).map(p => ({ ...p, at: /^(name|logoUrl|faviconUrl)$/.test(p.key) ? 'aussehen' : /^(tablesFrom|extra)/.test(p.key) ? 'raeume' : 'con' })); },
   };
   k.addForm(conForm);
   const cd = () => conForm.draft;
   const conChanged = (re = true) => k.changed(re);
 
-  /* Farbschema: Vorschau sofort auf dieser Seite, gültig nach „Speichern“ */
+  /* Farbschema: Die Auswahl zeigt nur die kleine Pinnwand (farben.js). Diese Seite wechselt erst mit „Speichern“ – sonst sieht es aus, als gälte sie schon. */
   const themeIcon = t => '/c/' + SLUG + '/icon.svg?t=' + encodeURIComponent(t || 'gruen');
   let themeReq = 0;
   async function applyScheme(t) {
@@ -163,16 +163,7 @@ export function pinSections(k) {
     const wait = need(); if (wait) return wait;
     const d = cd();
     // Farbschema
-    const pick = t => { d.theme = t; applyScheme(t); conChanged(false); box.querySelectorAll('input[name=theme]' /* i18n-ok: CSS */).forEach(r => { r.checked = r.value === (isHex(t) ? 'eigen' : t); }); };
-    const startCol = baseOf(d.theme), dot = el('i'); dot.style.background = startCol;
-    const c = el('input', { type: 'color', value: startCol, 'aria-label': T('Eigene Farbe im Farbwähler wählen') });
-    const hex = el('input', { type: 'text', value: startCol, maxlength: 7, placeholder: '#1e6b3c', autocomplete: 'off', spellcheck: 'false', 'aria-label': T('Eigene Farbe als Farbcode, z. B. #2a7ab0') });
-    hex.style.cssText = 'width:9em;flex:none';
-    const useCustom = v => { c.value = v; hex.value = v; dot.style.background = v; pick(v); };
-    const box = schemePicker({ el, T, name: 'theme', value: d.theme, pick, custom: [el('label', { class: 'swatch' }, el('input', { type: 'radio', name: 'theme', value: 'eigen', checked: isHex(d.theme), onchange: () => useCustom(c.value.toLowerCase()) }), dot, T('Eigene Farbe')),
-      el('div', { class: 'swatch-custom' }, c, hex, el('span', { class: 'help', text: T('Farbwähler oder Farbcode') }))] });
-    c.addEventListener('input', () => useCustom(c.value.toLowerCase()));
-    hex.addEventListener('input', () => { let v = hex.value.trim().toLowerCase(); if (/^[0-9a-f]{6}$/.test(v)) v = '#' + v; const ok = isHex(v); hex.toggleAttribute('aria-invalid', !ok); if (ok) useCustom(v); });
+    const box = schemePicker({ el, T, name: 'theme', value: d.theme, pick: t => { d.theme = t; conChanged(false); } });
     // Bilder mit Vorschau
     const prev = (url, fallback, cls) => { const img = el('img', { class: cls, alt: '' }); img.src = /^https:\/\//i.test(url) ? url : fallback; return img; };
     const logoPrev = prev(d.logoUrl, themeIcon(d.theme), 'look-prev'), favPrev = prev(d.faviconUrl, themeIcon(d.theme), 'look-fav');
@@ -187,7 +178,7 @@ export function pinSections(k) {
         field(T('Untertitel'), k.text(() => d.subtitle, v => { d.subtitle = v; }, { multi: true, max: 200, ph: T('z. B. Vier Tage, viele Spiele.') }), null, 'optional')),
       el('div', { class: 'card vw-sec' },
         el('h3', { text: T('Farbschema') }), box,
-        help(T('Gilt für Pinnwand, Anmeldung und Verwaltung – hell und dunkel. Ohne eigenes Logo färbt es auch das Symbol. Die Vorschau siehst du sofort hier, gültig wird es mit „Speichern“.'))),
+        help(T('Gilt für Pinnwand, Anmeldung und Verwaltung – hell und dunkel. Ohne eigenes Logo färbt es auch das Symbol. Deine Auswahl zeigt zuerst nur die kleine Pinnwand oben, für alle gilt sie erst mit „Speichern“.'))),
       el('div', { class: 'card vw-sec' },
         el('h3', { text: T('Logo und Favicon') }),
         field(T('Logo-Adresse'), url('logoUrl', logoPrev, T('Logo-Adresse'), 'https://…/logo.png'), null, T('leer = Standardlogo')),
@@ -981,7 +972,7 @@ export function pinSections(k) {
         el('span', null, whoWhen(x)[0], el('b', { translate: 'no', text: x.text }), whoWhen(x)[1]),
         k.isAdmin() && x.ref ? btn(T('Löschen'), 'btn-ghost btn-sm danger-link', e => delAllergy(e.currentTarget, x)) : null)), !!g.text, alsoTxt(g, cs)))),
       cs.length ? el('p', { class: 'al-note' }, el('b', { text: T('Mehrere Allergien zugleich:') }), ' ' + cs.map(c => pers(c.n) + ': ' + c.groups.map(gName).join(' + ')).join(' · ') + '. ' + T('Diese Personen stehen oben in mehreren Zeilen.')) : null,
-      el('p', { class: 'al-note', text: T('Zusammengefasst nach Stichworten. Die genauen Angaben stehen unter „Mehr“ und auf dem Ausdruck mit Namen.') }));
+      el('p', { class: 'al-note', text: T('Zusammengefasst nach Stichworten. Entscheidend ist der genaue Wortlaut: Er steht unter „Mehr“ und auf beiden Ausdrucken.') }));
   }
   /** Essensplan: nur eine Zeile, wie viele Allergien und vegetarisch/vegan – die Listen mit Namen stehen in der Küche. */
   function dietHint() {
@@ -1032,7 +1023,7 @@ export function pinSections(k) {
       kLinks.links.length ? el('div', { class: 'types' }, kLinks.links.map(row)) : null,
       over ? el('p', { class: 'help', text: T('Die Con ist vorbei – neue Küchen-Links gibt es nicht mehr.') }) : el('div', { class: 'vw-sec' },
         el('fieldset', { class: 'picks' }, el('legend', { text: T('Was soll die Küche sehen?') }),
-          pick(false, T('Ohne Namen'), T('Nur Anzahlen. Reicht meistens, z. B. für eine fremde Küche. Schreibt jemand einen Namen in die Allergie-Angabe, wird er verdeckt, soweit die App ihn erkennt.')),
+          pick(false, T('Ohne Namen'), T('Anzahlen und Wortlaut der Allergien, aber nicht, wer es ist. Reicht meistens, z. B. für eine fremde Küche. Schreibt jemand einen Namen in die Allergie-Angabe, wird er verdeckt, soweit die App ihn erkennt.')),
           pick(true, T('Mit Namen'), T('Auch, wer welche Allergie hat. Das sind Gesundheitsdaten – nur an Leute geben, die das zum Kochen wissen müssen.'))),
         field(T('Bezeichnung'), label, T('Damit du die Links später unterscheiden kannst.'), 'optional'),
         el('div', { class: 'actions' }, make)));
@@ -1460,7 +1451,7 @@ export function pinSections(k) {
       { id: 'con', group: 'con', ic: '🗓️', title: T('Ort & Zeitraum'), sub: T('Ort, erster und letzter Tag, Beginn und Ende'), render: secCon },
       { id: 'aussehen', group: 'con', ic: '🎨', title: T('Name & Aussehen'), sub: T('Name, Untertitel, Farbschema, Logo, Favicon'), render: secLook },
       { id: 'essensplan', group: 'food', ic: '🍽️', title: T('Essensplan'), sub: T('Welche Mahlzeiten an welchem Tag, mit Zeiten'), render: secPlan },
-      { id: 'kueche', group: 'food', ic: '🍳', title: T('Küche'), sub: T('Wie viele essen wann mit – zum Drucken'), keys: T('Allergien Unverträglichkeiten vegetarisch vegan Küchenliste'), render: secKitchen },
+      { id: 'kueche', group: 'food', ic: '🍳', title: T('Küche'), sub: T('Wie viele essen wann mit – zum Drucken'), render: secKitchen },
       { id: 'kochen', group: 'food', ic: '🧑‍🍳', title: T('Kochen & Einkaufen'), sub: T('Selbstversorger: wer kocht, Bestellungen, Rezepte, Einkaufsliste'), render: secCooking },
       { id: 'rezepte', group: 'food', ic: '📖', title: T('Rezeptsammlung'), sub: T('Vorlagen und eigene Rezepte, Allergene, Kochanleitung'), render: LIB.section },
       { id: 'rundmail', group: 'people', ic: '📨', title: T('Rundmail'), get sub() { return k.mods().zahlung === false ? T('Mail an alle mit zugesagtem Platz, z. B. Infos kurz vor der Con') : T('Mail an alle mit zugesagtem Platz, z. B. Zahlungserinnerung'); }, render: secMailing },
