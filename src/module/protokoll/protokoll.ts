@@ -181,6 +181,7 @@ const CON_RULES: Rule[] = [
     action: c => ({ eintrag: 'Eintrag gespeichert', 'eintrag-loeschen': 'Eintrag gelöscht', rezept: 'Rezept gespeichert', 'rezept-loeschen': 'Rezept gelöscht' } as Record<string, string>)[c.m[1]] + (c.b.title ? ': ' + quote(c.b.title) : '') },
   { re: /^orga\/kueche\/links$/, area: 'Küche', action: c => 'Küchen-Link erstellt (' + (c.b.names ? 'mit' : 'ohne') + ' Namen)' + (c.b.label ? ': ' + quote(c.b.label) : '') },
   { re: /^orga\/kueche\/links\/delete$/, area: 'Küche', action: 'Küchen-Link gesperrt' },
+  { re: /^orga\/kueche\/zaehlung$/, area: 'Küche', action: c => c.b.full === true ? 'Küche zählt in vollen Tagen' : 'Küche zählt genau nach An- und Abreise' },
   { re: /^orga\/kueche\/allergie-loeschen$/, area: 'Küche', action: 'Allergie-Angabe gelöscht' },
   { re: /^orga\/rezeptsammlung\/(speichern|loeschen|zuruecksetzen)$/, area: 'Rezeptsammlung',
     action: c => 'Rezept ' + ({ speichern: 'gespeichert', loeschen: 'gelöscht bzw. ausgeblendet', zuruecksetzen: 'auf das Original zurückgesetzt' } as Record<string, string>)[c.m[1]] + (c.b.title ? ': ' + quote(c.b.title) : '') },

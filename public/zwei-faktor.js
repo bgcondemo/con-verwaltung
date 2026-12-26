@@ -46,7 +46,7 @@ export function tfaSetup(o) {
     let s;
     try { s = await o.post('admin/2fa/start', {}); } catch (e) { box.replaceChildren(err); err.textContent = e.message; return; }
     const code = el('input', { type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '7', placeholder: T('6 Ziffern'), 'aria-label': T('Code aus der App'),
-      style: 'max-width:10em;min-height:46px;border-radius:12px;border:1px solid var(--border-strong);background:var(--bg);color:var(--text);padding:8px 12px;font-size:18px;letter-spacing:.15em' });
+      style: 'max-width:10em;min-height:46px;border-radius:12px;border:1px solid var(--border-strong);background:var(--field);color:var(--text);padding:8px 12px;font-size:18px;letter-spacing:.15em' });
     const on = btn(T('Einschalten'), 'btn-primary', async () => {
       err.textContent = ''; on.disabled = true;
       try { const r = await o.post('admin/2fa/enable', { code: code.value.trim() }); showRecovery(r.recoveryCode); }

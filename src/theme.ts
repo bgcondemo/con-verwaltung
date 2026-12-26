@@ -130,17 +130,20 @@ function schemeOf(t: string): Scheme {
 
 export function palette(theme: string): Palette {
   const t = themeOf(theme), c = schemeOf(t), own = mainColors(c.main), dark = mainColors(c.dark || c.main).dark, a = tone(c.second), b = tone(c.third), [h, s] = c.ground, [mh, ms] = toneOf(c.main), sat = Math.min(ms, 52);
-  const surface2 = hslToHex([h, s * 0.7, 91.5]), grey = tune([mh, Math.min(ms, 9), 40], surface2, 4.8, -1);
-  const dSurface2 = hslToHex([h, Math.min(13, s * 0.28), 14]);
+  // Kästen heben sich vom Hintergrund ab: feste Mindestabstände statt fester Helligkeit, denn Gelb- und Grüntöne wirken bei gleicher Helligkeit viel heller als Blau
+  const surface = hslToHex([h, s, 99.2]), bg = tune([h, Math.min(40, s * 0.85), 96], surface, 1.17, -0.25), field = tune([h, Math.min(34, s * 0.7), 98], surface, 1.06, -0.25), surface2 = tune([h, Math.min(32, s * 0.65), 94], surface, 1.27, -0.25), border = tune([h, Math.min(30, s * 0.55), 86], bg, 1.45, -0.25), strong = tune([h, s * 0.4, 62], surface, 3, -0.25);
+  const dBg = hslToHex([h, Math.min(16, s * 0.35), 6.5]), dSurface = tune([h, Math.min(14, s * 0.3), 9], dBg, 1.16, 0.25), dBorder = tune([h, Math.min(13, s * 0.28), 18], dSurface, 1.65, 0.25);
+  const grey = tune([mh, Math.min(ms, 9), 40], surface2, 4.8, -1);
+  const dSurface2 = tune([h, Math.min(13, s * 0.28), 12], dSurface, 1.12, 0.25);
   const main: Record<string, string> = c.pastel
     ? { '--brand': c.main, '--brand-hover': c.pastel[3], '--on-brand': c.pastel[0], '--brand-soft': c.pastel[1], '--brand-ink': c.pastel[2],
       // Pastell trägt keine weiße Schrift und hebt sich als Punkt, Balken oder Rahmen kaum ab: dafür kräftigere Töne derselben Farbe
       '--mark': tune([mh, sat, 58], '#ffffff', 3.5, -1), '--print': tune([mh, sat, 50], '#ffffff', 5, -1) }
     : { ...own.light, '--mark': own.light['--brand'] };
-  const light = { '--bg': hslToHex([h, s, 95]), '--surface': hslToHex([h, s, 99.2]), '--surface-2': surface2, '--border': hslToHex([h, s * 0.6, 84]), '--border-strong': hslToHex([h, s * 0.4, 61]), '--seat-empty': hslToHex([h, s * 0.45, 83]),
+  const light = { '--bg': bg, '--surface': surface, '--surface-2': surface2, '--field': field, '--border': border, '--border-strong': strong, '--seat-empty': hslToHex([h, s * 0.45, 83]),
     '--text': hslToHex([mh, Math.min(ms, 14), 11]), '--muted': grey, '--faint': grey, ...main, '--gold': a.light[0], '--gold-soft': a.light[1], '--third': b.light[0], '--third-soft': b.light[1] };
   return { light, base: main['--brand'], icon: [main['--brand'], main['--print'] || main['--brand'], t === DEFAULT_THEME ? main['--brand'] : a.light[0]],
-    dark: { '--bg': hslToHex([h, Math.min(16, s * 0.35), 7]), '--surface': hslToHex([h, Math.min(14, s * 0.3), 10.5]), '--surface-2': dSurface2, '--border': hslToHex([h, Math.min(13, s * 0.28), 20]), '--border-strong': hslToHex([h, Math.min(13, s * 0.28), 36]), '--seat-empty': hslToHex([h, Math.min(12, s * 0.25), 25]),
+    dark: { '--bg': dBg, '--surface': dSurface, '--surface-2': dSurface2, '--field': dBg, '--border': dBorder, '--border-strong': tune([h, Math.min(13, s * 0.28), 36], dSurface, 3, 0.25), '--seat-empty': hslToHex([h, Math.min(12, s * 0.25), 25]),
       '--text': '#ebedef', '--muted': '#a9b0b8', '--faint': '#9ca4ad', ...dark, '--mark': 'var(--brand)', '--gold': a.dark[0], '--gold-soft': a.dark[1], '--third': b.dark[0], '--third-soft': b.dark[1] } };
 }
 

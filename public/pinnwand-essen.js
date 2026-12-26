@@ -41,6 +41,7 @@ PinnwandModul.registrieren('essen', ctx => {
     const mine = backend.myPeople(); let who = mine[0] ? mine[0].id : null, getName = null;
     if (mine.length > 1) { const sel = el('select'); sel.setAttribute('aria-label', T('Für wen?')); mine.forEach(x => sel.append(new Option(withNick(x.name, x.nickname), x.id))); sel.addEventListener('change', () => { who = sel.value; fill(); }); f.append(sel); }
     else if (!mine.length) getName = personPicker(f);
+    const regNote = el('p', 'help', T('Dein normales Essen steht schon in deiner Anmeldung. Hier geht es nur um diese Abfrage.')); regNote.hidden = true; f.append(regNote);
     const boxes = p.slots.map(s => { const l = el('label', 'gm-check'), i = el('input'); i.type = 'checkbox'; i.value = s.id; i.disabled = now >= s.deadlineMs; l.append(i, el('span', null, DAYS[s.day] + ' · ' + MEAL[s.meal] + (i.disabled ? ' ' + T('(Schluss vorbei)') : ''))); f.append(l); return i; });
     // Selbstversorger: je Mahlzeit „Ich koche mit – was?“ bzw. „Ich bestelle mit – was?“
     const ck = ctx.INFOS.cooking && ctx.INFOS.cooking.selfCater ? ctx.INFOS.cooking : null;
@@ -77,10 +78,10 @@ PinnwandModul.registrieren('essen', ctx => {
     async function fill(){
       // Wer neu „Ich esse mit“ wählt: alle noch offenen Mahlzeiten vorab angehakt (abwählen geht)
       boxes.forEach(b => { b.checked = !b.disabled; }); note.value = ''; if (diet) diet.forEach(d => { d.checked = d.value === 'normal'; }); // i18n-ok: Datenwert
-      hadEntry = false; nope.hidden = true; hidePast();
+      hadEntry = false; nope.hidden = true; regNote.hidden = true; hidePast();
       if (!who) return;
       try {
-        const m = await backend.myMeals(who), e = m.entries.find(x => x.poll_id === p.id);
+        const m = await backend.myMeals(who), e = m.entries.find(x => x.poll_id === p.id); regNote.hidden = !(m.registration && m.registration.meals);
         // Laut Anmeldung an dem Tag nicht da: nicht vorab anhaken (sonst zählt die Küche jemanden mit, der gar nicht kommt)
         if (m.present && !e) { boxes.forEach((b, i) => { if (!m.present.includes(p.slots[i].date || p.slots[i].day)) b.checked = false; }); hidePast(); }
         if (e) { hadEntry = true; boxes.forEach(b => { b.checked = m.slots.includes(b.value); }); nope.hidden = !single || !boxes[0].checked || boxes[0].disabled; }

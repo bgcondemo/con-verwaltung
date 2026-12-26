@@ -13,7 +13,7 @@ import { presentDays, signupPolls } from '../essen/meals';
 import { followMails, followNames, kickAccess, mailMoves, newMails, revokeAccessStmts } from '../konten/accounts';
 import { note } from '../protokoll/protokoll';
 import { type RegSettings, loadRegSettings, mealRule } from './registration';
-import { type PersonIn, type PersonRow, type RegRow, type TypeRow, MAX_PERSONS, allHelpers, costOf, fits, helperSums, insertPerson, openAmount, refText, toIn, typesOf, usage } from './signup';
+import { type PersonIn, type PersonRow, type RegRow, type TypeRow, MAX_PERSONS, allHelpers, costOf, fits, helperSums, insertPerson, normalizeRoomGroups, openAmount, refText, toIn, typesOf, usage } from './signup';
 import { capacityWarnings, invoiceOf } from './regadmin';
 import { daysText } from '../../tage';
 import { dateLocale } from '../../land';
@@ -27,7 +27,7 @@ import { dateLocale } from '../../land';
 const fail = (status: number, msg: string, data?: Record<string, unknown>): never => { throw new ApiError(status, msg, data); };
 const BUSY = 'Die Daten wurden gerade geändert. Bitte versuche es erneut.';
 export const BOOKING_ADMIN_MSG = 'Anmeldungen bearbeiten nur Admins.';
-const blank: PersonIn = { firstName: '', lastName: '', nickname: '', email: null, stay: 'night', days: [], lodgingTypeId: null, meals: false, diet: 'normal', allergies: '', roommateWish: '',
+const blank: PersonIn = { firstName: '', lastName: '', nickname: '', email: null, stay: 'night', days: [], lodgingTypeId: null, meals: false, diet: 'normal', allergies: '', roommateWish: '', roomGroup: 0,
   minor: false, guardian: '', gender: '', smoker: '', tariffId: '', mealAnswers: {}, cookOffers: {}, helper: false };
 const sameDays = (a: string[], b: string[]) => a.length === b.length && [...a].sort().join() === [...b].sort().join();
 /** Ändert sich etwas, das Plätze oder Preis betrifft? (Helfer oder nicht ändert nur den Preis.) */
@@ -56,7 +56,7 @@ function personOf(raw: Record<string, unknown>, i: number, old: PersonIn | undef
   const all = range(con).days.map(d => d.date), allowed = new Set([...(p.stay === 'night' ? all.slice(0, -1) : all), ...(old && !moved ? old.days : [])]);
   if (has('days') || moved) p.days = [...new Set((Array.isArray(raw.days) ? raw.days : []).map(String))].filter(d => allowed.has(d)).sort();
   if (!p.days.length) fail(400, (p.stay === 'night' ? 'Bitte mindestens eine Nacht wählen' : 'Bitte mindestens einen Tag wählen') + who + '. Kommt die Person gar nicht, stornieren oder entfernen.');
-  if (p.stay === 'day') { p.lodgingTypeId = null; p.gender = ''; p.smoker = ''; }
+  if (p.stay === 'day') { p.lodgingTypeId = null; p.gender = ''; p.smoker = ''; p.roomGroup = 0; }
   else if (s.roomChoice !== false && (has('lodgingTypeId') || moved)) {
     const id = raw.lodgingTypeId ? String(raw.lodgingTypeId) : null;
     // unverändert darf auch eine fehlende oder inzwischen gelöschte Zimmerart bleiben
@@ -145,6 +145,7 @@ async function change(req: Request, env: Env, con: ConRow, id: string, save: boo
     const ids = raw.map(p => p?.id ? String(p.id) : crypto.randomUUID());
     if (new Set(ids).size !== ids.length) fail(400, 'Eine Person steht doppelt in der Anmeldung.');
     const next = raw.map((p, i) => ({ ...personOf(p || {}, i, p?.id ? oldIn.get(String(p.id)) : undefined, s, con, types), id: ids[i] }));
+    normalizeRoomGroups(next); // z. B. nur noch eine Übernachtung: keine Zimmeraufteilung mehr
     const email = b.email === undefined ? reg.email : String(b.email ?? '').trim().toLowerCase();
     if (!EMAIL.test(email) || email.length > 254) fail(400, 'Bitte eine gültige E-Mail-Adresse eingeben.');
     if (email !== reg.email && await env.DB.prepare("SELECT 1 FROM registrations WHERE con_id = ? AND email = ? AND status NOT IN ('cancelled', 'purged') AND id != ?").bind(con.id, email, reg.id).first())

@@ -2,6 +2,58 @@
 
 Neue Versionen übernehmen: siehe [docs/Update.md](docs/Update.md).
 
+## 0.93.0 – 27. Dezember 2026
+
+### Neu
+
+#### Anmeldung
+
+- **Wer möchte mit wem in ein Zimmer?** Melden sich mehrere Personen gemeinsam an, fragt das Formular jetzt gleich danach: egal, alle zusammen oder selbst aufteilen. Beim Aufteilen wählt jede Person „Zimmer A“, „Zimmer B“ oder „Egal“, zum Beispiel zwei zusammen und die dritte ohne Wunsch. Die Angabe ist freiwillig und lässt sich unter „Meine Anmeldung“ noch ändern.
+- **Kinder bleiben bei ihrer Aufsichtsperson:** Wer unter 18 ist, steht beim Aufteilen immer in einer Zeile mit der Aufsichtsperson.
+
+#### Zimmerplan
+
+- **Der automatische Vorschlag richtet sich danach:** Wer zusammen möchte, kommt möglichst in dasselbe Zimmer. Wer getrennte Zimmer möchte, wird nie zusammengelegt. Ohne Angabe bleibt alles, wie es war. Der Vorschlag nennt den Grund, und bei Zuweisungen von Hand weist der Zimmerplan auf Abweichungen hin.
+- **Überall zu sehen:** Die Aufteilung steht bei der Anmeldung, bei „Noch ohne Zimmer“, in der CSV-Datei und in der Datenauskunft. Abschalten lässt sie sich zusammen mit dem Wunsch-Zimmerpartner über „Zimmerwünsche abfragen“.
+
+### Behoben
+
+#### Zimmerplan
+
+- **Kind und Aufsichtsperson getrennt:** In seltenen Fällen legte der Vorschlag ein Kind zu einem Wunschpartner und die Aufsichtsperson in ein anderes Zimmer. Jetzt werden beide immer gemeinsam eingeteilt.
+
+#### Datenauskunft
+
+- **Englische Fassung:** Einige Zeilen waren nur halb übersetzt, zum Beispiel „Roomwunsch“ statt „Room preference“.
+
+## 0.92.3 – 26. Dezember 2026
+
+### Neu
+
+#### Küche
+
+- **Übersicht neu geordnet (Küche in der Verwaltung und Küchen-Link):** Zuerst kommt je Tag und Mahlzeit, wie viele essen, davon vegetarisch, vegan und mit Allergie. Sind alle Mahlzeiten eines Tages gleich, steht der Tag in einer Zeile. Antippen zeigt, wer worauf achten muss, dazu Gerichte, Kochplan und Rezepte.
+- **Allergien und Ernährung je Tag:** Statt nur „4 Personen“ steht dort jetzt zum Beispiel „höchstens 2 je Mahlzeit – zusammen 4 verschiedene Personen“ und an welchen Tagen. Das gilt auch für den Ausdruck ohne Namen.
+- **Volle Tage zählen (Essen › Küche › „So wird gezählt“):** Auf Wunsch zählt, wer an einem Tag da ist, bei jeder Mahlzeit dieses Tages, auch am An- und Abreisetag. Nur ein „Nein“ bei der Essensfrage der Anmeldung ändert die Zahl. Die Wahl gilt auch für Küchen-Link, Ausdrucke, Rezeptmengen und Einkaufsliste. Ohne Umstellung bleibt alles, wie es war.
+
+#### Essensabfragen
+
+- **Klar erklärt, wofür sie da sind:** Oben steht jetzt deutlich, dass die Anmeldung das normale Essen schon abfragt. Die Essensabfrage auf der Pinnwand ist für Zusätzliches gedacht, zum Beispiel „Pizza statt Abendessen“. Wählst du eine Mahlzeit, die schon die Anmeldung abfragt, weist das Formular darauf hin. Auch Teilnehmende sehen, dass ihr normales Essen schon eingetragen ist.
+
+#### Orga-Links
+
+- **Links für Ausdrucke erklärt:** Druckst du die Orga-Hinweise mit QR-Code, legt die App dafür einen Orga-Link an. In der Liste steht jetzt, dass er zu den gedruckten Blättern gehört und was passiert, wenn du ihn sperrst.
+
+#### Aussehen
+
+- **Kästen heben sich deutlicher ab:** In der Verwaltung und auf der Pinnwand haben Kästen, Rahmen und Eingabefelder mehr Kontrast zum Hintergrund, in allen Farbschemen, hell und dunkel. Vor allem beim grünen Schema waren sie kaum zu erkennen. Auch der gewählte Menüpunkt ist besser zu sehen.
+
+### Behoben
+
+#### Zahlung
+
+- **Vorschau „Auf der Anmeldeseite“:** Ein neu eingeschalteter Zahlungsweg wie PayPal erschien dort erst, wenn man danach noch einen anderen Schalter betätigte. Jetzt folgt die Vorschau jeder Eingabe und sagt, bei welchem Zahlungsweg noch Angaben fehlen. Die Anmeldeseite selbst war immer richtig.
+
 ## 0.92.2 – 26. Dezember 2026
 
 ### Neu

@@ -213,7 +213,8 @@ def build():
     y = bullets(y, [
         'Under <b>Set up registration</b>: <b>Overnight stay &amp; rooms</b> – room types with <b>occupancy</b> (people per room = overnight places) '
         'and <b>beds</b> (maximum, e.g. 5-bed room with occupancy 2: up to 5 by hand in the room plan). Switch <b>“Choose room type when registering”</b>: '
-        'off = only “overnight stay” and preferred roommate, one price per night, you assign the rooms. An admin can switch off preferred roommate, gender and smoking.',
+        'off = only “overnight stay” and room requests, one price per night, you assign the rooms. An admin can switch off room requests, gender and smoking.',
+        '<b>Room requests</b>: anyone registering several people is asked straight away <b>who would like to share a room with whom</b> – all together, separate or split up themselves. Answering is optional. For people from other registrations there is the “Preferred roommate” field.',
         '<b>Registration</b>: <b>day guests per day</b> (separate from overnight stays), <b>“Organisers allocate places”</b> (default) – or off: then registered '
         'automatically while places by occupancy or day places are free, after that the <b>waiting list</b> up to the set number (0 = none); if that is full too, '
         'the registration page shows “fully booked”. If the organisers allocate places, the number is a guide with a warning. <b>Meals &amp; prices</b> (just <b>“Prices”</b> without meals): all prices – overnight stay per room type or one for all; meals “always included” = one price incl., “optional” = without and with, “none” = without (separately for overnight stays and day guests), plus freely named <b>rates</b> (e.g. “Club member” −€5 per night, “Child” −50 %).',
@@ -231,7 +232,7 @@ def build():
         'Switch on <b>“Registration is open”</b> and share the address <b>…/c/&lt;short name&gt;/anmeldung</b> (with “Invitation only”: send invitations). '
         'Below, <b>“Status”</b> shows what participants currently see – open until …, opens on …, invitation only or “still a draft”.',
     ])
-    y = B.handys(y, [('h-anmeldung', 'The form', 'Four short steps: contact, stay, meals, finish.'), ('h-meine', 'After the acceptance', '“My registration” shows the amount, payment options and the finished payment reference.')], .8)
+    y = B.handys(y, [('h-anmeldung', 'The form', 'Four short steps: contact, stay, meals, finish.'), ('h-zimmerwahl', 'Who shares with whom?', 'From two overnight guests: no preference, all together or split up – including “two together, the third doesn’t mind”.'), ('h-meine', 'After the acceptance', '“My registration” shows the amount, payment options and the finished payment reference.')], .8)
     y = bullets(y, [
         '<b>Invitations</b> (Participants): to previous participants (only with their consent; choose: last con, all previous cons or a specific one) or by hand to individual addresses (also from an <b>Excel or CSV file</b>, template under “Which format?”; <b>“View email preview”</b> shows the email; the review page lists <b>who gets the invitation</b> – you can deselect individual people there) – '
         'with the tick <b>“Helper, free”</b> if someone shouldn\'t pay (companions pay as usual). Before sending, a <b>check page</b> shows what the registration asks for '
@@ -269,20 +270,22 @@ def build():
     ])
     y = sub(y, 'Shortly before the con')
     y = bullets(y, [
-        '<b>Room plan</b>: <b>“Make a suggestion”</b> assigns everyone without a room automatically – joint registrations and preferred roommates together, everyone else by gender (never mixed), if possible also by smoking. '
+        '<b>Room plan</b>: <b>“Make a suggestion”</b> assigns everyone without a room automatically – first the way the registration asked for it, otherwise joint registrations and preferred roommates together, everyone else by gender (never mixed), if possible also by smoking. People who want separate rooms are never put together automatically; children stay with their supervisor. '
         'Look at the suggestion, change individual rooms, then <b>“Accept suggestion”</b>; only then is it saved. Doing it by hand still works.',
     ])
     y = B.breit(y, 'zimmerplan', 'Participants › Room plan: “Make a suggestion” fills the rooms, nothing changes until “Accept suggestion”.', 96 * mm)
     y = bullets(y, [
-        '<b>Kitchen</b>: numbers per meal, above that allergies in groups (e.g. “Nuts – 4 people”), vegan and vegetarian; who and when is under <b>“More”</b>. <b>“Print with names”</b> lists everyone individually, <b>“Print without names”</b> shows the numbers and the wording of the details, but not who it is – e.g. for an external kitchen. The groups are built from keywords, what counts is always the wording.',
+        '<b>Kitchen</b>: at the top you see how many people eat at each meal of each day, and how many of them are vegetarian, vegan or have an allergy; tap a row to see who. Below are the allergies in groups (e.g. “Nuts – 4 people”) and the diets, each with its days; who it is, is under <b>“More”</b>. <b>“Print with names”</b> lists everyone individually, <b>“Print without names”</b> shows the numbers and the wording of the details, but not who it is – e.g. for an external kitchen. The groups are built from keywords, what counts is always the wording.',
         'Clarify <b>severe allergies</b> in person with the participant and the kitchen before the con; the registration asks participants to talk to you directly.',
-        '<b>How many are eating?</b> The top line in the kitchen tells you: someone with several allergies appears in several rows (“1 of them also: milk”) but counts only once.',
+        '<b>How many at the same time?</b> “At most 2 per meal – 4 different people in total” means: four people eat vegetarian over the whole con, but never more than two at the same meal, for example day guests on different days. Someone with several allergies appears in several rows (“1 of them also: milk”) but counts only once.',
+        '<b>How it counts</b> (Food › Kitchen, only admins can change it): <b>“Exactly by arrival and departure”</b> counts overnight guests from dinner on the day they arrive to breakfast on the day they leave. <b>“Full days”</b> counts everyone who is there on a day for every meal of that day – handy if the kitchen needs one fixed number per day. Only people who answer “no” to the <b>meal question at registration</b> are then missing from that meal; meal polls on the board do not count.',
     ])
-    y = B.breit(y, 'kueche', 'Food › Kitchen: allergies grouped. “More” shows who and when, and the exact wording.', 94 * mm)
+    y = B.breit(y, 'kueche', 'Food › Kitchen: the numbers per meal at the top, below them allergies and diets with their days.', 112 * mm)
     y = bullets(y, [
         '<b>Link for the kitchen</b> (Food › Kitchen, admins only): gives the kitchen its own page with people per meal, allergies, dishes, cooking plan and shopping list – without signing in, for viewing and printing only. When creating it you choose <b>“Without names”</b> (numbers and the wording of the allergies, usually enough) or <b>“With names”</b> (also who has which allergy – this is health data). You can revoke the link at any time; after the end of the con it shows nothing any more by itself.',
         '<b>Export &amp; print</b>: participant list (with boxes for arrival and key), name badges (name and/or nickname, optionally large), CSV for Excel. In <b>Registrations</b> and <b>Arrival</b> the figures at the top filter the list with a click (e.g. overnight stay, allergy). In long lists the less common buttons are behind <b>“More”</b>.',
         'Print <b>Notice &amp; organiser notes</b>: a notice with a QR code to the board for the venue (always one page, showing only what the con uses), organiser notes for helpers (optionally with the QR code of an organiser link).',
+        'If you print the organiser notes with a QR code, the app creates an organiser link for it, a new one each time you open them. The list says that it belongs to a printout: if you block it, the QR code on the sheet stops working.',
         'Create <b>organiser links</b> (Admin) for helpers – with a label, e.g. “Anna”; retrievable later with “Show link”. Whoever opens the link is in organiser mode on that device: help on site, without prices, invoices, invitations and setup.',
     ])
     y = sub(y, 'During the con')
@@ -298,8 +301,10 @@ def build():
     ])
     y = B.breit(y, 'spiele', 'Board › Games &amp; flea market: check games brought along, wishes and offers in one place.', 86 * mm)
     y = bullets(y, [
-        '<b>Meal polls</b>: e.g. “Who is eating with us on Sunday lunchtime?” – with an overview for the kitchen.',
+        '<b>Meals are asked about in two places.</b> <b>Registration</b> already asks about the regular meals of the con: who is eating, vegetarian or vegan, allergies. You do not need to create anything else for that.',
+        '<b>Meal polls</b> on the board are for anything extra or different, e.g. “Pizza instead of dinner”, a barbecue together or a visit to a restaurant. Everyone on the board sees them and answers “I\'m eating with you” or “No, thanks”. If you choose a meal that registration already asks about, the form tells you.',
     ])
+    y = B.breit(y, 'essensabfragen', 'Food › Meal polls: on the left what registration asks, on the right what the poll on the board is for.', 92 * mm)
     y = sub(y, 'If you cater for yourselves', 70 * mm)
     y = bullets(y, [
         '<b>Food › Meal plan</b>: switch on “Self-catering con” and choose for each meal: cook together, order or everyone for themselves. '

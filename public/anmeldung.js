@@ -3,6 +3,8 @@
 import { plainText, renderRich } from './textformat.js';
 import { rateText, taxOn } from './steuer.js';
 import { landOf } from './laender.js';
+import { nameList, roomName, roomSplitText } from './zimmerwunsch.js';
+import { T, tf, pluralT } from './verwaltung-i18n.js';
 const $ = id => document.getElementById(id);
 /** Vorschau der Texte aus der Verwaltung (#vorschau): echte Seite, Texte aus dem Entwurf, nichts wird gesendet. */
 const PREVIEW = location.hash === '#vorschau';
@@ -70,7 +72,7 @@ let form = null;     // bearbeitete Eingaben
 let invite = null;   // Vorbelegung aus einem Einladungslink
 let inviteTok = '';  // Schlüssel dieses Links (Helfer-Einladung: kostenlos)
 const token = () => store.get();
-const blankPerson = () => ({ firstName: '', lastName: '', nickname: '', usernameWish: '', email: '', stay: F.overnight ? 'night' : 'day', days: null, lodgingTypeId: '', meals: true, diet: 'normal', allergies: '', roommateWish: '', minor: false, guardian: '', gender: '', smoker: '', tariffId: '', mealAnswers: {}, cookOffers: {} });
+const blankPerson = () => ({ firstName: '', lastName: '', nickname: '', usernameWish: '', email: '', stay: F.overnight ? 'night' : 'day', days: null, lodgingTypeId: '', meals: true, diet: 'normal', allergies: '', roommateWish: '', roomGroup: 0, minor: false, guardian: '', gender: '', smoker: '', tariffId: '', mealAnswers: {}, cookOffers: {} });
 const rule = stay => F.meals[stay === 'night' ? 'night' : 'day'];
 const daysFor = stay => stay === 'night' ? F.nights : F.days;
 
@@ -78,7 +80,7 @@ const daysFor = stay => stay === 'night' ? F.nights : F.days;
  * Halb ausgefüllt und Seite zu? Beim nächsten Öffnen sind die Eingaben wieder da – aber nur unkritische:
  * E-Mail, Namen, Nickname, Wunsch-Benutzername, Übernachtung/Tagesgast, Tage, Zimmerart, mit/ohne Verpflegung.
  * Nie gespeichert: Tarif (kann auf Lebensumstände schließen lassen), Ernährung, Allergien, Geschlecht, Rauchen,
- * Minderjährig/Begleitung, Zimmerwunsch, Essensantworten, Kommentar, Einwilligungen (geteilte Geräte!).
+ * Minderjährig/Begleitung, Zimmerwunsch und Zimmeraufteilung, Essensantworten, Kommentar, Einwilligungen (geteilte Geräte!).
  * Tarif und Ernährung stehen nach dem Wiederherstellen auf „nicht gewählt“ – sonst ginge eine Vorbelegung
  * (Normalpreis, „Alles“) still als Auswahl durch. Weg beim Absenden, nach der Con und per Knopf. */
 const DRAFT = 'cv.' + SLUG + '.entwurf';
@@ -148,7 +150,97 @@ function nameChanged(x) {
     if (guardOf.get(p) === x) { p.guardian = fullName(x); const g = card.querySelector('[data-k=guardian]'); if (g) g.value = p.guardian; }
     card.querySelector('datalist')?.replaceChildren(...adults(p).map(q => el('option', { value: fullName(q) })));
   });
+  refreshRooms();
 }
+
+/* ---------- Wer möchte mit wem in ein Zimmer? ----------
+ * form.roomMode ist die gewählte Art: 'any' egal, 'together' alle zusammen, 'apart' getrennt (bei zweien), 'split' selbst aufteilen.
+ * p.roomGroup: 0 = egal, 1–6 = Zimmer A–F innerhalb der Anmeldung. Was wirklich gesendet wird, sagt roomGroupOf().
+ * Aufgeteilt werden Einheiten: Ein Kind unter 18 kommt immer zu seiner Aufsichtsperson und steht deshalb mit ihr in einer Zeile. */
+const sleepers = () => form.persons.filter(p => p.stay === 'night');
+/** Aufsichtsperson aus dieser Anmeldung, die auch übernachtet – sonst die Person selbst */
+function roomHead(p) {
+  const name = String(p.guardian || '').trim(), g = p.minor ? guardOf.get(p) || (name && adults(p).find(q => fullName(q) === name)) : null;
+  return g && g.stay === 'night' && form.persons.includes(g) ? g : p;
+}
+/** Zimmer-Einheiten: [[Bert, Kim], [Lea]] – die Aufsichtsperson steht vorn */
+function roomUnits() {
+  const units = new Map();
+  for (const p of sleepers()) { const h = roomHead(p); if (!units.has(h)) units.set(h, [h]); if (h !== p) units.get(h).push(p); }
+  return [...units.values()];
+}
+const roomsAsked = () => F.overnight && F.roommateWish !== false;
+const roomsShown = () => roomsAsked() && roomUnits().length > 1;
+/** Die Art aus gespeicherten Werten ableiten. */
+function roomModeFrom() {
+  const g = roomUnits().map(u => u[0].roomGroup || 0);
+  if (g.every(x => !x)) return 'any';
+  if (g[0] && g.every(x => x === g[0])) return 'together';
+  return g.length === 2 && g[0] && g[1] ? 'apart' : 'split';
+}
+/** Die Art passend zur Zahl der Einheiten: getrennt gibt es nur bei zweien, selbst aufteilen erst ab drei. */
+function roomMode() {
+  const n = roomUnits().length;
+  if (form.roomMode === 'apart' && n > 2) return 'split';
+  if (form.roomMode === 'split' && n === 2) { const m = roomModeFrom(); return m === 'split' ? 'any' : m; }
+  return form.roomMode;
+}
+/** Wert, der mitgeschickt wird. Wird nicht gefragt (Übernachtung gesperrt, abgeschaltet), bleibt Gespeichertes stehen. */
+function roomGroupOf(p) {
+  if (p.stay !== 'night') return 0;
+  if (!roomsAsked()) return p.roomGroup || 0;
+  const units = roomUnits(), m = roomMode(), h = roomHead(p);
+  if (units.length < 2) return 0;
+  return m === 'together' ? 1 : m === 'apart' ? units.findIndex(u => u[0] === h) + 1 : m === 'split' ? h.roomGroup || 0 : 0;
+}
+function chooseRooms(mode) {
+  // Von „zusammen“ oder „getrennt“ zum Aufteilen: mit dem weitermachen, was gerade gilt
+  const before = roomMode();
+  if (before === 'together' || before === 'apart') sleepers().map(p => [p, roomGroupOf(p)]).forEach(([p, g]) => { p.roomGroup = g; });
+  form.roomMode = mode;
+}
+/** Name im Zimmerteil: wie in den Kosten, Platzhalter („Du“, „Begleitperson 1“) übersetzt. */
+const roomWho = p => { const n = whoName(form.persons, p, form.persons.indexOf(p)); return String(p.firstName || '').trim() ? n : T(n); };
+/** Zusammenfassung und weiche Hinweise (nichts davon blockiert). */
+function roomFeedback(box) {
+  const s = sleepers(), mode = roomMode(), groups = new Map(), warns = [];
+  for (const p of s) { const g = roomGroupOf(p); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(p); }
+  for (const [g, members] of groups) {
+    if (!g || members.length < 2 || F.roomChoice === false) continue;
+    const ids = [...new Set(members.map(p => p.lodgingTypeId).filter(Boolean))], t = F.lodgingTypes.find(x => x.id === ids[0]);
+    if (ids.length > 1) warns.push(tf('{*}: Ihr habt verschiedene Zimmerarten gewählt. Wer zusammen in ein Zimmer möchte, wählt am besten dieselbe.', nameList(members.map(roomWho))));
+    else if (t && members.length > t.beds) warns.push(tf('In „{*}“ ist normal Platz für {*}, gewünscht sind {*}. Die Orga prüft, ob es trotzdem geht, oder teilt euch auf.', t.name, pluralT(t.beds, 'Person', 'Personen'), members.length));
+  }
+  const sum = mode !== 'split' ? null : el('p', { class: 'room-split-sum', 'aria-live': 'polite', text: [...groups].sort((a, b) => (a[0] || 9) - (b[0] || 9))
+    .map(([g, members]) => roomName(g) + ': ' + nameList(members.map(roomWho))).join(' · ') });
+  box.replaceChildren(...[sum, ...warns.map(text => el('div', { class: 'warn', role: 'note', text }))].filter(Boolean));
+}
+function fillRooms(card) {
+  card.hidden = !roomsShown();
+  if (card.hidden) return card.replaceChildren();
+  const units = roomUnits(), mode = roomMode(), feedback = el('div', { class: 'room-split-notes', translate: 'no' });
+  if (mode === 'apart') units.forEach((u, i) => { u[0].roomGroup = i + 1; });
+  const pick = (v, title, hint) => el('label', null,
+    el('input', { type: 'radio', name: 'roomsplit', value: v, checked: mode === v, onchange: () => { chooseRooms(v); fillRooms(card); card.querySelector('input:checked')?.focus({ preventScroll: true }); } }),
+    el('span', null, el('b', { text: title }), hint ? el('small', { text: hint }) : null));
+  const rows = mode !== 'split' ? null : [el('div', { class: 'room-split', translate: 'no' }, units.map(u => {
+    const p = u[0], who = nameList(u.map(roomWho)), count = Math.min(6, Math.max(units.length, p.roomGroup || 0));
+    return el('div', { class: 'room-split-row' }, el('span', { text: who }),
+      el('select', { 'aria-label': tf('Zimmer für {*}', who), onchange: e => { chooseRooms('split'); p.roomGroup = Number(e.target.value); roomFeedback(feedback); } },
+        Array.from({ length: count + 1 }, (_, g) => el('option', { value: String(g), selected: g === (p.roomGroup || 0) ? true : null, text: roomName(g) }))));
+  })), el('p', { class: 'help' }, el('span', { text: 'A, B, C meint nur eure Aufteilung, nicht die Zimmernummern im Haus.' }),
+    units.some(u => u.length > 1) ? [' ', el('span', { text: 'Unter 18 geht es immer mit der Aufsichtsperson in ein Zimmer.' })] : null)];
+  card.replaceChildren(...[
+    el('h2', { class: 'section-title', id: 'rooms-q' }, 'Wer möchte mit wem in ein Zimmer?', el('span', { class: 'opt', text: ' (freiwillig)' })),
+    el('p', { class: 'help', text: 'Eure Angabe berücksichtigt die Orga beim Verteilen der Zimmer. Eine Garantie ist sie nicht.' }),
+    el('div', { class: 'rooms-pick', role: 'radiogroup', 'aria-labelledby': 'rooms-q' },
+      pick('any', 'Egal', 'Die Orga teilt euch ein, möglichst zusammen.'), pick('together', 'Alle zusammen in ein Zimmer'),
+      units.length === 2 ? pick('apart', 'Lieber in getrennte Zimmer') : pick('split', 'Selbst aufteilen')),
+    rows, feedback].flat().filter(Boolean));
+  roomFeedback(feedback);
+}
+function roomsCard() { const card = el('div', { class: 'card vw-sec', id: 'rooms-card', 'data-step': 2 }); fillRooms(card); return card; }
+function refreshRooms() { const card = $('rooms-card'); if (card) fillRooms(card); }
 
 /* ---------- Kosten (wie auf dem Server; maßgeblich ist der Server) ---------- */
 /** „−50 %“, „−5,00 € pro Nacht/Tag“, „−10,00 € einmal“ */
@@ -310,7 +402,7 @@ function syncSteps(f) {
 function showForm(edit) {
   step = 1; stepMax = edit ? 4 : 1; editing = !!edit;
   form = edit ? { email: mine.email, note: mine.note, inviteOk: mine.inviteOk, consent: true, billing: mine.billing ? { want: true, ...mine.billing } : blankBilling(),
-    persons: mine.persons.map(p => ({ id: p.id, helper: !!p.helper, firstName: p.firstName, lastName: p.lastName, nickname: p.nickname, usernameWish: p.usernameWish || '', hasAccount: !!p.hasAccount, hasPassword: !!p.hasPassword, email: p.email || '', stay: p.stay, days: p.days, lodgingTypeId: p.lodgingTypeId || '', typeName: p.typeName || '', meals: p.meals, diet: p.diet, allergies: p.allergies, roommateWish: p.roommateWish, minor: !!p.minor, guardian: p.guardian || '', gender: p.gender || '', smoker: p.smoker || '', tariffId: p.tariffId || '', mealAnswers: { ...(p.mealAnswers || {}) }, savedAnswers: { ...(p.mealAnswers || {}) }, cookOffers: { ...(p.cookOffers || {}) } })), edit: true }
+    persons: mine.persons.map(p => ({ id: p.id, helper: !!p.helper, firstName: p.firstName, lastName: p.lastName, nickname: p.nickname, usernameWish: p.usernameWish || '', hasAccount: !!p.hasAccount, hasPassword: !!p.hasPassword, email: p.email || '', stay: p.stay, days: p.days, lodgingTypeId: p.lodgingTypeId || '', typeName: p.typeName || '', meals: p.meals, diet: p.diet, allergies: p.allergies, roommateWish: p.roommateWish, roomGroup: p.roomGroup || 0, minor: !!p.minor, guardian: p.guardian || '', gender: p.gender || '', smoker: p.smoker || '', tariffId: p.tariffId || '', mealAnswers: { ...(p.mealAnswers || {}) }, savedAnswers: { ...(p.mealAnswers || {}) }, cookOffers: { ...(p.cookOffers || {}) } })), edit: true }
     : { email: invite ? invite.email : '', note: '', inviteOk: null, consent: false, billing: blankBilling(), // Einladungen: aktiv Ja oder Nein, nichts vorausgewählt
         persons: [Object.assign(blankPerson(), invite && invite.persons[0] ? { firstName: invite.persons[0].firstName, lastName: invite.persons[0].lastName, nickname: invite.persons[0].nickname || '' } : {})] };
   // Entwurf von diesem Gerät (nicht beim Bearbeiten, nicht mit Einladung – die bringt eigene Angaben mit)
@@ -320,6 +412,7 @@ function showForm(edit) {
   // Gerade die Sprache gewechselt: alles wie eben, auch der Schritt
   if (carry && !PREVIEW && carry.edit === editing && (!edit || carry.id === mine.ref)) { form = { ...form, ...carry.form }; step = carry.step; stepMax = carry.stepMax; draftBack = carry.draftBack; }
   carry = null;
+  form.roomMode ||= roomModeFrom();
   renderForm(edit);
 }
 /** Orga/Admin auf diesem Gerät: darf auch bei ausgebuchter Con eintragen. */
@@ -484,7 +577,7 @@ function formEl(edit) {
     if (form.inviteOk !== true && form.inviteOk !== false) return missing('Bitte angeben, ob wir dich zu künftigen Cons einladen dürfen (Ja oder Nein).', inviteRadios[0]);
     if (gaps.length) return showGaps(err, gaps); // z. B. nur der Tarif nach einem wiederhergestellten Entwurf
     go.disabled = true;
-    const body = { email: form.email, note: form.note, inviteOk: form.inviteOk, ...(F.invoicing ? { billing: form.billing.want ? { ...form.billing } : { want: false } } : {}), ...(edit ? {} : { consent: F.privacyOff || !!form.consent }), persons: form.persons.map(p => ({ ...p, days: p.days || daysFor(p.stay), tariffId: p.tariffId || '', diet: p.diet || 'normal' })) }; // nicht angezeigte Auswahl: Standard
+    const body = { email: form.email, note: form.note, inviteOk: form.inviteOk, ...(F.invoicing ? { billing: form.billing.want ? { ...form.billing } : { want: false } } : {}), ...(edit ? {} : { consent: F.privacyOff || !!form.consent }), persons: form.persons.map(p => ({ ...p, days: p.days || daysFor(p.stay), tariffId: p.tariffId || '', diet: p.diet || 'normal', roomGroup: roomGroupOf(p) })) }; // nicht angezeigte Auswahl: Standard
     try {
       if (edit) { mine = await api('anmeldung/meine', body, token()); toast('Änderungen gespeichert.'); showMine(); }
       else {
@@ -507,6 +600,7 @@ function formEl(edit) {
       F.demo ? demoNote('Nimm gern eine erfundene Adresse, z. B. anna@example.org. Den Link zu deiner Anmeldung siehst du gleich nach dem Absenden.') : null),
     form.persons.map((p, i) => personEl(p, i)),
     form.persons.length < F.maxPersons ? el('div', { 'data-step': 1 }, el('button', { class: 'btn btn-soft', type: 'button', onclick: () => { form.persons.push(blankPerson()); renderForm(edit); setTimeout(() => { const c = document.querySelectorAll('.person'); c[c.length - 1]?.querySelector('input')?.focus(); }, 0); } }, '+ Begleitperson hinzufügen')) : null,
+    roomsCard(),
     el('div', { class: 'card vw-sec', 'data-step': 4 }, field('Bemerkung an die Orga', inp(() => form.note, v => { form.note = v; }, { multi: true, max: 1000, ph: 'z. B. Anreise erst abends' }), null, 'optional')),
     F.invoicing ? step4(billingCard(edit)) : null,
     edit ? null : el('div', { id: 'wait-note', 'data-step': 4 }, waitNote()),
@@ -554,6 +648,9 @@ function personEl(p, i) {
   // Übernachtung wird nicht mehr angeboten (Modul aus), diese Person hat aber schon eine: bleibt, wie sie ist
   const locked = p.stay === 'night' && !F.overnight;
   const name = String(p.firstName || '').trim(), title = i === 0 ? 'Du' : 'Begleitperson ' + i;
+  // Mehrere übernachten: Wer aus dieser Anmeldung zusammen möchte, sagt das in der Karte darunter
+  const wishHint = roomsShown() ? 'Für Personen aus anderen Anmeldungen. Wer von euch zusammen möchte, gebt ihr weiter unten an.' : null;
+  const together = roomsShown() ? 'Personen dieser Anmeldung kommen möglichst zusammen, wenn du unten nichts anderes angibst.' : 'Personen dieser Anmeldung kommen zusammen.';
   return el('div', { class: 'card person' },
     el('div', { class: 'person-h' }, el('h2', { class: 'section-title' }, title, i > 0 && name ? el('span', { class: 'pn' }, ' – ' + name) : null),
       i > 0 ? el('button', { class: 'btn btn-ghost btn-sm', type: 'button', 'data-step': 1, text: 'Entfernen', onclick: () => { form.persons.splice(i, 1); rerender(); } }) : null),
@@ -575,14 +672,15 @@ function personEl(p, i) {
       el('p', { class: 'help', text: (p.typeName ? p.typeName + ' · ' : '') + nightsTxt(p.days || []) + ' – bleibt, wie sie ist. Nächte oder Zimmer ändern geht nur über die Orga.' }))
     : el('div', { class: 'f' }, el('span', { class: 'lbl', text: p.stay === 'night' ? 'Nächte' : 'Tage' }), dayBoxes),
     locked ? null : p.stay === 'night' && F.roomChoice === false ? el('div', { class: 'f' }, el('span', { class: 'lbl', text: 'Zimmer' }),
-      el('p', { class: 'help', text: 'Die Zimmer teilt die Orga zu' + (F.roommateWish === false ? '. ' : '. Sag uns gern, mit wem du in ein Zimmer möchtest – ') + 'Personen dieser Anmeldung kommen zusammen.' + (F.nightsFull ? (waitLeft() === 0 ? ' Gerade sind alle Übernachtungsplätze belegt, und die Warteliste ist voll.' : ' Gerade sind alle Übernachtungsplätze belegt – du kommst auf die Warteliste.') : '') }),
-      F.roommateWish === false ? null : field('Wunsch-Zimmerpartner', inp(() => p.roommateWish, v => { p.roommateWish = v; }, { max: 100, ph: 'Vor- und Nachname, mehrere mit Komma' }), null, 'optional'))
+      el('p', { class: 'help' }, el('span', { text: F.roommateWish === false ? 'Die Zimmer teilt die Orga zu.' : 'Die Zimmer teilt die Orga zu. Sag uns gern, mit wem du in ein Zimmer möchtest.' }), ' ', el('span', { text: together }),
+        F.nightsFull ? [' ', el('span', { text: waitLeft() === 0 ? 'Gerade sind alle Übernachtungsplätze belegt, und die Warteliste ist voll.' : 'Gerade sind alle Übernachtungsplätze belegt – du kommst auf die Warteliste.' })] : null),
+      F.roommateWish === false ? null : field('Wunsch-Zimmerpartner', inp(() => p.roommateWish, v => { p.roommateWish = v; }, { max: 100, ph: 'Vor- und Nachname, mehrere mit Komma' }), wishHint, 'optional'))
     : p.stay === 'night' ? el('div', { class: 'f' }, el('span', { class: 'lbl', text: 'Zimmer' }),
       types.length ? el('div', { class: 'rooms-pick', role: 'radiogroup', 'aria-label': 'Zimmer' + (i ? ' – ' + (p.firstName || 'Person ' + (i + 1)) : '') }, types.map(t => el('label', null,
         el('input', { type: 'radio', name: 'room' + i, value: t.id, checked: p.lodgingTypeId === t.id, disabled: !t.available && waitLeft() === 0 && p.lodgingTypeId !== t.id, onchange: () => { p.lodgingTypeId = t.id; refreshCost(); } }),
         el('span', null, el('b', { text: t.name }), el('small', null, el('span', { text: t.beds + (t.beds === 1 ? ' Person' : ' Personen') + ' pro Zimmer' }), F.singlePrice ? null : [' · ', el('span', { text: euro(t.priceNight) + ' pro Nacht' + (r === 'required' ? ' inkl. Verpflegung' : '') }), ...(r === 'optional' ? [' · ', el('span', { text: 'mit Verpflegung ' + euro(t.priceNightMeals) })] : [])])),
         t.available ? null : el('small', { class: 'full', text: FULL_TXT() })))) : el('p', { class: 'help', text: 'Zurzeit gibt es keine Zimmer.' }), F.salesTax && !F.singlePrice ? el('p', { class: 'help', text: 'Zu den Preisen kommt Sales Tax (' + rateText(F.salesTax, window.CV?.lang === 'en') + '). In der Übersicht unten ist sie enthalten.' }) : null,
-      F.roommateWish === false ? null : field('Wunsch-Zimmerpartner', inp(() => p.roommateWish, v => { p.roommateWish = v; }, { max: 100, ph: 'Vor- und Nachname, mehrere mit Komma' }), null, 'optional')) : null,
+      F.roommateWish === false ? null : field('Wunsch-Zimmerpartner', inp(() => p.roommateWish, v => { p.roommateWish = v; }, { max: 100, ph: 'Vor- und Nachname, mehrere mit Komma' }), wishHint, 'optional')) : null,
     p.stay === 'night' ? roomFacts(p, i) : null,
     tariffEl(p, i)),
     el('div', { class: 'pstep', 'data-step': 3 },
@@ -663,7 +761,7 @@ function roomFacts(p, i) {
 function minorEl(p, i, rerender) {
   const others = adults(p).map(fullName); if (p.minor && !guardOf.has(p)) linkGuardian(p);
   const listId = 'guardians' + i;
-  const g = inp(() => p.guardian, v => { p.guardian = v; linkGuardian(p); }, { k: 'guardian', max: 80, ph: others[0] ? 'z. B. ' + others[0] : 'Vor- und Nachname' });
+  const g = inp(() => p.guardian, v => { p.guardian = v; linkGuardian(p); refreshRooms(); }, { k: 'guardian', max: 80, ph: others[0] ? 'z. B. ' + others[0] : 'Vor- und Nachname' });
   g.setAttribute('list', listId);
   return el('div', { class: 'f' },
     el('label', { class: 'switch' }, el('span', null, el('b', { text: 'Unter 18' }), el('small', { text: 'Minderjährige nehmen nur mit einer volljährigen Aufsichtsperson vor Ort teil.' })),
@@ -734,7 +832,7 @@ function costSum() {
   const note = noDays ? (noDays.stay === 'night' ? 'Nächte noch wählen' : 'Tage noch wählen') : all.some((x, i) => !x.length && !isHelper(form.persons[i])) ? 'Zimmer noch wählen' : (F.tariffs || []).length && form.persons.some(p => p.tariffId == null && !isHelper(p)) ? 'Tarif noch wählen' : '';
   return [el('span', { text: 'Gesamt' }), ' ', el('b', { text: sum || !note ? euro(sum) : '–' }), note ? el('small', { text: note }) : null];
 }
-function refreshCost() { const c = $('cost'), b = $('cost-sum'), g = $('reg-go'); if (g) g.textContent = goLabel(editing); if (c) c.replaceChildren(...costEl()); if (b) b.replaceChildren(...[costSum()].flat().filter(Boolean)); const w = $('wait-note'); if (w) w.replaceChildren(...waitNote()); }
+function refreshCost() { const c = $('cost'), b = $('cost-sum'), g = $('reg-go'); if (g) g.textContent = goLabel(editing); if (c) c.replaceChildren(...costEl()); if (b) b.replaceChildren(...[costSum()].flat().filter(Boolean)); const w = $('wait-note'); if (w) w.replaceChildren(...waitNote()); refreshRooms(); }
 
 /* ---------- Link neu schicken ---------- */
 /** Demo: Es geht keine Mail raus – im Formular und nach dem Anmelden gleich dazusagen (bei „Link schicken“ sagt es die Antwort). */
@@ -876,6 +974,7 @@ function showMine(o = {}) {
         el('dt', { text: p.stay === 'night' ? 'Übernachtung' : 'Tagesgast' }), el('dd', { text: p.stay === 'night' ? p.typeName + ' · ' + nightsTxt(p.days) : daysTxt(p.days) }),
         rule(p.stay) !== 'none' ? [el('dt', { text: 'Essen' }), el('dd', { text: p.meals ? 'ja' + (p.diet === 'veg' ? ', vegetarisch' : p.diet === 'vegan' ? ', vegan' : '') : 'nein' })] : null,
         p.roommateWish ? [el('dt', { text: 'Zimmerwunsch' }), el('dd', { text: p.roommateWish })] : null,
+        (split => (split ? [el('dt', { text: 'Zimmeraufteilung' }), el('dd', { translate: 'no', text: split })] : null))(roomSplitText(m.persons, p, (x, k) => whoName(m.persons, x, k))),
         p.stay === 'night' && p.gender ? [el('dt', { text: 'Geschlecht' }), el('dd', { text: GENDER[p.gender] || '' })] : null,
         p.stay === 'night' && p.smoker ? [el('dt', { text: 'Rauchen' }), el('dd', { text: SMOKER[p.smoker] || '' })] : null,
         ...(F.mealQuestions || []).flatMap(q => q.slots.filter(sl => p.mealAnswers && sl.id in p.mealAnswers).map(sl => [el('dt', { text: q.slots.length > 1 ? ({ ganztag: 'Essen', fruehstueck: 'Frühstück', mittag: 'Mittagessen', abend: 'Abendessen' })[sl.meal] + ' ' + new Date(sl.day + 'T12:00:00Z').toLocaleDateString((window.CV?.locale || 'de-DE'), { weekday: 'short', day: 'numeric', month: 'numeric', timeZone: 'UTC' }) : q.title }), el('dd', { text: (p.mealAnswers[sl.id] ? 'isst mit' : 'isst nicht mit') + (p.cookOffers && sl.id in p.cookOffers ? (cookMode(sl) === 'bestellen' ? ' · bestellt: ' : ' · kocht mit') + (p.cookOffers[sl.id] ? (cookMode(sl) === 'bestellen' ? '' : ': ') + p.cookOffers[sl.id] : '') : '') + (q.editUntilMs ? ' (änderbar bis ' + q.editUntilText + ')' : '') })])),

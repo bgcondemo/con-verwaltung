@@ -45,7 +45,7 @@ export function pinSections(k) {
   const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: tz() });
   const plural = pluralT;
   /* Küche und Kochen: Mengen, Zählung und Ausdrucke (auch auf der Seite des Küchen-Links) */
-  const { AL_NAMES, KNAMES, MEALN, TARGET, gName, pers, alsoTxt, sumTxt, mealAllergies, eaters, qtyTxt, scaled, slotTitle, shoppingLists, allergenTxt, printShopping, printCookPlan, printKitchen } =
+  const { AL_NAMES, MEALN, TARGET, gName, pers, alsoTxt, sumTxt, countTxt, leftTxt, alTitle, howMany, whenTxt: eatDays, eatsOn, among, DIET: DIETS, dishTxt, overview, eaters, qtyTxt, scaled, slotTitle, shoppingLists, allergenTxt, printShopping, printCookPlan, printKitchen } =
     kitchenKit(() => ({ kitchen: kitchenData, cooking, name: board.con.name, tz: tz(), toast }));
   const btn = (label, cls, onclick, attrs) => el('button', { class: 'btn ' + cls, type: 'button', onclick, ...(attrs || {}) }, label);
   async function busy(b, fn) {
@@ -952,13 +952,13 @@ export function pinSections(k) {
     if (!confirm(tf('Allergie-Angabe von „{*}“ löschen?\n\n„{*}“\n\nNur für offensichtlich falsche oder Spaß-Einträge – die Küche sieht sie danach nicht mehr.', x.name, x.text))) return;
     await busy(b, async () => { await api('orga/kueche/allergie-loeschen', x.ref); kitchenData = null; loadKitchen(); toast(T('Allergie-Angabe gelöscht.')); });
   }
-  const alOpen = new Set();
+  const alOpen = new Set(), koOpen = new Map();
   /** Eine Zeile je Gruppe: Name und Anzahl; wer es ist und wann die Person mitisst, erst unter „Mehr“. */
-  const groupRow = (id, title, n, items, own, also) => {
+  const groupRow = (id, title, n, at, items, own, also) => {
     const m = mehr(el, alOpen, id, tf('Mehr zu {*}', title), el('ul', { class: 'al-p' }, items));
-    return el('li', null, el('span', null, el('b', { text: title, translate: own ? 'no' : null }), el('span', { class: 'al-n', text: plural(n, 'Person', 'Personen') }), also && also.length ? el('small', { class: 'al-also', text: also.join(' · ') }) : null), m.b, m.box);
+    return el('li', null, el('span', null, el('b', { text: title, translate: own ? 'no' : null }), el('span', { class: 'al-n', text: howMany(n, at) }), el('small', { class: 'al-days', text: eatDays(n, at) }), also && also.length ? el('small', { class: 'al-also', text: also.join(' · ') }) : null), m.b, m.box);
   };
-  const whoWhen = x => [el('span', { class: 'al-name', translate: 'no', text: x.name }), x.info || x.when ? el('small', { text: [x.info, x.when].filter(Boolean).join(' · ') }) : null];
+  const whoWhen = x => [el('span', { class: 'al-name', translate: 'no', text: x.name }), el('small', { text: [eatsOn(x), x.when === undefined ? '' : x.info].filter(Boolean).join(' · ') })];
   /** Allergien (Küche): gleichartige zusammengefasst, damit auf einen Blick klar ist, worauf zu achten ist. */
   function allergyBox() {
     if (!kitchenData) { if (!kitchenErr) loadKitchen(); return null; }
@@ -966,12 +966,10 @@ export function pinSections(k) {
     if (!a.length) return el('p', { class: 'help', text: T('🌾 Keine Allergien angegeben (Anmeldung und Essensabfragen).') });
     const gs = groupAllergies(a), cs = combos(gs);
     return el('div', { class: 'allergy-list', role: 'note' },
-      el('h3', { text: tf('🌾 Allergien – zusammen {*}', pers(persons(a))) }),
-      el('p', { class: 'al-note', text: sumTxt() }),
-      el('ul', { class: 'al' }, gs.map(g => groupRow('al-' + g.key.replace(/[^\p{L}\d]+/gu, '-'), g.text || AL_NAMES[g.key], g.n, g.items.map(x => el('li', null,
+      el('h3', { text: alTitle(a) }),
+      el('ul', { class: 'al' }, gs.map(g => groupRow('al-' + g.key.replace(/[^\p{L}\d]+/gu, '-'), g.text || AL_NAMES[g.key], g.n, among(g.items), g.items.map(x => el('li', null,
         el('span', null, whoWhen(x)[0], el('b', { translate: 'no', text: x.text }), whoWhen(x)[1]),
         k.isAdmin() && x.ref ? btn(T('Löschen'), 'btn-ghost btn-sm danger-link', e => delAllergy(e.currentTarget, x)) : null)), !!g.text, alsoTxt(g, cs)))),
-      cs.length ? el('p', { class: 'al-note' }, el('b', { text: T('Mehrere Allergien zugleich:') }), ' ' + cs.map(c => pers(c.n) + ': ' + c.groups.map(gName).join(' + ')).join(' · ') + '. ' + T('Diese Personen stehen oben in mehreren Zeilen.')) : null,
       el('p', { class: 'al-note', text: T('Zusammengefasst nach Stichworten. Entscheidend ist der genaue Wortlaut: Er steht unter „Mehr“ und auf beiden Ausdrucken.') }));
   }
   /** Essensplan: nur eine Zeile, wie viele Allergien und vegetarisch/vegan – die Listen mit Namen stehen in der Küche. */
@@ -980,13 +978,13 @@ export function pinSections(k) {
     const a = (kitchenData.allergies || []).length, ds = kitchenData.diets || [];
     const veg = ds.filter(x => x.diet === 'veg').length, vegan = ds.filter(x => x.diet === 'vegan').length;
     const parts = [a ? '🌾 ' + plural(a, 'Allergie', 'Allergien') : T('🌾 keine Allergien'), vegan ? tf('🌱 {*} vegan', vegan) : '', veg ? tf('🥕 {*} vegetarisch', veg) : ''].filter(Boolean);
-    return el('p', { class: 'help' }, tf('{*} – Namen und Ausdruck:', parts.join(' · ')) + ' ', el('a', { href: '#kueche', text: T('Küche') }));
+    return el('p', { class: 'help' }, tf('Über die ganze Con: {*}. Je Mahlzeit, mit Namen und Ausdruck:', parts.join(' · ')) + ' ', el('a', { href: '#kueche', text: T('Küche') }));
   }
   /** Vegetarisch / vegan: nur die Anzahl, Namen und Tage unter „Mehr“. */
   function dietBox() {
     const ds = (kitchenData && kitchenData.diets) || [];
     if (!kitchenData || !ds.length) return null;
-    const part = (d, t) => { const l = ds.filter(x => x.diet === d); const sick = new Set((kitchenData.allergies || []).map(x => x.who)), s = persons(l.filter(x => sick.has(x.who))); return l.length ? groupRow('diet-' + d, t, persons(l), l.map(x => el('li', null, el('span', null, whoWhen(x)))), false, s ? [tf('{*} davon mit Allergie', s)] : null) : null; };
+    const part = (d, t) => { const l = ds.filter(x => x.diet === d); const sick = new Set((kitchenData.allergies || []).map(x => x.who)), s = persons(l.filter(x => sick.has(x.who))); return l.length ? groupRow('diet-' + d, t, persons(l), DIETS[d], l.map(x => el('li', null, el('span', null, whoWhen(x)))), false, s ? [tf('{*} davon mit Allergie', s)] : null) : null; };
     return el('div', { class: 'allergy-list diet-list', role: 'note' }, el('ul', { class: 'al' }, part('vegan', T('🌱 Vegan')), part('veg', T('🥕 Vegetarisch')))); /* i18n-ok: Datenwert */
   }
   /* Küchen-Link (Admins): eigene Seite nur zum Lesen, mit oder ohne Namen, bis zum Ende der Con */
@@ -1031,30 +1029,30 @@ export function pinSections(k) {
   function secKitchen() {
     const wait = need(); if (wait) return wait;
     if (!kitchenData) { if (kitchenErr) return failed(kitchenErr, loadKitchen); loadKitchen(); return el('p', { class: 'help', text: T('Lädt …') }); }
-    const kd = kitchenData;
-    const table = el('table', { class: 'kitchen' },
-      el('thead', null, el('tr', null, el('th', { text: T('Tag') }), ...[T('Frühstück'), T('Mittag'), T('Abend')].map(n => el('th', { text: n })))),
-      el('tbody', null, kd.days.map(d => el('tr', null, el('th', { text: dayTxt(d.date) }),
-        ...d.meals.map(c => el('td', { class: !c.offered && !c.total ? 'na' : '' }, el('b', { text: !c.offered && !c.total ? '–' : String(c.total) }),
-          c.veg || c.vegan ? el('small', { text: [c.veg ? tf('{*} veg.', c.veg) : '', c.vegan ? tf('{*} vegan', c.vegan) : ''].filter(Boolean).join(' · ') }) : null,
-          mealAllergies(c) ? el('small', null, tf('🌾 {*} mit Allergie', mealAllergies(c).n), el('span', { class: 'k-al', text: ': ' + mealAllergies(c).txt })) : null,
-          c.poll ? el('small', { text: tf('davon {*} aus Abfrage', c.poll) }) : null,
-          !c.offered && c.total ? el('small', { text: T('nicht im Essensplan') }) : null))))));
+    const kd = kitchenData, inf = board.infos || {};
+    const table = overview(el, { days: kd.days, today: today(), open: koOpen, time: (d, m) => ((inf.essen || {})[d] || {})[m], dishes: (d, m) => dishTxt(inf.menu, d, m),
+      notes: c => [c.poll ? tf('davon {*} aus Abfrage', c.poll) : '', !c.offered && c.total ? T('nicht im Essensplan') : ''] });
     return el('div', { class: 'vw-sec' },
-      allergyBox(),
-      dietBox(),
-      el('div', { class: 'card vw-sec' },
-        el('div', { class: 'kitchen-wrap' }, table),
+      el('div', { class: 'card vw-sec' }, table || help(T('Noch keine Mahlzeiten im Essensplan.')),
+        table ? el('p', { class: 'help', text: sumTxt() + ' ' + countTxt() }) : null, leftTxt() ? el('p', { class: 'warn', text: leftTxt() }) : null,
         el('div', { class: 'actions' }, btn(T('Mit Namen drucken'), 'btn-primary', () => printKitchen(true)), btn(T('Ohne Namen drucken'), 'btn-soft', () => printKitchen(false)), btn(T('Neu laden'), 'btn-ghost', () => { kitchenData = null; rerender(); }),
           el('a', { class: 'btn btn-ghost', href: '#essensplan' }, T('Essensplan ändern')))),
-      k.isAdmin() ? linkCard() : null,
-      el('div', { class: 'card vw-sec' },
-        el('h3', { text: T('So wird gezählt') }),
-        el('ul', { class: 'tfa-steps' },
-          el('li', null, T('Bestätigte Anmeldungen mit Essen: Tagesgäste alle angebotenen Mahlzeiten ihrer Tage; Übernachtung vom Abendessen am Anreisetag bis zum Frühstück am Abreisetag.')),
-          el('li', null, T('Dazu aktive Essensabfragen der Pinnwand (z. B. Mittag am letzten Tag) – wer schon über die Anmeldung zählt, wird nicht doppelt gezählt.')),
-          el('li', null, kd.planSet ? T('Gezählt werden nur Mahlzeiten aus dem Essensplan.') : T('Noch kein Essensplan: Es zählen alle drei Mahlzeiten an allen Tagen. Unter „Essensplan“ anhaken, was es wirklich gibt.'))),
-        kd.regMeals ? null : help(T('Die Anmeldung fragt kein Essen ab – hier zählen nur die Essensabfragen.'))));
+      allergyBox(), dietBox(), countCard(kd),
+      k.isAdmin() ? linkCard() : null);
+  }
+  /** So wird gezählt: genau nach An- und Abreise oder in vollen Tagen. Umstellen kann nur ein Admin; es gilt überall, wo die Küche Zahlen nennt. */
+  function countCard(kd) {
+    const pick = (v, t, sub) => el('label', { class: 'pick' }, el('input', { type: 'radio', name: 'k-count', checked: !!kd.fullDays === v ? true : null, disabled: k.isAdmin() ? null : true, onchange: async e => {
+      const i = e.currentTarget; i.disabled = true;
+      try { await api('orga/kueche/zaehlung', { full: v }); cooking = null; loadKitchen(); toast(v ? T('Die Küche zählt jetzt in vollen Tagen.') : T('Die Küche zählt jetzt genau nach An- und Abreise.'), 5000); } catch (err) { toast(err.message, 6000); rerender(); }
+    } }), el('span', null, el('b', { text: t }), el('small', { text: sub })));
+    const plan = kd.planSet ? T('Gezählt werden nur Mahlzeiten aus dem Essensplan.') : T('Noch kein Essensplan: Es zählen alle drei Mahlzeiten an allen Tagen. Unter „Essensplan“ anhaken, was es wirklich gibt.');
+    return el('div', { class: 'card vw-sec', id: 'zaehlung' }, el('h3', { text: T('So wird gezählt') }),
+      kd.regMeals ? el('fieldset', { class: 'picks' }, el('legend', { class: 'sr-only', text: T('So wird gezählt') }),
+        pick(false, T('Genau nach An- und Abreise'), T('Wer übernachtet, zählt vom Abendessen am Anreisetag bis zum Frühstück am Abreisetag. Tagesgäste zählen an ihren Tagen bei jeder Mahlzeit. Dazu kommen Zusagen aus Essensfrage und Essensabfragen, niemand doppelt.')),
+        pick(true, T('Volle Tage'), T('Wer an einem Tag da ist, zählt bei jeder Mahlzeit dieses Tages, auch am An- und Abreisetag. So bleibt die Zahl den ganzen Tag gleich. Nur die Essensfrage bei der Anmeldung ändert sie: Wer dort „Nein“ sagt, zählt bei dieser Mahlzeit nicht. Wer noch nicht geantwortet hat, zählt mit. Essensabfragen auf der Pinnwand zählen nicht.')))
+        : help(T('Die Anmeldung fragt kein Essen ab – hier zählen nur die Essensabfragen.')),
+      help([T('Es zählen nur bestätigte Anmeldungen mit Essen.'), plan, kd.regMeals ? T('Die Wahl gilt auch für Küchen-Link, Ausdrucke, Rezeptmengen und Einkaufsliste.') + (k.isAdmin() ? '' : ' ' + T('Umschalten kann nur ein Admin.')) : ''].filter(Boolean).join(' ')));
   }
 
   /* ---------- Rundmail an Angemeldete ---------- */
@@ -1184,7 +1182,7 @@ export function pinSections(k) {
             el('li', null, el('b', { text: T('Gesundheitsdaten (besonders geschützt): ') }),
               T('Allergien und Unverträglichkeiten, die Ernährungsform (vegetarisch/vegan – sie kann auf Gesundheit oder eine religiöse oder weltanschauliche Überzeugung schließen lassen, die ebenfalls besonders geschützt ist), ob jemand raucht, und Hinweise aus den Essensabfragen der Pinnwand.')),
             el('li', null, el('b', { text: T('Bemerkungen der Teilnehmenden an die Orga: ') }), T('freier Text – darin stehen oft Gesundheitsangaben (z. B. Rollstuhl, Medikamente, Schwangerschaft).')),
-            el('li', null, el('b', { text: T('Weitere persönliche Angaben: ') }), T('Geschlecht, „unter 18“ mit Aufsichtsperson, Wunsch-Zimmerpartner, der gewählte Tarif (z. B. „ermäßigt“ – kann auf Schwerbehinderung oder Einkommen schließen lassen; der Betrag bleibt).')))),
+            el('li', null, el('b', { text: T('Weitere persönliche Angaben: ') }), T('Geschlecht, „unter 18“ mit Aufsichtsperson, Zimmerwünsche, der gewählte Tarif (z. B. „ermäßigt“ – kann auf Schwerbehinderung oder Einkommen schließen lassen; der Betrag bleibt).')))),
         keep: T('Anmeldungen mit Namen, Tagen, Zimmer, Essen ja/nein, Beträge und Zahlungsstand, die Pinnwand. Auch die Notizen der Orga bleiben – schreibt dort am besten keine Gesundheitsangaben hinein.'),
         count: [tf('{*} mit Angaben', plural(S.persons, 'Person', 'Personen')), S.notes ? plural(S.notes, 'Bemerkung', 'Bemerkungen') : '', S.polls ? tf('{*} aus Essensabfragen', plural(S.polls, 'Antwort', 'Antworten')) : ''] },
       { id: 'nachrichten', no: 2, title: T('Private Nachrichten löschen'), when: T('Direkt nach der Con – nach der Con schreibt niemand mehr am Tisch.'),
@@ -1252,7 +1250,7 @@ export function pinSections(k) {
       } else {
         let orgaUrl = '', orgaQr = '';
         if (druck.withKey && k.isAdmin()) {
-          const r = await api('orga/keys', { label: druck.keyLabel.trim() || 'Ausdruck Orga-Hinweise' /* i18n-ok */ });
+          const r = await api('orga/keys', { label: druck.keyLabel.trim() || 'Ausdruck Orga-Hinweise' /* i18n-ok */, printed: true });
           orgaUrl = url + '?admin=' + r.key; orgaQr = (await api('orga/qr', { text: orgaUrl })).svg;
           keys = null; // Liste der Orga-Links neu laden
         }
@@ -1300,7 +1298,7 @@ export function pinSections(k) {
         help(T('Für Helfer: Zugang, was die Verwaltung kann, was im Orga-Modus am Tisch geht, häufige Fälle.')),
         k.isAdmin()
           ? el('div', { class: 'vw-sec' },
-              sw(T('Mit QR-Code für den Orga-Modus'), T('Legt dafür einen neuen Orga-Link an. Wer den QR-Code scannt, ist im Orga-Modus – das Blatt ist dann vertraulich. Sperren unter Orga-Links.'), () => druck.withKey, v => { druck.withKey = v; }),
+              sw(T('Mit QR-Code für den Orga-Modus'), T('Legt dafür bei jedem Öffnen einen neuen Orga-Link an. Wer den QR-Code scannt, ist im Orga-Modus – das Blatt ist dann vertraulich. Sperren unter Orga-Links.'), () => druck.withKey, v => { druck.withKey = v; }),
               druck.withKey ? field(T('Bezeichnung des Orga-Links'), label, T('Steht in der Liste der Orga-Links, z. B. „Ausdruck Theke“.')) : null)
           : help(T('Einen QR-Code für den Orga-Modus kann nur der Admin mitdrucken.')),
         el('div', { class: 'actions' }, o)));
@@ -1344,12 +1342,26 @@ export function pinSections(k) {
       polls = null; rerender(); toast(T('Abfrage angelegt – sie steht jetzt auf der Pinnwand, und alle mit Benachrichtigungen bekommen eine Push-Nachricht.'), 6000);
     }));
     return el('div', { class: 'vw-sec' },
-      regMeals
-        ? help(T('Das Essen fragt schon die Anmeldung ab – wer sie mit der Pinnwand verknüpft hat, muss hier nichts eintragen. Eine Abfrage hier steht auf der Pinnwand und ist freiwillig. Das Mittagessen am letzten Tag fragst du am besten gleich bei der Anmeldung: Essen › Essensplan › „Essensfrage bei der Anmeldung“.'))
-        : help(T('Wer isst wann mit? Die Abfrage erscheint auf der Pinnwand; alle tragen sich mit Name und PIN ein. Beim Einschalten bekommen alle mit Benachrichtigungen eine Push-Nachricht (bei „offen ab“ erst dann). Alternativ fragt die Anmeldung die Verpflegung ab, wenn du sie dort einschaltest.')),
+      twoWays(regMeals),
       el('div', { class: 'actions' }, hasLastLunch ? null : lastLunch, btn(T('Neue Essensabfrage'), regMeals ? 'btn-soft' : 'btn-primary', () => { mpView = { edit: null }; rerender(); })),
       hasLastLunch ? help(T('Die Abfrage „Mittag am letzten Tag“ gibt es schon – unten bearbeiten, ausschalten oder auswerten.')) : null,
       items.length ? el('div', { class: 'types' }, items) : help(T('Noch keine Essensabfrage. Lege eine an – sie kann schon vor der Con offen sein.')));
+  }
+  /** Zwei Stellen fragen nach Essen: hier steht, welche wofür da ist. Fragt die Anmeldung kein Essen ab, bleibt nur die Pinnwand. */
+  function twoWays(regMeals) {
+    if (regMeals && !kitchenData && !kitchenErr) loadKitchen(); // für den Hinweis zur Zählweise
+    const way = (cls, ic, title, tag, ...kids) => el('div', { class: 'tw ' + cls }, el('div', { class: 'tw-h' }, el('h3', null, el('span', { 'aria-hidden': 'true', text: ic + ' ' }), title), el('span', { class: 'badge', text: tag })), kids.map(x => typeof x === 'string' ? el('p', { text: x }) : x));
+    const extra = T('Für alles, was zusätzlich oder anders ist: zum Beispiel „Pizza statt Abendessen“, gemeinsames Grillen oder ein Restaurantbesuch. Alle auf der Pinnwand sehen die Abfrage und antworten mit „Ich esse mit“ oder „Nein, danke“.');
+    const push = T('Beim Einschalten bekommen alle mit Benachrichtigungen eine Push-Nachricht.');
+    if (!regMeals) return el('div', { class: 'card vw-sec' }, el('p', { class: 'tw-top', text: T('Hier fragst du, wer wann mitisst. Die Anmeldung fragt bei dieser Con kein Essen ab.') }),
+      way('on', '📌', T('Essensabfrage auf der Pinnwand'), T('freiwillig'), extra, push), help(T('Lieber gleich bei der Anmeldung fragen? Das schaltet ein Admin unter „Verpflegung & Preise“ ein.')));
+    return el('div', { class: 'card vw-sec' },
+      el('p', { class: 'tw-top', text: T('Das normale Essen fragt schon die Anmeldung ab. Dafür brauchst du hier nichts anzulegen.') }),
+      el('div', { class: 'tw-g' },
+        way('', '📝', T('Bei der Anmeldung'), T('läuft von selbst'), T('Das normale Essen der Con: wer mitisst, vegetarisch oder vegan, Allergien. Die Küche rechnet damit.'),
+          el('p', null, T('Unsicher beim Mittagessen am letzten Tag? Auch das fragst du am besten dort:') + ' ', el('a', { href: '#essensplan', text: T('Essensfrage bei der Anmeldung') }))),
+        way('on', '📌', T('Essensabfrage auf der Pinnwand'), T('nur bei Bedarf'), extra, push)),
+      kitchenData && kitchenData.fullDays ? el('p', { class: 'warn' }, T('Eure Küche zählt in vollen Tagen. Antworten aus Essensabfragen stehen dann nur in „Auswertung & Liste“, nicht in der Küchenzahl.') + ' ', el('a', { href: '#kueche', text: T('Zählweise ansehen') })) : null);
   }
   function pollForm(p) {
     const title = input({ max: 80, value: p ? p.title : 'Essen' /* i18n-ok: wird so gespeichert */, ph: T('z. B. Essen am Wochenende'), label: T('Titel') });
@@ -1363,6 +1375,11 @@ export function pinSections(k) {
     const checks = [];
     const days = board.con.days.map(d => d.date).map(d => el('fieldset', { class: 'room-box' }, el('legend', { text: dayLong(d) }),
       el('div', { class: 'checks' }, Object.keys(MEAL).map(m => { const i = el('input', { type: 'checkbox', checked: !!(p && p.slots.some(s => s.day === d && s.meal === m)) }); i.dataset.day = d; i.dataset.meal = m; checks.push(i); return el('label', null, i, MEAL[m]); }))));
+    // Steht die Mahlzeit schon im Essensplan und fragt die Anmeldung Essen ab: sagen, dass doppelt gefragt würde
+    const rs = k.regSettings(), regMeals = !!(rs && rs.enabled && rs.meals && rs.meals.offered), plan = (board.infos || {}).plan || {}, twice = el('p', { class: 'warn', role: 'status' });
+    const drawTwice = () => { const l = regMeals ? checks.filter(i => i.checked && (i.dataset.meal === 'ganztag' ? (plan[i.dataset.day] || []).length : (plan[i.dataset.day] || []).includes(i.dataset.meal))) : []; twice.hidden = !l.length;
+      twice.textContent = l.length ? tf('Diese Mahlzeiten fragt schon die Anmeldung ab: {*}. Frag hier nur, wenn es etwas anderes gibt, und schreib das in den Titel, zum Beispiel „Pizza statt Abendessen“.', l.map(i => dayTxt(i.dataset.day) + ' ' + MEAL[i.dataset.meal]).join(', ')) : ''; };
+    checks.forEach(i => i.addEventListener('change', drawTwice)); drawTwice();
     const save = btn(T('Speichern'), 'btn-primary', () => busy(save, async () => {
       const slots = checks.filter(i => i.checked).map(i => { const prev = new Date(i.dataset.day + 'T12:00:00Z'); if (dlDay.value === 'prev') prev.setUTCDate(prev.getUTCDate() - 1); return { day: i.dataset.day, meal: i.dataset.meal, deadline: prev.toISOString().slice(0, 10) + ' ' + (dl.value || '21:00') }; });
       // Mahlzeit weggenommen, für die es schon Antworten gibt: die sind danach weg
@@ -1383,7 +1400,7 @@ export function pinSections(k) {
       el('div', { class: 'card vw-sec' },
         el('h3', { text: T('Was wird abgefragt?') }),
         help(T('„Ganzer Tag“ z. B., wenn der Tag bezahlt wird – auch wenn jemand nur abends kommt.')),
-        el('div', { class: 'room-grid' }, days),
+        el('div', { class: 'room-grid' }, days), twice,
         el('div', { class: 'cols' }, field(T('Schluss für Ein- und Austragen'), dlDay), field(T('Uhrzeit'), dl))),
       el('div', { class: 'actions' }, save));
   }
@@ -1431,13 +1448,14 @@ export function pinSections(k) {
       help(T('Mit einem Orga-Link kommen Helfer in den Orga-Modus dieser Con – ohne Admin-Passwort. Gedacht für die Hilfe vor Ort: alle Tische, Anmeldeliste, Ankunft, Zimmerplan, Essen, Programm und Mitteilungen. Con und Anmeldung einrichten, Preise, Rechnungen, Einladungen und Orga-Links bleiben bei den Admins.')),
       el('div', { class: 'card vw-sec' }, el('h3', { text: T('Neuer Orga-Link') }), label, el('div', { class: 'actions' }, make), out),
       el('div', { class: 'types' }, keys.length ? keys.map(x => el('div', { class: 'type' }, el('div', { class: 'type-h' },
-        el('span', { class: 'grow' }, el('b', { text: x.label || T('ohne Bezeichnung') }), el('small', { text: tf('seit {*}', new Date(x.createdMs).toLocaleDateString((window.CV?.locale || 'de-DE'))) + (x.viewable ? '' : T(' · vor dem Update angelegt, nicht mehr anzeigbar')) })),
+        el('span', { class: 'grow' }, el('b', { text: x.label || T('ohne Bezeichnung') }), el('small', { text: tf('seit {*}', new Date(x.createdMs).toLocaleDateString((window.CV?.locale || 'de-DE'))) + (x.viewable ? '' : T(' · vor dem Update angelegt, nicht mehr anzeigbar')) }),
+          x.printed ? el('small', { class: 'key-print', text: T('Von der App angelegt: Dieser Link steckt im QR-Code auf den gedruckten Orga-Hinweisen. Sperrst du ihn, funktioniert der QR-Code auf diesen Blättern nicht mehr.') }) : null),
         x.viewable ? btn(shownKeys.has(x.id) ? T('Ausblenden') : T('Link anzeigen'), 'btn-soft btn-sm', async e => {
           if (shownKeys.has(x.id)) { shownKeys.delete(x.id); rerender(); return; }
           await busy(e.currentTarget, async () => { const r = await api('orga/keys/show', { id: x.id }); shownKeys.set(x.id, location.origin + '/c/' + SLUG + '?admin=' + r.key); rerender(); });
         }) : null,
         btn(T('Sperren'), 'btn-ghost btn-sm danger-link', async e => {
-          if (!confirm(tf('Orga-Link „{*}“ sperren?\n\nWer diesen Link benutzt, ist danach nicht mehr im Orga-Modus. Alle Orga-Anmeldungen dieser Con enden; andere Links gelten weiter (einfach neu öffnen).', x.label || T('ohne Bezeichnung')))) return;
+          if (!confirm(tf('Orga-Link „{*}“ sperren?\n\nWer diesen Link benutzt, ist danach nicht mehr im Orga-Modus. Alle Orga-Anmeldungen dieser Con enden; andere Links gelten weiter (einfach neu öffnen).', x.label || T('ohne Bezeichnung')) + (x.printed ? '\n\n' + T('Auch der QR-Code auf den gedruckten Orga-Hinweisen funktioniert dann nicht mehr. Danach bitte neu ausdrucken.') : ''))) return;
           await busy(e.currentTarget, async () => { await api('orga/keys/delete', { id: x.id }); newLink = ''; shownKeys.delete(x.id); keys = (await api('orga/keys')).keys; rerender(); toast(T('Gesperrt.')); });
         })), shownKeys.has(x.id) ? (() => {
           const link = shownKeys.get(x.id), f = el('input', { type: 'text', readonly: true, value: link, 'aria-label': tf('Orga-Link {*}', x.label || '') });

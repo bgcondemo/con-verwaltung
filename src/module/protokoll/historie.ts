@@ -103,7 +103,7 @@ async function writeState(env: Env, conId: string, kind: UndoKind, part: State) 
 /** Bezeichnung eines Teils für Rückfragen und die Anzeige. */
 const LABEL: Record<string, string> = {
   'col.name': 'Name der Con', 'col.subtitle': 'Untertitel', 'col.first_day': 'Erster Tag', 'col.last_day': 'Letzter Tag', 'col.start_time': 'Beginn', 'col.end_time': 'Ende',
-  'set.essen': 'Essenszeiten', 'set.mealPlan': 'Essensplan', 'set.menu': 'Speiseplan', 'set.modules': 'Module', 'set.quickPicks': 'Schnellauswahl',
+  'set.essen': 'Essenszeiten', 'set.mealPlan': 'Essensplan', 'set.menu': 'Speiseplan', 'set.mealCount': 'Zählung der Küche', 'set.modules': 'Module', 'set.quickPicks': 'Schnellauswahl',
   'set.tableFields': 'Felder beim Tisch eröffnen', 'set.look': 'Aussehen', 'set.boardClosed': 'Pinnwand nur für Angemeldete', 'set.printContact': 'Ansprechpersonen (Aushang)', rooms: 'Raumliste', spots: 'Tischliste',
 };
 const REG_PART: Record<string, string> = { meals: 'Verpflegung', prices: 'Preise', tariffs: 'Tarife', admission: 'Zusage', questions: 'Eigene Fragen', texts: 'Texte', mails: 'Mailtexte', privacyStand: 'Stand des Datenschutztextes' };

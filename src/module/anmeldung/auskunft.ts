@@ -33,7 +33,7 @@ const DI: Record<string, string> = { normal: 'normal', veg: 'vegetarisch', vegan
 interface Reg { billing?: string; id: string; con_id: string; ref_no: number; email: string; status: string; note: string; orga_note: string; amount: number; amount_override: number | null;
   paid_ms: number | null; paid_amount: number | null; invite_ok: number; consent_ms: number | null; created_ms: number; helper: number; refund_ms: number | null; refund_amount: number | null }
 interface Person { id: string; registration_id: string; con_id: string; sort: number; first_name: string; last_name: string; nickname: string; email: string | null; stay: string; days: string;
-  lodging_type_id: string | null; lodging_id: string | null; meals: number; diet: string; allergies: string; roommate_wish: string; person_id: string | null; checked_in_ms: number | null;
+  lodging_type_id: string | null; lodging_id: string | null; meals: number; diet: string; allergies: string; roommate_wish: string; room_group: number; person_id: string | null; checked_in_ms: number | null;
   minor: number; guardian: string; account_id: string | null; gender: string; smoker: string; meal_answers: string; username_wish: string; tariff_id: string; helper: number }
 
 const all = async <T>(env: Env, sql: string, ...v: unknown[]) => (await env.DB.prepare(sql).bind(...v).all<T>()).results;
@@ -132,12 +132,20 @@ export async function compose(env: Env, con: ConRow, origin: string, to: string,
     for (const e of cook.filter(x => x.who === id))
       row(pad + (e.kind === 'kochen' ? 'Kocht mit' : 'Bestellt mit'), dd(e.day) + ' ' + (MEALS[e.meal as keyof typeof MEALS] || e.meal) + (e.text ? ' – ' + own(e.text) : ''));
   };
-  const personBlock = async (p: Person, c: ConRow | undefined, label: string, regEmail = '') => {
+  /** „zusammen mit …; getrennt von …“ (nur Personen derselben Anmeldung); ohne Namen (Begleitperson) nur die Anzahl. */
+  const roomSplit = (p: Person, names: boolean) => {
+    const mates = p.room_group ? persons.filter(x => x.registration_id === p.registration_id && x.id !== p.id && x.room_group) : [];
+    const part = (list: Person[], word: string) => !list.length ? ''
+      : names ? word + ' ' + list.map(x => own([x.first_name, x.last_name].filter(Boolean).join(' '))).join(', ')
+      : word + ' ' + list.length + (list.length === 1 ? ' weiteren Person dieser Anmeldung' : ' weiteren Personen dieser Anmeldung');
+    return [part(mates.filter(x => x.room_group === p.room_group), 'zusammen mit'), part(mates.filter(x => x.room_group !== p.room_group), 'getrennt von')].filter(Boolean).join('; ');
+  };
+  const personBlock = async (p: Person, c: ConRow | undefined, label: string, regEmail = '', names = true) => {
     L.push('', label + ': ' + own([p.first_name, p.last_name].filter(Boolean).join(' ')));
     row('  Nickname', p.nickname); row('  E-Mail-Adresse', p.email || (p.sort === 0 ? regEmail : ''));
     row('  Art', p.stay === 'night' ? 'Übernachtung' : 'Tagesgast');
     row('  ' + (p.stay === 'night' ? 'Nächte' : 'Tage'), (JSON.parse(p.days || '[]') as string[]).map(dd).join(', '));
-    if (p.stay === 'night') { row('  Zimmerart', p.lodging_type_id ? types.get(p.lodging_type_id) : ''); row('  Zimmer', p.lodging_id ? rooms.get(p.lodging_id) : ''); row('  Zimmerwunsch', p.roommate_wish); }
+    if (p.stay === 'night') { row('  Zimmerart', p.lodging_type_id ? types.get(p.lodging_type_id) : ''); row('  Zimmer', p.lodging_id ? rooms.get(p.lodging_id) : ''); row('  Zimmerwunsch', p.roommate_wish); const split = roomSplit(p, names); if (split) row('  Zimmeraufteilung', split); }
     row('  Verpflegung', p.meals ? 'ja' : 'nein'); row('  Ernährungsform', DI[p.diet] || p.diet); row('  Allergien und Unverträglichkeiten', p.allergies);
     if (p.stay === 'night') { row('  Geschlecht', GENDER[p.gender] || ''); row('  Rauchen', SMOKER[p.smoker] || ''); }
     if (p.tariff_id) row('  Tarif/Ermäßigung', (c && (await regCfg(c)).tariffs?.find(t => t.id === p.tariff_id)?.label) || '(Tarif inzwischen gelöscht)');
@@ -178,7 +186,7 @@ export async function compose(env: Env, con: ConRow, origin: string, to: string,
     const c = cons.get(r.con_id), s = c ? await regCfg(c) : null;
     L.push('', '--- ' + conName(r.con_id) + ' – als Begleitperson in Anmeldung ' + (s ? refNo(s, r.ref_no) : r.ref_no) + ' ---');
     row('Status', ST[r.status] || r.status);
-    await personBlock(p, c, 'Du');
+    await personBlock(p, c, 'Du', '', false);
   }
 
   // --- Pinnwand

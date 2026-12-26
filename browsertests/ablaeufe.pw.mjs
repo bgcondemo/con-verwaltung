@@ -450,6 +450,43 @@ test('Anmeldung: Aufsichtsperson folgt der Namenskorrektur, gleiche Vornamen in 
   await expect(p.locator('.cost-who')).toContainText(['Mira Berg', 'Mira Klein']); await clean(p);
 });
 
+test('Anmeldung: Zwei teilen sich ein Zimmer, einer Person ist es egal; ein Kind steht bei seiner Aufsichtsperson', async ({ open }) => {
+  const p = await open('gast', '/c/demo/anmeldung'), name = id(), card = p.locator('#rooms-card'), who = ['Tina', 'Kim', 'Max', 'Lea'];
+  await p.locator('[data-k=email]').fill(name.toLowerCase() + '@example.org');
+  for (let i = 0; i < 4; i++) {
+    if (i) await p.locator('button', { hasText: 'Begleitperson hinzufügen' }).click();
+    const x = p.locator('.person').nth(i); await x.locator('[data-k=first]').fill(who[i]); await x.locator('[data-k=last]').fill(name);
+    if (i === 1) await x.locator('input[aria-label="Unter 18"]').check(); // Aufsicht: Tina, die einzige Erwachsene
+  }
+  await next(p); await card.locator('input[value=split]').check();
+  await expect(card.locator('select')).toHaveCount(3); // Tina und Kim zusammen in einer Zeile
+  for (const n of ['Tina und Kim', 'Max']) await card.locator('select[aria-label="Zimmer für ' + n + '"]').selectOption('1');
+  await expect(card).toContainText('Zimmer A: Tina, Kim und Max · Egal: Lea'); await clean(p);
+  for (let n = 0; n < 6 && !await p.locator('.banner.ok').count(); n++) { await p.evaluate(fill, name); await next(p); }
+  await expect(p.locator('.kv dd', { hasText: /zusammen mit|getrennt von/ })).toHaveText(['zusammen mit Kim und Max', 'zusammen mit Tina und Max', 'zusammen mit Tina und Kim']);
+});
+
+test('Anmeldung: Zimmer selbst aufteilen, in „Meine Anmeldung“ sehen und auf „Alle zusammen“ ändern', async ({ open }) => {
+  const p = await open('gast', '/c/demo/anmeldung'), name = id(), card = p.locator('#rooms-card'), who = ['Tina', 'Max', 'Lea'];
+  await p.locator('[data-k=email]').fill(name.toLowerCase() + '@example.org');
+  for (let i = 0; i < 3; i++) {
+    if (i) await p.locator('button', { hasText: 'Begleitperson hinzufügen' }).click();
+    const x = p.locator('.person').nth(i); await x.locator('[data-k=first]').fill(who[i]); await x.locator('[data-k=last]').fill(name);
+  }
+  await p.evaluate(fill, name); await next(p);
+  await expect(card).toBeVisible(); await card.locator('input[value=split]').check();
+  for (const [n, room] of [['Tina', '1'], ['Max', '1'], ['Lea', '2']]) await card.locator('select[aria-label="Zimmer für ' + n + '"]').selectOption(room);
+  await expect(card).toContainText('Zimmer A: Tina und Max · Zimmer B: Lea'); await clean(p);
+  for (let n = 0; n < 5 && !await p.locator('.banner.ok').count(); n++) { await p.evaluate(fill, name); await next(p); } // „fill“ lässt die schon getroffene Aufteilung stehen
+  const dd = p.locator('.kv dd', { hasText: /zusammen mit|getrennt von/ });
+  await expect(dd).toHaveText(['zusammen mit Max; getrennt von Lea', 'zusammen mit Tina; getrennt von Lea', 'getrennt von Tina und Max']); await clean(p);
+  await p.locator('button', { hasText: 'Anmeldung ändern' }).click(); await next(p); await expect(card.locator('input[value=split]')).toBeChecked();
+  await card.locator('input[value=together]').check(); await clean(p);
+  for (let n = 0; n < 3 && await p.locator('.reg-next:visible').count(); n++) await next(p);
+  await p.locator('.reg-go').click();
+  await expect(dd).toHaveText(['zusammen mit Max und Lea', 'zusammen mit Tina und Lea', 'zusammen mit Tina und Max']); await clean(p);
+});
+
 test('Anmeldung: Sprachwechsel im Abschluss behält Schritt, Tarif und Bemerkung, nichts bleibt liegen', async ({ open }) => {
   const p = await open('gast', '/c/demo/anmeldung'), name = id(), last = p.locator('main h2.step-h'), note = p.locator('[data-step="4"] textarea').first(); await p.locator('[data-k=email]').fill(name.toLowerCase() + '@example.org');
   for (let n = 0; n < 5 && !await note.isVisible(); n++) { await p.evaluate(fill, name); await next(p); } await expect(note).toBeVisible();
@@ -492,6 +529,54 @@ test('Zahlung: eigener Bereich, Verwendungszweck mit Beispiel, Kontodaten stehen
   await p.locator('.way[data-rule=payTransfer]').getByRole('switch').first().click(); await expect(p.locator('#pay-iban')).toHaveCount(0); await expect(p.locator('.pay-ref')).toBeVisible(); await clean(p);
   await p.goto('/c/' + slug + '/verwaltung#texte'); await expect(p.locator('main')).toContainText('Infotext zur Con'); await expect(p.locator('main')).not.toContainText('Zahlungswege');
   await p.goto('/c/' + slug + '/verwaltung#rechtliches'); await expect(p.locator('main')).toContainText('Widerrufsrecht'); await expect(p.locator('main')).not.toContainText('Zahlungsart');
+});
+
+test('Zahlungsart auf der Anmeldeseite: folgt jeder Eingabe, nennt Unfertiges und steht nach dem Speichern genau so auf der echten Seite', async ({ open }) => {
+  const slug = await eigene(1, { payTransfer: true }), p = await open('admin', '/c/' + slug + '/verwaltung#zahlung'), line = p.locator('.ref-ex[role=status]'), miss = p.locator('.ref-ex[role=status] + .note'), way = k => p.locator('.way[data-rule=' + k + ']').getByRole('switch').first(); await p.locator('.pay-ways').waitFor();
+  const steht = t => expect(line).toHaveText('Als Zahlungsart steht dort: ' + t); await steht('Überweisung'); await expect(miss).toBeHidden();
+  // ohne weiteren Schalter: schon beim Tippen
+  await way('payPaypal').click(); await expect(miss).toContainText('PayPal'); await steht('Überweisung'); await p.locator('[data-rule=paypalTo]').pressSequentially('MeinVerein'); await steht('Überweisung oder PayPal'); await expect(miss).toBeHidden();
+  await p.locator('[data-rule=paypalTo]').fill('Mein Verein!'); await steht('Überweisung'); await p.locator('[data-rule=paypalTo]').fill('MeinVerein');
+  await way('payWero').click(); await expect(miss).toContainText('Wero'); await p.locator('[data-rule=weroTo]').fill('verein@example.org'); await steht('Überweisung, PayPal oder Wero');
+  await way('payOther').click(); await p.locator('[data-rule="other:0:name"]').fill('Bar vor Ort'); await expect(miss).toContainText('Bar vor Ort'); await p.locator('[data-rule="other:0:info"]').fill('am Einlass'); await steht('Überweisung, PayPal, Wero oder Bar vor Ort'); await expect(miss).toBeHidden(); await clean(p);
+  // alle Kombinationen: Vorschau = echte Anmeldeseite (ganz ohne Weg lässt die App nicht speichern)
+  const keys = ['payTransfer', 'payPaypal', 'payWero', 'payOther'];
+  for (let n = 15; n > 0; n--) {
+    for (const [i, k] of keys.entries()) if (await way(k).isChecked() !== !!(n >> i & 1)) await way(k).click();
+    const names = ['Überweisung', 'PayPal', 'Wero', 'Bar vor Ort'].filter((_, i) => n >> i & 1), soll = names.length < 2 ? names[0] : names.slice(0, -1).join(', ') + ' oder ' + names.at(-1); await steht(soll);
+    await p.locator('button:visible', { hasText: /^Speichern$/ }).first().click(); await expect.poll(async () => (await api('c/' + slug + '/anmeldung')).payWay).toBe(soll);
+  }
+  await p.locator('summary', { hasText: 'selbst formulieren' }).click(); await p.locator('[data-rule=payWay]').fill('Nur bar'); await steht('Nur bar'); await p.locator('[data-rule=payWay]').fill(''); await steht('Überweisung'); await clean(p);
+});
+
+test('Küche: Zahlen je Tag, volle Tage umschalten, Küchen-Link zeigt dasselbe; Essensabfragen erklären den Unterschied zur Anmeldung', async ({ open }) => {
+  // Drei Tage; vegetarisch sind drei Personen, aber nie mehr als eine am selben Tag
+  const slug = await eigene(2, { dayGuests: true, meals: { offered: true, dayGuests: 'optional', veg: true }, prices: { dayGuest: 0, dayGuestMeals: 0 }, askAllergies: true, admission: 'auto' });
+  const D = [40, 41, 42].map(n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10));
+  for (const [i, d] of D.entries()) await api('c/' + slug + '/anmeldung', { email: 'veg' + i + '@example.invalid', inviteOk: false, persons: [{ firstName: 'Vera' + 'abc'[i], lastName: 'Test', stay: 'day', days: [d], meals: true, diet: 'veg', allergies: i ? '' : 'Haselnuss' }] });
+  await api('c/' + slug + '/orga/meals', { essen: {}, plan: Object.fromEntries(D.map(d => [d, ['mittag', 'abend']])) }, admin());
+  const p = await open('admin', '/c/' + slug + '/verwaltung#kueche'), ko = p.locator('main .ko'), veg = p.locator('.diet-list'); await ko.waitFor();
+  await expect(ko.locator('.ko-day')).toHaveCount(D.length); await expect(ko.locator('.ko-day').first().locator('.ko-n')).toHaveText(/^1 Person$/);
+  await expect(veg).toContainText('höchstens 1 je Mahlzeit'); await expect(veg).toContainText('zusammen ' + D.length + ' verschiedene Personen'); await expect(p.locator('main')).toContainText('das sind keine zusätzlichen Personen');
+  await ko.locator('summary').first().click(); await expect(ko.locator('.ko-who').first()).toContainText('Haselnuss'); await clean(p);
+  const full = p.getByRole('radio', { name: /^Volle Tage/ }); await full.click(); await expect(full).toBeChecked(); await expect(p.locator('main')).toContainText('Gezählt in vollen Tagen'); await p.reload(); await expect(full).toBeChecked();
+  await expect(ko.locator('details[open]')).toHaveCount(0); await clean(p);
+  const { key } = await api('c/' + slug + '/orga/kueche/links', { names: false }, admin()), q = await open('neu', '/c/' + slug + '/kueche#k=' + key); await q.locator('.ko').waitFor();
+  await expect(q.locator('main')).toContainText('Gezählt in vollen Tagen'); await expect(q.locator('.diet-list')).toContainText('höchstens 1 je Mahlzeit'); await expect(q.locator('body')).not.toContainText('Vera'); await clean(q);
+  // Essensabfragen: was die Anmeldung schon fragt, steht oben; im Formular warnt es bei doppelten Mahlzeiten
+  await p.goto('/c/' + slug + '/verwaltung#essensabfragen'); await expect(p.locator('.tw-top')).toContainText('fragt schon die Anmeldung ab'); await expect(p.locator('.tw')).toHaveCount(2); await expect(p.locator('main .warn')).toContainText('in vollen Tagen'); await clean(p);
+  await p.getByRole('button', { name: 'Neue Essensabfrage' }).click(); const twice = p.locator('main .warn[role=status]'); await expect(twice).toBeHidden();
+  await p.locator('main .room-box').first().getByLabel('Abendessen').check(); await expect(twice).toContainText('fragt schon die Anmeldung ab'); await p.locator('main .room-box').first().getByLabel('Abendessen').uncheck(); await expect(twice).toBeHidden(); await clean(p);
+});
+
+test('Orga-Hinweise mit QR-Code: der Link steht danach erklärt in der Liste, Sperren warnt vor unbrauchbaren Ausdrucken', async ({ open }) => {
+  const slug = await eigene(), p = await open('admin', '/c/' + slug + '/verwaltung#druck'); await api('c/' + slug + '/orga/keys', { label: 'Anna' }, admin());
+  await p.getByRole('switch', { name: 'Mit QR-Code für den Orga-Modus' }).click(); await p.getByLabel('Bezeichnung des Orga-Links').fill('Blatt Theke');
+  const [w] = await Promise.all([p.waitForEvent('popup'), p.getByRole('button', { name: 'Orga-Hinweise öffnen' }).click()]); await expect(w.locator('body')).toContainText('Der QR-Code ist ein Schlüssel'); await w.close();
+  await p.goto('/c/' + slug + '/verwaltung#orgalinks'); const sheet = p.locator('.type', { hasText: 'Blatt Theke' }), anna = p.locator('.type', { hasText: 'Anna' });
+  await expect(sheet).toContainText('Dieser Link steckt im QR-Code auf den gedruckten Orga-Hinweisen'); await expect(anna).toBeVisible(); await expect(anna).not.toContainText('QR-Code'); await clean(p);
+  const asked = []; p.on('dialog', d => { asked.push(d.message()); return d.dismiss(); });
+  await sheet.getByRole('button', { name: 'Sperren' }).click(); await anna.getByRole('button', { name: 'Sperren' }).click(); await expect.poll(() => asked.length).toBe(2); expect(asked[0]).toContain('neu ausdrucken'); expect(asked[1]).not.toContain('neu ausdrucken');
 });
 
 test('Monatssicherungen: Schalter, Kennzeichen, Hinweis auf den Datenschutztext, Rückfrage beim Ausschalten', async ({ open }) => {

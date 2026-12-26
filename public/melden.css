@@ -8,7 +8,7 @@
 .rep-box label{font-weight:700;font-size:15px}
 .rep-box .opt{font-weight:400;color:var(--muted)}
 .rep-box .help{color:var(--muted);font-size:14px}
-.rep-box input:not([type=checkbox]),.rep-box select,.rep-box textarea{width:100%;box-sizing:border-box;min-height:46px;padding:10px 12px;border-radius:12px;border:1px solid var(--border-strong,var(--border));background:var(--bg);color:var(--text);font:inherit;font-size:16px}
+.rep-box input:not([type=checkbox]),.rep-box select,.rep-box textarea{width:100%;box-sizing:border-box;min-height:46px;padding:10px 12px;border-radius:12px;border:1px solid var(--border-strong,var(--border));background:var(--field);color:var(--text);font:inherit;font-size:16px}
 .rep-box textarea{resize:vertical}
 .rep-box :is(input,select,textarea):focus{outline:2px solid var(--mark);outline-offset:0}
 .rep-box .rep-sure{display:flex;gap:10px;align-items:flex-start;font-weight:400;line-height:1.45;padding:6px 0;cursor:pointer}

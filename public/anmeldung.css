@@ -31,6 +31,11 @@
 .rooms-pick label>span{flex:1;display:grid;gap:2px}
 .rooms-pick small{color:var(--muted);font-size:13px}
 .rooms-pick .full{color:var(--gold);font-weight:700}
+#rooms-card[hidden]{display:none}
+.room-split{display:grid;gap:8px}
+.room-split-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,8.6em);gap:10px;align-items:center;font-weight:600;overflow-wrap:anywhere}
+.room-split-notes{display:grid;gap:10px}
+.room-split-sum{margin:0;line-height:1.5;overflow-wrap:anywhere}
 .cost{display:grid;gap:6px}
 .cost-row{display:flex;justify-content:space-between;gap:12px;font-size:14.5px}
 .cost-row span:last-child{font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -57,7 +62,7 @@ details.more summary{cursor:pointer;font-weight:600;min-height:40px;display:flex
 .pay>p:first-child{margin-top:0}
 .pay>.rich+p{margin-top:10px}
 .storno{margin:0;padding:10px 12px;border-radius:10px;background:var(--surface-2);border-left:3px solid var(--mark);line-height:1.5}
-.pay-box{display:flex;flex-wrap:wrap;gap:14px 20px;margin-top:14px;padding:14px;border:1px solid var(--border);border-radius:14px;background:var(--bg)}
+.pay-box{display:flex;flex-wrap:wrap;gap:14px 20px;margin-top:14px;padding:14px;border:1px solid var(--border);border-radius:14px;background:var(--field)}
 .pay-qr{display:grid;justify-items:center;align-content:start;gap:8px;margin:0;flex:0 0 190px;text-align:center}.pay-qr svg{width:176px;height:176px;border-radius:10px}.pay-qr figcaption{font-size:13px;line-height:1.35;color:var(--muted)}
 .pay-rows{flex:1 1 280px;min-width:0;display:grid;align-content:start}
 .pay-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--border)}.pay-row:last-child{border-bottom:0}

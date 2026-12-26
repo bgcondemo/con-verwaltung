@@ -187,6 +187,9 @@ describe('Orga', () => {
     expect((await call(C + 'orga/keys', { label: 'x' }, { token: orga })).status).toBe(401); // Links verwaltet nur der Admin
     const list = (await call(C + 'orga/keys', undefined, { token: admin })).data.keys;
     expect(list[0].label).toBe('Theke');
+    // Für den Ausdruck angelegt (QR-Code auf den Orga-Hinweisen): in der Liste gekennzeichnet, von Hand erstellte nicht
+    await call(C + 'orga/keys', { label: 'Theke 2', printed: true }, { token: admin });
+    expect((await call(C + 'orga/keys', undefined, { token: admin })).data.keys.map((x: { label: string; printed: boolean }) => [x.label, x.printed])).toEqual([['Theke', false], ['Theke 2', true]]);
     await call(C + 'orga/keys/delete', { id: list[0].id }, { token: admin });
     expect((await call(C + 'orga/people', undefined, { token: orga })).status).toBe(401);
   });

@@ -212,7 +212,8 @@ def build():
     y = bullets(y, [
         'Unter <b>Anmeldung einrichten</b>: <b>Übernachtung &amp; Zimmer</b> – Zimmerarten mit <b>Belegung</b> (Personen pro Zimmer = Übernachtungsplätze) '
         'und <b>Betten</b> (höchstens, z. B. 5-Bett-Zimmer mit Belegung 2: im Zimmerplan von Hand bis 5). Schalter <b>„Zimmerart bei der Anmeldung wählen“</b>: '
-        'aus = nur „Übernachtung“ und Wunsch-Zimmerpartner, ein Preis pro Nacht, die Zimmer ordnest du zu. Wunsch-Zimmerpartner, Geschlecht und Rauchen kann ein Admin abschalten.',
+        'aus = nur „Übernachtung“ und Zimmerwünsche, ein Preis pro Nacht, die Zimmer ordnest du zu. Zimmerwünsche, Geschlecht und Rauchen kann ein Admin abschalten.',
+        '<b>Zimmerwünsche</b>: Wer mehrere Personen anmeldet, wird direkt gefragt, <b>wer mit wem in ein Zimmer möchte</b> – alle zusammen, getrennt oder selbst aufgeteilt. Die Antwort ist freiwillig. Für Personen aus anderen Anmeldungen gibt es das Feld „Wunsch-Zimmerpartner“.',
         '<b>Anmeldung</b>: <b>Tagesgäste pro Tag</b> (getrennt von der Übernachtung), <b>„Plätze vergibt die Orga“</b> (Standard) – oder aus: dann automatisch '
         'angemeldet, solange Plätze laut Belegung bzw. Tagesplätze frei sind, danach <b>Warteliste</b> bis zur eingestellten Zahl (0 = keine); ist auch sie voll, '
         'zeigt die Anmeldeseite „ausgebucht“. Vergibt die Orga die Plätze, ist die Zahl ein Richtwert mit Warnung.',
@@ -231,7 +232,7 @@ def build():
         '<b>„Anmeldung ist offen“</b> einschalten und die Adresse <b>…/c/&lt;kürzel&gt;/anmeldung</b> verteilen (bei „Nur mit Einladung“: Einladungen verschicken). '
         'Darunter zeigt <b>„Stand“</b>, was Teilnehmende gerade sehen – offen bis …, öffnet am …, nur mit Einladung oder „noch Entwurf“.',
     ])
-    y = B.handys(y, [('h-anmeldung', 'Das Formular', 'Vier kurze Schritte: Kontakt, Aufenthalt, Essen, Abschluss.'), ('h-meine', 'Nach der Zusage', '„Meine Anmeldung“ zeigt Betrag, Zahlungswege und den fertigen Verwendungszweck.')], .8)
+    y = B.handys(y, [('h-anmeldung', 'Das Formular', 'Vier kurze Schritte: Kontakt, Aufenthalt, Essen, Abschluss.'), ('h-zimmerwahl', 'Wer mit wem ins Zimmer?', 'Ab zwei Übernachtenden: egal, alle zusammen oder selbst aufteilen – auch „zwei zusammen, dritter egal“.'), ('h-meine', 'Nach der Zusage', '„Meine Anmeldung“ zeigt Betrag, Zahlungswege und den fertigen Verwendungszweck.')], .8)
     y = bullets(y, [
         '<b>Einladungen</b> (Teilnehmende): an frühere Teilnehmende (nur mit deren Einwilligung; wählbar: letzte Con, alle früheren Cons oder eine bestimmte) oder von Hand an einzelne Adressen (auch aus einer <b>Excel- oder CSV-Datei</b>, Vorlage unter „Welches Format?“; <b>„Mailvorschau ansehen“</b> zeigt die Mail; auf der Prüfseite steht, <b>wer die Einladung bekommt</b> – einzelne Personen lassen sich dort abwählen) – '
         'mit dem Haken <b>„Helfer, ohne Kosten“</b>, wenn jemand nichts zahlen soll (Begleitpersonen zahlen normal). Vor dem Versand zeigt eine <b>Prüfseite</b>, was die Anmeldung abfragt '
@@ -268,20 +269,22 @@ def build():
     ])
     y = sub(y, 'Kurz vor der Con')
     y = bullets(y, [
-        '<b>Zimmerplan</b>: <b>„Vorschlag machen“</b> ordnet alle ohne Zimmer automatisch zu – gemeinsame Anmeldungen und Wunsch-Zimmerpartner zusammen, alle anderen nach Geschlecht (nie gemischt), möglichst auch nach Rauchen. '
+        '<b>Zimmerplan</b>: <b>„Vorschlag machen“</b> ordnet alle ohne Zimmer automatisch zu – zuerst so, wie es die Anmeldung wünscht, sonst gemeinsame Anmeldungen und Wunsch-Zimmerpartner zusammen, alle anderen nach Geschlecht (nie gemischt), möglichst auch nach Rauchen. Wer getrennte Zimmer möchte, kommt nie automatisch zusammen; Kinder bleiben bei ihrer Aufsichtsperson. '
         'Vorschlag ansehen, einzelne Zimmer ändern, dann <b>„Vorschlag übernehmen“</b>; erst dann wird gespeichert. Von Hand geht es weiterhin.',
     ])
     y = B.breit(y, 'zimmerplan', 'Teilnehmende › Zimmerplan: „Vorschlag machen“ füllt die Zimmer, geändert wird erst mit „Vorschlag übernehmen“.', 96 * mm)
     y = bullets(y, [
-        '<b>Küche</b>: Zahlen je Mahlzeit, darüber Allergien nach Gruppen (z. B. „Nüsse – 4 Personen“), vegan und vegetarisch; wer und wann steht unter <b>„Mehr“</b>. <b>„Mit Namen drucken“</b> listet alle einzeln, <b>„Ohne Namen drucken“</b> zeigt Anzahl und Wortlaut der Angaben, aber nicht, wer es ist – z. B. für eine fremde Küche. Die Gruppen entstehen aus Stichworten, entscheidend ist immer der Wortlaut.',
+        '<b>Küche</b>: Oben steht je Tag und Mahlzeit, wie viele essen, davon vegetarisch, vegan und mit Allergie; Zeile antippen zeigt, wer. Darunter die Allergien nach Gruppen (z. B. „Nüsse – 4 Personen“) und die Ernährungsformen, jeweils mit Tagen; wer es ist, steht unter <b>„Mehr“</b>. <b>„Mit Namen drucken“</b> listet alle einzeln, <b>„Ohne Namen drucken“</b> zeigt Anzahl und Wortlaut der Angaben, aber nicht, wer es ist – z. B. für eine fremde Küche. Die Gruppen entstehen aus Stichworten, entscheidend ist immer der Wortlaut.',
         '<b>Schwere Allergien</b> klärt ihr vor der Con persönlich mit der Person und der Küche; die Anmeldung bittet Teilnehmende, euch direkt anzusprechen.',
-        '<b>Wie viele essen mit?</b> Das steht ganz oben in der Küche: Wer mehrere Allergien hat, steht in mehreren Zeilen („1 davon auch: Milch“), zählt aber nur einmal.',
+        '<b>Wie viele gleichzeitig?</b> „Höchstens 2 je Mahlzeit – zusammen 4 verschiedene Personen“ heißt: Über die ganze Con essen vier vegetarisch, aber nie mehr als zwei bei derselben Mahlzeit, zum Beispiel Tagesgäste an verschiedenen Tagen. Wer mehrere Allergien hat, steht in mehreren Zeilen („1 davon auch: Milch“), zählt aber nur einmal.',
+        '<b>So wird gezählt</b> (Essen › Küche, nur Admins stellen um): <b>„Genau nach An- und Abreise“</b> zählt Übernachtende vom Abendessen am Anreisetag bis zum Frühstück am Abreisetag. <b>„Volle Tage“</b> zählt alle, die an einem Tag da sind, bei jeder Mahlzeit dieses Tages – praktisch, wenn die Küche pro Tag eine feste Zahl braucht. Nur wer bei der <b>Essensfrage der Anmeldung</b> „Nein“ sagt, fehlt dann bei dieser Mahlzeit; Essensabfragen der Pinnwand zählen nicht mit.',
     ])
-    y = B.breit(y, 'kueche', 'Essen › Küche: Allergien zusammengefasst. „Mehr“ zeigt, wer und wann, und den genauen Wortlaut.', 94 * mm)
+    y = B.breit(y, 'kueche', 'Essen › Küche: oben die Zahlen je Mahlzeit, darunter Allergien und Ernährungsformen mit Tagen.', 112 * mm)
     y = bullets(y, [
         '<b>Link für die Küche</b> (Essen › Küche, nur Admins): Damit sieht die Küche eine eigene Seite mit Personen je Mahlzeit, Allergien, Gerichten, Kochplan und Einkaufsliste – ohne Anmeldung, nur zum Ansehen und Drucken. Beim Erstellen wählst du <b>„Ohne Namen“</b> (Anzahlen und Wortlaut der Allergien, reicht meistens) oder <b>„Mit Namen“</b> (auch, wer welche Allergie hat – das sind Gesundheitsdaten). Den Link kannst du jederzeit sperren; nach dem Ende der Con zeigt er von selbst nichts mehr an.',
         '<b>Export &amp; Druck</b>: Teilnehmerliste (mit Kästchen für Ankunft und Schlüssel), Namensschilder (Name und/oder Nickname, wahlweise groß), CSV für Excel. In <b>Anmeldungen</b> und <b>Ankunft</b> filtern die Zahlen oben die Liste per Klick (z. B. Übernachtung, Allergie). In langen Listen stehen seltenere Knöpfe hinter <b>„Mehr“</b>.',
         '<b>Aushang &amp; Orga-Hinweise</b> drucken: Aushang mit QR-Code zur Pinnwand fürs Haus (immer eine Seite, zeigt nur, was die Con nutzt), Orga-Hinweise für Helfer (auf Wunsch mit QR-Code eines Orga-Links).',
+        'Druckst du die Orga-Hinweise mit QR-Code, legt die App dafür selbst einen Orga-Link an, bei jedem Öffnen einen neuen. In der Liste steht dabei, dass er zu einem Ausdruck gehört: Sperrst du ihn, funktioniert der QR-Code auf dem Blatt nicht mehr.',
         '<b>Orga-Links</b> (Admin) für Helfer erstellen – mit Bezeichnung, z. B. „Anna“; später mit „Link anzeigen“ wieder abrufbar. Wer den Link öffnet, ist auf dem Gerät im Orga-Modus: Hilfe vor Ort, ohne Preise, Rechnungen, Einladungen und Einrichtung.',
     ])
     y = sub(y, 'Während der Con')
@@ -297,8 +300,10 @@ def build():
     ])
     y = B.breit(y, 'spiele', 'Pinnwand › Spiele &amp; Flohmarkt: mitgebrachte Spiele, Wunschspiele und Angebote an einer Stelle prüfen.', 86 * mm)
     y = bullets(y, [
-        '<b>Essensabfragen</b>: z. B. „Wer isst am Sonntag mittag mit?“ – mit Auswertung für die Küche.',
+        '<b>Essen wird an zwei Stellen abgefragt.</b> Das normale Essen der Con fragt schon die <b>Anmeldung</b> ab: wer mitisst, vegetarisch oder vegan, Allergien. Dafür legst du nichts weiter an.',
+        '<b>Essensabfragen</b> auf der Pinnwand sind für alles, was zusätzlich oder anders ist, z. B. „Pizza statt Abendessen“, gemeinsames Grillen oder ein Restaurantbesuch. Alle auf der Pinnwand sehen sie und antworten mit „Ich esse mit“ oder „Nein, danke“. Wählst du eine Mahlzeit, die schon die Anmeldung abfragt, weist dich das Formular darauf hin.',
     ])
+    y = B.breit(y, 'essensabfragen', 'Essen › Essensabfragen: links, was die Anmeldung fragt, rechts, wofür die Abfrage auf der Pinnwand da ist.', 92 * mm)
     y = sub(y, 'Wenn ihr euch selbst verpflegt', 70 * mm)
     y = bullets(y, [
         '<b>Essen › Essensplan</b>: „Selbstversorger-Con“ einschalten und je Mahlzeit wählen: gemeinsam kochen, bestellen oder jeder für sich. '

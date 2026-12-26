@@ -43,69 +43,61 @@ async function load() {
   draw();
 }
 
-const DN = { normal: T('normal'), veg: T('vegetarisch'), vegan: T('vegan') };
-function mealBox(day, c) {
-  const time = (d.essen[day] || {})[c.meal], menu = ((d.menu || {})[day] || {})[c.meal] || {}, al = K.mealAllergies(c);
+const opened = new Map();
+/** Was beim Antippen einer Mahlzeit zusätzlich erscheint: Kochplan und Rezepte (nur Selbstversorger). */
+function extra(day, c) {
   const slot = d.cooking && d.cooking.selfCater ? d.cooking.slots.find(x => x.day === day && x.meal === c.meal) : null;
-  const recs = d.cooking ? d.cooking.recipes.filter(r => r.day === day && r.meal === c.meal) : [], items = Object.keys(DN).filter(k => menu[k]);
+  const recs = d.cooking ? d.cooking.recipes.filter(r => r.day === day && r.meal === c.meal) : [], out = [];
   const MODE = { kochen: T('Wir kochen gemeinsam'), bestellen: T('Wird bestellt'), selbst: T('Jeder für sich') };
-  const extra = [];
-  if (items.length) extra.push(el('ul', { class: 'kue-menu' }, items.map(k => el('li', null, k !== 'normal' || items.length > 1 ? el('b', { text: DN[k] + ': ' }) : null, el('span', { translate: 'no', text: menu[k] })))));
   if (slot) {
-    extra.push(el('p', { class: 'kue-small' }, el('b', { text: MODE[slot.mode] }), slot.note ? el('span', { translate: 'no', text: ' – ' + slot.note }) : null));
+    out.push(el('p', { class: 'kue-small' }, el('b', { text: MODE[slot.mode] }), slot.note ? el('span', { translate: 'no', text: ' – ' + slot.note }) : null));
     const who = x => (x.team ? '👥 ' : '') + [x.name, x.text].filter(Boolean).join(': ');
     const l = (slot.mode === 'kochen' ? slot.cooks : slot.mode === 'bestellen' ? slot.orders : []), shown = l.filter(x => x.name || x.text);
-    if (shown.length) extra.push(el('ul', { class: 'kue-menu' }, shown.map(x => el('li', { translate: 'no', text: who(x) }))));
+    if (shown.length) out.push(el('ul', { class: 'kue-menu' }, shown.map(x => el('li', { translate: 'no', text: who(x) }))));
   }
   for (const r of recs) {
     const n = K.eaters(day, c.meal, r.target), at = K.allergenTxt(r);
-    extra.push(el('details', { class: 'kue-rec' }, el('summary', null, el('b', { translate: 'no', text: '🍲 ' + r.title }), el('small', { text: tf('für {*} ({*})', n, K.TARGET[r.target]) })),
+    out.push(el('details', { class: 'kue-rec' }, el('summary', null, el('b', { translate: 'no', text: '🍲 ' + r.title }), el('small', { text: tf('für {*} ({*})', n, K.TARGET[r.target]) })),
       el('p', { class: 'kue-small', text: tf('Allergene: {*}', at || T('keine erkannt')) + '. ' + ALLERGEN_NOTE }),
       el('ul', { class: 'kue-menu' }, K.scaled(r, n).map(it => el('li', { translate: 'no', text: [K.qtyTxt(it.amount, it.unit), it.name].filter(Boolean).join(' ') }))),
       r.steps.length ? el('ol', { class: 'kue-menu' }, r.steps.map(t => el('li', { translate: 'no', text: t }))) : null, r.note ? el('p', { class: 'kue-small', translate: 'no', text: r.note }) : null));
   }
-  return el('div', { class: 'kue-meal' },
-    el('div', { class: 'kue-h' }, el('div', { class: 'kue-hl' }, el('h3', { text: K.KNAMES[c.meal] }), time ? el('span', { class: 'kue-time', translate: 'no', text: clk(time) }) : null),
-      el('span', { class: 'kue-n' }, el('b', { text: String(c.total) }), ' ' + K.pers(c.total).replace(/^\d+\s/, ''))),
-    c.total ? el('p', { class: 'kue-split' }, el('span', { text: tf('{*} normal', c.normal) }), el('span', { class: c.veg ? 'on' : '', text: tf('{*} vegetarisch', c.veg) }), el('span', { class: c.vegan ? 'on' : '', text: tf('{*} vegan', c.vegan) })) : null,
-    al ? el('p', { class: 'kue-al' }, el('b', { text: '🌾 ' + tf('{*} davon mit Allergie:', al.n) }), ' ' + al.txt) : null, extra);
+  return out;
 }
-function dayCard(x) {
-  const ms = x.meals.filter(c => c.offered || c.total); if (!ms.length) return null;
-  const now = x.date === today();
-  return el('section', { class: 'card vw-sec kue-day' + (now ? ' now' : '') }, el('h2', null, K.dayLong(x.date), now ? el('span', { class: 'badge', text: T('Heute') }) : null), ms.map(c => mealBox(x.date, c)));
-}
+const table = days => K.overview(el, { days, today: today(), time: (day, meal) => (d.essen[day] || {})[meal], dishes: (day, meal) => K.dishTxt(d.menu, day, meal), extra, open: opened });
 function allergies() {
   const a = d.kitchen.allergies, ds = d.kitchen.diets, gs = groupAllergies(a), cs = combos(gs), sick = new Set(a.map(x => x.who));
-  const by = x => el('li', null, el('span', { class: 'al-name', translate: 'no', text: x.name }), x.text ? el('b', { translate: 'no', text: ' ' + x.text }) : null, x.info || x.when ? el('small', { text: ' ' + [x.info, x.when].filter(Boolean).join(' · ') }) : null);
-  const row = (t, n, also, kids, own) => el('li', { class: 'kue-row' }, el('span', null, el('b', { text: t, translate: own ? 'no' : null }), el('span', { class: 'al-n', text: K.pers(n) }), also.length ? el('small', { class: 'al-also', text: also.join(' · ') }) : null), kids);
+  const by = x => el('li', null, el('span', { class: 'al-name', translate: 'no', text: x.name }), x.text ? el('b', { translate: 'no', text: ' ' + x.text }) : null, el('small', { text: ' ' + K.eatsOn(x) }));
+  const row = (t, n, at, also, kids, own) => el('li', { class: 'kue-row' }, el('span', null, el('b', { text: t, translate: own ? 'no' : null }), el('span', { class: 'al-n', text: K.howMany(n, at) }), el('small', { class: 'al-days', text: K.whenTxt(n, at) }), also.length ? el('small', { class: 'al-also', text: also.join(' · ') }) : null), kids);
   return [
-    a.length ? el('section', { class: 'allergy-list' }, el('h2', { text: tf('🌾 Allergien – zusammen {*}', K.pers(persons(a))) }), el('p', { class: 'al-note', text: K.sumTxt() }),
-      el('ul', { class: 'al' }, gs.map(g => row(K.gName(g), g.n, K.alsoTxt(g, cs), d.names ? el('ul', { class: 'kue-who' }, g.items.map(by)) : K.wording(g) ? el('small', { class: 'kue-txt' }, T('Angegeben: '), el('span', { translate: 'no', text: K.wording(g) })) : null, !!g.text))),
-      cs.length ? el('p', { class: 'al-note' }, el('b', { text: T('Mehrere Allergien zugleich:') }), ' ' + cs.map(c => K.pers(c.n) + ': ' + c.groups.map(K.gName).join(' + ')).join(' · ') + '. ' + T('Diese Personen stehen oben in mehreren Zeilen.')) : null,
+    a.length ? el('section', { class: 'allergy-list' }, el('h2', { text: K.alTitle(a) }),
+      el('ul', { class: 'al' }, gs.map(g => row(K.gName(g), g.n, K.among(g.items), K.alsoTxt(g, cs), d.names ? el('ul', { class: 'kue-who' }, g.items.map(by)) : K.wording(g) ? el('small', { class: 'kue-txt' }, T('Angegeben: '), el('span', { translate: 'no', text: K.wording(g) })) : null, !!g.text))),
       d.names ? null : el('p', { class: 'al-note', text: T('Zusammengefasst nach Stichworten. Entscheidend ist der Wortlaut unter „Angegeben“.') }))
       : el('p', { class: 'help', text: T('🌾 Keine Allergien angegeben (Anmeldung und Essensabfragen).') }),
     ds.length ? el('section', { class: 'allergy-list diet-list' }, el('ul', { class: 'al' }, [['vegan', T('🌱 Vegan')], ['veg', T('🥕 Vegetarisch')]].map(([k, t]) => { const l = ds.filter(x => x.diet === k), s = persons(l.filter(x => sick.has(x.who))); /* i18n-ok: Datenwert */
-      return l.length ? row(t, persons(l), s ? [tf('{*} davon mit Allergie', s)] : [], d.names ? el('ul', { class: 'kue-who' }, l.map(by)) : null) : null; }))) : null];
+      return l.length ? row(t, persons(l), K.DIET[k], s ? [tf('{*} davon mit Allergie', s)] : [], d.names ? el('ul', { class: 'kue-who' }, l.map(by)) : null) : null; }))) : null];
 }
 function draw() {
   if (over()) { ended(); return; }
-  const open = new Set([...document.querySelectorAll('#main details[open]')].map(x => x.querySelector('summary').textContent)), y = scrollY;
+  const open = new Set([...document.querySelectorAll('#main details:not(.ko-d)[open]')].map(x => x.querySelector('summary').textContent)), y = scrollY;
   const loc = window.CV?.locale || 'de-DE', f = (x, o) => new Date(x + 'T12:00:00Z').toLocaleDateString(loc, { timeZone: 'UTC', ...o });
   $('con-name').textContent = d.con.name; document.title = T('Küche') + ' – ' + d.con.name;
   $('con-when').textContent = T('Küche') + ' · ' + f(d.con.firstDay, { day: 'numeric', month: 'numeric' }) + ' – ' + f(d.con.lastDay, { day: 'numeric', month: 'numeric', year: 'numeric' });
   const btn = (t, cls, fn) => el('button', { class: 'btn ' + cls, type: 'button', onclick: fn, text: t }), t0 = today(), past = d.kitchen.days.filter(x => x.date < t0), next = d.kitchen.days.filter(x => x.date >= t0);
-  const stamp = clk(new Date(d.stampMs).toLocaleString(loc, { timeZone: d.con.timeZone, weekday: 'short', hour: '2-digit', minute: '2-digit' })), pastCards = past.map(dayCard).filter(Boolean);
+  // Heute: Kochplan und Rezepte gleich offen (bis jemand sie zuklappt)
+  for (const x of next) if (x.date === t0) for (const c of x.meals) if (!opened.has(t0 + '|' + c.meal) && extra(t0, c).length) opened.set(t0 + '|' + c.meal, true);
+  const stamp = clk(new Date(d.stampMs).toLocaleString(loc, { timeZone: d.con.timeZone, weekday: 'short', hour: '2-digit', minute: '2-digit' })), main = table(next), old = table(past);
   const rec = d.cooking && d.cooking.recipes.length;
   $('main').replaceChildren(...[
     offline ? el('div', { class: 'warn', role: 'status', text: tf('Gerade keine Verbindung – Stand von {*}.', stamp) }) : null,
     el('div', { class: 'actions kue-top' }, btn(T('Übersicht drucken'), 'btn-primary', () => K.printKitchen(d.names)), rec || (d.cooking && d.cooking.selfCater) ? btn(T('Kochplan drucken'), 'btn-soft', K.printCookPlan) : null,
       rec ? btn(T('Einkaufsliste drucken'), 'btn-soft', K.printShopping) : null, el('span', { class: 'help', text: tf('Stand: {*}. Aktualisiert sich von selbst.', stamp) })),
-    ...allergies(), ...next.map(dayCard),
-    pastCards.length ? el('details', { class: 'kue-past' }, el('summary', { text: T('Vergangene Tage') }), pastCards) : null,
+    main ? el('div', { class: 'card kue-card' }, main, el('p', { class: 'help' }, K.sumTxt() + ' ' + K.countTxt()), K.leftTxt() ? el('p', { class: 'warn', text: K.leftTxt() }) : null) : null,
+    ...allergies(),
+    old ? el('details', { class: 'kue-past' }, el('summary', { text: T('Vergangene Tage') }), el('div', { class: 'card kue-card' }, old)) : null,
     d.kitchen.days.some(x => x.meals.some(c => c.offered || c.total)) ? null : el('p', { class: 'help', text: T('Noch kein Essen geplant.') }),
     el('p', { class: 'help', text: T('Nur zum Ansehen. Fehlt etwas oder stimmt etwas nicht? Bitte bei der Orga melden.') })].filter(Boolean));
-  for (const x of document.querySelectorAll('#main details')) if (open.has(x.querySelector('summary').textContent)) x.open = true;
+  for (const x of document.querySelectorAll('#main details:not(.ko-d)')) if (open.has(x.querySelector('summary').textContent)) x.open = true;
   scrollTo(0, y);
 }
 addEventListener('hashchange', () => { d = null; load(); });

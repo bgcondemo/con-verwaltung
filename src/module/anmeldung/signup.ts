@@ -145,6 +145,8 @@ export interface PersonIn {
   usernameWish?: string;
   stay: 'day' | 'night'; days: string[]; lodgingTypeId: string | null; meals: boolean; diet: 'normal' | 'veg' | 'vegan';
   allergies: string; roommateWish: string; minor: boolean; guardian: string;
+  /** wer aus der Anmeldung mit wem in ein Zimmer möchte: 0 = egal, 1–6 = Zimmer A–F (gleiche Zahl = zusammen, verschiedene = getrennt) */
+  roomGroup: number;
   /** nur bei Übernachtung: Geschlecht (Pflicht) und Rauchen (freiwillig) – für die Zimmerverteilung */
   gender: '' | 'm' | 'w' | 'd'; smoker: '' | 'nein' | 'ja';
   /** Helfer, ohne Kosten: setzt nur die Orga (oder die Helfer-Einladung), nie das Formular */
@@ -202,11 +204,22 @@ function personIn(raw: Record<string, unknown>, i: number, s: RegSettings, con: 
   return {
     id: raw.id ? String(raw.id) : undefined, firstName, lastName, nickname, usernameWish, email: email || null, stay, days, lodgingTypeId, meals, diet,
     allergies: multiline(raw.allergies, 300), roommateWish: s.roommateWish === false && !raw.id ? '' : line(raw.roommateWish, 100, 'den Zimmerwunsch', false), minor, guardian, gender, smoker,
+    roomGroup: stay === 'day' || (s.roommateWish === false && !raw.id) ? 0 : roomGroupIn(raw.roomGroup),
     // Tarif nur, wenn es ihn (noch) gibt – ein gelöschter fällt beim Ändern weg
     tariffId: (s.tariffs || []).some(t => t.id === raw.tariffId) ? String(raw.tariffId) : '',
     mealAnswers: answersIn(raw.mealAnswers),
     cookOffers: offersIn(raw.cookOffers),
   };
+}
+const roomGroupIn = (v: unknown) => { const n = Number(v); return Number.isInteger(n) && n >= 0 && n <= 6 ? n : 0; };
+/** Zimmeraufteilung vereinheitlichen: Tagesgäste 0; weniger als zwei Übernachtende → alle 0; sonst in Personenreihenfolge neu 1, 2, … */
+export function normalizeRoomGroups(persons: Pick<PersonIn, 'stay' | 'roomGroup'>[]) {
+  const alone = persons.filter(p => p.stay === 'night').length < 2, no = new Map<number, number>();
+  for (const p of persons) {
+    if (alone || p.stay !== 'night' || !p.roomGroup) { p.roomGroup = 0; continue; }
+    if (!no.has(p.roomGroup)) no.set(p.roomGroup, no.size + 1);
+    p.roomGroup = no.get(p.roomGroup)!;
+  }
 }
 /** Antworten auf die Essensfrage: nur {„<uuid>“: true/false}. */
 function answersIn(v: unknown): Record<string, boolean> {
@@ -261,6 +274,7 @@ function formIn(b: Record<string, unknown>, s: RegSettings, con: ConRow, types: 
   if (!raw.length) fail(400, 'Bitte mindestens eine Person anmelden.');
   if (raw.length > MAX_PERSONS) fail(400, 'Höchstens ' + MAX_PERSONS + ' Personen pro Anmeldung – für mehr bitte eine zweite Anmeldung.');
   const persons = raw.map((p, i) => personIn(p || {}, i, s, con, types));
+  normalizeRoomGroups(persons);
   // Einladungen zu künftigen Cons: aktiv Ja oder Nein (nichts vorausgewählt – sonst keine gültige Einwilligung)
   // beim Ändern: ohne Angabe bleibt die bisherige Antwort
   if (b.inviteOk === undefined && oldInviteOk !== undefined) b = { ...b, inviteOk: oldInviteOk };
@@ -324,9 +338,9 @@ const dayTxt = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('de-
 
 export interface RegRow { id: string; con_id: string; ref_no: number; email: string; status: string; note: string; billing?: string; amount: number; amount_override: number | null; paid_ms: number | null; invite_ok: number; created_ms: number; helper?: number; waived?: number;
   status_ms: number; paid_amount: number | null; refund_ms?: number | null; refund_amount?: number | null; cancel_free?: number | null }
-export interface PersonRow { id: string; first_name: string; last_name: string; nickname: string; username_wish?: string; email: string | null; stay: 'day' | 'night'; days: string; lodging_type_id: string | null; lodging_id: string | null; meals: number; diet: string; allergies: string; roommate_wish: string; person_id: string | null; checked_in_ms: number | null; minor: number; guardian: string; helper?: number; account_id?: string | null; gender?: string; smoker?: string; meal_answers?: string; tariff_id?: string; cost_kept?: number | null }
+export interface PersonRow { id: string; first_name: string; last_name: string; nickname: string; username_wish?: string; email: string | null; stay: 'day' | 'night'; days: string; lodging_type_id: string | null; lodging_id: string | null; meals: number; diet: string; allergies: string; roommate_wish: string; room_group?: number; person_id: string | null; checked_in_ms: number | null; minor: number; guardian: string; helper?: number; account_id?: string | null; gender?: string; smoker?: string; meal_answers?: string; tariff_id?: string; cost_kept?: number | null }
 export const toIn = (r: PersonRow): PersonIn => ({ id: r.id, firstName: r.first_name, lastName: r.last_name, nickname: r.nickname, usernameWish: r.username_wish || '', email: r.email, stay: r.stay,
-  days: JSON.parse(r.days || '[]'), lodgingTypeId: r.lodging_type_id, meals: !!r.meals, diet: r.diet as PersonIn['diet'], allergies: r.allergies, roommateWish: r.roommate_wish,
+  days: JSON.parse(r.days || '[]'), lodgingTypeId: r.lodging_type_id, meals: !!r.meals, diet: r.diet as PersonIn['diet'], allergies: r.allergies, roommateWish: r.roommate_wish, roomGroup: r.room_group || 0,
   minor: !!r.minor, guardian: r.guardian || '', gender: (r.gender || '') as PersonIn['gender'], smoker: (r.smoker || '') as PersonIn['smoker'], tariffId: r.tariff_id || '', mealAnswers: answersIn(JSON.parse(r.meal_answers || '{}')), cookOffers: {}, helper: !!r.helper, kept: r.cost_kept ?? undefined });
 
 async function view(env: Env, con: ConRow, reg: RegRow, origin: string, lang: Lang = 'de') {
@@ -554,10 +568,10 @@ export async function usernameCheck(req: Request, env: Env, con: ConRow, url: UR
   return json({ ok: true, free: await usernameFree(env, u) });
 }
 export const insertPerson = (env: Env, con: ConRow, regId: string, i: number, p: PersonIn, keep: { id?: string; lodging_id?: string | null; person_id?: string | null; checked_in_ms?: number | null; account_id?: string | null } = {}) =>
-  env.DB.prepare(`INSERT INTO registrants (id, registration_id, con_id, sort, first_name, last_name, nickname, username_wish, email, stay, days, lodging_type_id, lodging_id, meals, diet, allergies, roommate_wish, person_id, checked_in_ms, minor, guardian, account_id, gender, smoker, meal_answers, tariff_id, helper, cost_kept)
-                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+  env.DB.prepare(`INSERT INTO registrants (id, registration_id, con_id, sort, first_name, last_name, nickname, username_wish, email, stay, days, lodging_type_id, lodging_id, meals, diet, allergies, roommate_wish, person_id, checked_in_ms, minor, guardian, account_id, gender, smoker, meal_answers, tariff_id, helper, cost_kept, room_group)
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .bind(keep.id || crypto.randomUUID(), regId, con.id, i, p.firstName, p.lastName, p.nickname, p.usernameWish || '', p.email, p.stay, JSON.stringify(p.days), p.lodgingTypeId,
-      keep.lodging_id ?? null, p.meals ? 1 : 0, p.diet, p.allergies, p.roommateWish, keep.person_id ?? null, keep.checked_in_ms ?? null, p.minor ? 1 : 0, p.guardian, keep.account_id ?? null, p.gender, p.smoker, JSON.stringify(p.mealAnswers || {}), p.tariffId || '', p.helper ? 1 : 0, p.kept ?? null);
+      keep.lodging_id ?? null, p.meals ? 1 : 0, p.diet, p.allergies, p.roommateWish, keep.person_id ?? null, keep.checked_in_ms ?? null, p.minor ? 1 : 0, p.guardian, keep.account_id ?? null, p.gender, p.smoker, JSON.stringify(p.mealAnswers || {}), p.tariffId || '', p.helper ? 1 : 0, p.kept ?? null, p.roomGroup || 0);
 
 /* ---------- „Meine Anmeldung“ ---------- */
 export async function regOf(req: Request, env: Env, con: ConRow): Promise<RegRow> {

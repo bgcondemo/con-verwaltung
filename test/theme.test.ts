@@ -19,7 +19,9 @@ const day = (off: number) => new Date(Date.now() + off * 864e5).toLocaleDateStri
 const SIG = SIGNALS as Record<'light' | 'dark', Record<string, [string, string]>>;
 const PAIRS: [string, string, number][] = [
   ['--on-brand', '--brand', 4.5], ['--on-brand', '--brand-hover', 4.5], ['--brand-ink', '--brand-soft', 6], ['--brand-ink', '--bg', 4.5], ['--gold', '--gold-soft', 5.9], ['--gold', '--surface', 5], ['--third', '--third-soft', 5.9], ['--third', '--surface', 5],
-  ['--text', '--bg', 12], ['--text', '--surface-2', 12], ['--text', '--gold-soft', 7], ['--text', '--third-soft', 7], ['--muted', '--bg', 4.5], ['--muted', '--surface', 4.5], ['--muted', '--surface-2', 4.5]];
+  ['--text', '--bg', 12], ['--text', '--surface-2', 12], ['--text', '--gold-soft', 7], ['--text', '--third-soft', 7], ['--muted', '--bg', 4.5], ['--muted', '--surface', 4.5], ['--muted', '--surface-2', 4.5], ['--text', '--field', 12], ['--muted', '--field', 4.5],
+  // Kästen in der Verwaltung: Fläche und Rahmen heben sich in jedem Schema sichtbar vom Hintergrund ab, Eingabefelder nach WCAG 1.4.11 mit 3:1
+  ['--surface', '--bg', 1.15], ['--border', '--bg', 1.4], ['--border', '--surface', 1.6], ['--border-strong', '--surface', 3]];
 function readable(t: string) {
   const { light: l, dark: d } = palette(t);
   for (const [mode, p] of [['light', l], ['dark', d]] as const) {
@@ -74,7 +76,7 @@ it('Signalfarben: in Seiten und Auswahl gleich, kein Schema überschreibt sie', 
     const blocks = [...css.matchAll(/:root[^{]*\{([^}]*--gold:[^}]*)\}/g)].map(m => m[1]); expect(blocks.length, name).toBe(3);
     blocks.forEach((b, i) => { const mode = i ? 'dark' : 'light', p = palette('gruen')[mode];
       for (const [k, [ink, soft]] of Object.entries(SIG[mode])) if (b.includes('--' + k + ':')) expect(b, name + ' ' + k).toMatch(new RegExp('--' + k + ':' + ink + ';--' + k + '-soft:' + soft));
-      for (const k of ['--brand', '--gold', '--gold-soft', '--third', '--third-soft', '--bg']) expect(b, name + ' ' + k).toContain(k + ':' + p[k] + ';'); });
+      for (const k of ['--brand', '--gold', '--gold-soft', '--third', '--third-soft', '--bg', '--surface', '--surface-2', '--field', '--border', '--border-strong', '--muted']) expect(b, name + ' ' + k).toContain(k + ':' + p[k] + ';'); });
   }
   for (const t of ['rot', '#b42318,#825815,#b03a0a']) expect(themeCss(t)).not.toMatch(/--(live|warn|danger)/);
 });

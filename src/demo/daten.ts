@@ -153,7 +153,7 @@ export async function demoSeed(env: Env, now = Date.now()): Promise<D1PreparedSt
   const LAST = ['Albers', 'Brandt', 'Conrad', 'Dietz', 'Ebert', 'Fuchs', 'Graf', 'Hoffmann', 'Jansen', 'Keller', 'Lorenz', 'Möller', 'Nowak', 'Otto', 'Peters', 'Roth', 'Sauer', 'Thiele', 'Vogt', 'Winter'];
   const WOMEN = new Set(['Anna', 'Clara', 'Eva', 'Greta', 'Ida', 'Katrin', 'Mara', 'Olga', 'Rieke', 'Tanja', 'Vera', 'Yvonne', 'Bettina', 'Doris', 'Frieda', 'Heike', 'Jana', 'Lena']);
   const NICKS = ['Würfelkönig', 'Meeple', 'Kniffel', 'Joker', 'Strategin'];
-  type P = { id: string; first: string; last: string; board: string; key: string; nick: string; stay: 'night' | 'day'; days: string[]; type: string | null; lodging: string | null; boardId?: string; tariff: string | null; helper?: boolean };
+  type P = { id: string; first: string; last: string; board: string; key: string; nick: string; stay: 'night' | 'day'; days: string[]; type: string | null; lodging: string | null; boardId?: string; tariff: string | null; helper?: boolean; roomGroup?: number };
   type G = { id: string; ref: number; persons: P[]; status: string; paid: boolean; helper: boolean; email: string; amount: number; waived: number; note: string };
   const taken = new Set<string>(); let fi = 0;
   const person = (stay: P['stay'], pDays: string[], typeIdx = -1): P => {
@@ -182,6 +182,9 @@ export async function demoSeed(env: Env, now = Date.now()): Promise<D1PreparedSt
     for (let k = 0; k < size; k++) ps.push(person('night', pNights, typeIdx));
     if (size >= 3) { ps[size - 1].tariff = 'kind'; }
     if (i % 4 === 1) ps[0].tariff = 'verein';
+    // Zimmeraufteilung zum Ausprobieren: ein Paar möchte getrennt wohnen, in der Vierergruppe wollen zwei zusammen
+    if (i === 4) { ps[0].roomGroup = 1; ps[1].roomGroup = 2; }
+    if (i === 8) { ps[0].roomGroup = 1; ps[1].roomGroup = 1; }
     reg(ps, 'x');
   });
   for (let i = 0; i < 7; i++) reg([person('day', i % 3 === 0 ? [days[1], days[2]] : [days[1 + (i % 2)]])], 'x');
@@ -197,8 +200,11 @@ export async function demoSeed(env: Env, now = Date.now()): Promise<D1PreparedSt
   for (const g of conf) {
     const ps = g.persons.filter(p => p.stay === 'night');
     if (!ps.length || chance(0.15)) continue;
-    const room = lodg.find(l => l.type === ps[0].type && l.left >= ps.length);
-    if (room) { ps.forEach(p => { p.lodging = room.id; }); room.left -= ps.length; }
+    const taken: string[] = []; // wer getrennt wohnen möchte, bekommt je ein eigenes Zimmer
+    for (const part of ps.some(p => p.roomGroup === 2) ? ps.map(p => [p]) : [ps]) {
+      const room = lodg.find(l => l.type === part[0].type && l.left >= part.length && !taken.includes(l.id));
+      if (room) { part.forEach(p => { p.lodging = room.id; }); room.left -= part.length; taken.push(room.id); }
+    }
   }
   const boardPeople = conf.filter(g => g.paid || g.helper).flatMap(g => g.persons);
   // „Anmeldung bearbeiten“ zum Ausprobieren: eine bezahlte Übernachtung, die nach Absprache eine Nacht kürzer wird (ohne rnd())
@@ -220,12 +226,12 @@ export async function demoSeed(env: Env, now = Date.now()): Promise<D1PreparedSt
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)`,
       g.id, C, g.ref, g.email, 'demo-' + g.id, g.status, g.note, g.helper ? 'Hilft beim Auf- und Abbau.' : g === mixed ? mixed.persons[1].first + ' hilft beim Abbau und zahlt nichts, ' + mixed.persons[0].first + ' zahlt normal.' : g === shorter ? 'Abgesprochen, passt. Zum Ausprobieren: „Bearbeiten“, letzte Nacht abwählen, „Speichern und Hinweis schreiben“.' : '', g.amount, g.waived, paidMs, partial ? Math.floor(g.amount / 2) : null,
       created, created, created, g.status === 'pending' ? created : statusMs, g.paid || g.helper ? statusMs : null, g.helper ? 1 : 0);
-    g.persons.forEach((p, i) => add(`INSERT INTO registrants (id, registration_id, con_id, sort, first_name, last_name, nickname, email, stay, days, lodging_type_id, lodging_id, meals, diet, allergies, roommate_wish, person_id, minor, guardian, gender, smoker, tariff_id, helper)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, '', ?, ?, ?, ?, ?, ?, ?)`,
+    g.persons.forEach((p, i) => add(`INSERT INTO registrants (id, registration_id, con_id, sort, first_name, last_name, nickname, email, stay, days, lodging_type_id, lodging_id, meals, diet, allergies, roommate_wish, person_id, minor, guardian, gender, smoker, tariff_id, helper, room_group)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?)`,
       // jede zweite Begleitperson hat eine eigene Adresse: Ihr Zugang ginge direkt dorthin
       p.id, g.id, C, i, p.first, p.last, p.nick, i && g.ref % 2 && p.tariff !== 'kind' ? (p.first + '.' + p.last).toLowerCase().replace(/ö/g, 'oe').replace(/[^a-z.]/g, '') + '@demo.invalid' : null, p.stay, JSON.stringify(p.days), p.type, p.lodging, chance(0.15) ? 'veg' : chance(0.06) ? 'vegan' : 'normal',
       chance(0.08) ? (g.ref % 2 ? 'Erdnüsse, Laktose' : 'Erdnüsse') : '', p.boardId ?? null, p.tariff === 'kind' ? 1 : 0, p.tariff === 'kind' ? g.persons[0].first + ' ' + g.persons[0].last : '',
-      p.stay === 'night' ? (WOMEN.has(p.first) ? 'w' : 'm') : '', p.stay === 'night' ? (chance(0.15) ? 'ja' : 'nein') : '', p.tariff ?? '', p.helper ? 1 : 0));
+      p.stay === 'night' ? (WOMEN.has(p.first) ? 'w' : 'm') : '', p.stay === 'night' ? (chance(0.15) ? 'ja' : 'nein') : '', p.tariff ?? '', p.helper ? 1 : 0, p.roomGroup ?? 0));
   }
   // Zugangs-Mails: alle verschickt, bis auf eine, deren Adresse der Mailanbieter abgelehnt hat (zum Ausprobieren von „Mail prüfen“)
   add('INSERT INTO access_mails (registrant_id, registration_id, sent_ms) SELECT r.id, g.id, g.access_sent_ms FROM registrants r JOIN registrations g ON g.id = r.registration_id WHERE g.con_id = ? AND g.access_sent_ms > 2', C);

@@ -12,8 +12,8 @@
   <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="theme-color" content="#1e6b3c">
   <style>
     :root{
-      --bg:#f7f5ee;--surface:#fefdfc;--surface-2:#eeece4;--border:#dfdbce;--border-strong:#a9a38e;
-      --text:#18201b;--muted:#586a5f;--faint:#586a5f;
+      --bg:#eeebe1;--surface:#fefdfc;--surface-2:#e6e2d7;--field:#f7f6f2;--border:#cac4b2;--border-strong:#9b937b;
+      --text:#18201b;--muted:#54645a;--faint:#54645a;
       --brand:#1e6b3c;--brand-hover:#17532f;--on-brand:#ffffff;--brand-soft:#e5f5eb;--brand-ink:#1b5f35;--mark:#1e6b3c;
       --gold:#175782;--gold-soft:#d4ebfa;--third:#802d67;--third-soft:#f5d8ed;--warn:#825815;--warn-soft:#f7ead0;
       --live:#b03a0a;--live-soft:#fde8dc;
@@ -27,7 +27,7 @@
     }
     /* Dunkel: Systemeinstellung, außer jemand hat oben „Hell“ gewählt; „Dunkel“ gilt immer. */
     @media (prefers-color-scheme:dark){:root:not([data-theme=light]){
-      --bg:#141310;--surface:#1e1c18;--surface-2:#272620;--border:#38362e;--border-strong:#656053;
+      --bg:#13120f;--surface:#22211c;--surface-2:#2b2a24;--field:#13120f;--border:#47443a;--border-strong:#6f6b5c;
       --text:#ebedef;--muted:#a9b0b8;--faint:#9ca4ad;
       --brand:#60d28c;--brand-hover:#7cdaa0;--on-brand:#081c10;--brand-soft:#1c3b28;--brand-ink:#8fe0af;
       --gold:#8ec6eb;--gold-soft:#193040;--third:#dd9dc9;--third-soft:#3a1f32;--warn:#e7bd6c;--warn-soft:#33291a;
@@ -38,7 +38,7 @@
       --shadow-lg:0 24px 64px rgb(0 0 0/.6);
     }}
     :root[data-theme=dark]{
-      --bg:#141310;--surface:#1e1c18;--surface-2:#272620;--border:#38362e;--border-strong:#656053;
+      --bg:#13120f;--surface:#22211c;--surface-2:#2b2a24;--field:#13120f;--border:#47443a;--border-strong:#6f6b5c;
       --text:#ebedef;--muted:#a9b0b8;--faint:#9ca4ad;
       --brand:#60d28c;--brand-hover:#7cdaa0;--on-brand:#081c10;--brand-soft:#1c3b28;--brand-ink:#8fe0af;
       --gold:#8ec6eb;--gold-soft:#193040;--third:#dd9dc9;--third-soft:#3a1f32;--warn:#e7bd6c;--warn-soft:#33291a;
@@ -264,7 +264,7 @@
     .f{display:grid;gap:6px}
     .f>.lbl,.f>label{font-size:13.5px;font-weight:650;color:var(--text)}
     .opt{font-weight:500;color:var(--faint)}
-    .f input[type=text],.f input[type=time],.f select,.f textarea{width:100%;min-height:46px;border-radius:12px;border:1px solid var(--border-strong);background:var(--bg);padding:10px 12px;font-size:16px}
+    .f input[type=text],.f input[type=time],.f select,.f textarea{width:100%;min-height:46px;border-radius:12px;border:1px solid var(--border-strong);background:var(--field);padding:10px 12px;font-size:16px}
     .f textarea{resize:vertical;min-height:72px;line-height:1.4}
     .f input:focus,.f textarea:focus,.f select:focus{outline:2px solid var(--mark);outline-offset:0;border-color:transparent}
     .help{font-size:12.5px;color:var(--faint)}
@@ -292,7 +292,7 @@
     .dur-scale span:nth-child(4){left:55.55%}.dur-scale span:nth-child(5){left:77.77%}.dur-scale span:nth-child(6){left:100%;transform:translateX(-80%)}
     .card.archived{opacity:.92}
     .badge.done{background:var(--surface-2);color:var(--muted);border:1px solid var(--border)}
-    .stepper{display:flex;align-items:center;gap:0;border:1px solid var(--border-strong);border-radius:12px;overflow:hidden;background:var(--bg);width:max-content}
+    .stepper{display:flex;align-items:center;gap:0;border:1px solid var(--border-strong);border-radius:12px;overflow:hidden;background:var(--field);width:max-content}
     .stepper button{width:46px;height:46px;border:0;background:transparent;font-size:22px;color:var(--text)}
     .stepper button:hover{background:var(--surface-2)}
     .stepper input{width:58px;height:46px;border:0;background:transparent;text-align:center;font-weight:750;font-size:17px;font-variant-numeric:tabular-nums;-moz-appearance:textfield;appearance:textfield}
@@ -334,7 +334,7 @@
     .lunch-names small{color:var(--muted);font-weight:500}
     .g-summary{margin:0;color:var(--muted);font-size:14px}
     .g-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
-    .g-card{border:1px solid var(--border);border-radius:12px;padding:10px 12px;background:var(--bg)}
+    .g-card{border:1px solid var(--border);border-radius:12px;padding:10px 12px;background:var(--field)}
     .g-card h3{margin:0 0 6px;font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--brand-ink);display:flex;justify-content:space-between}
     .g-card h3 span{color:var(--faint);font-weight:600;text-transform:none;letter-spacing:0}
     .g-card.three{border-color:color-mix(in srgb,var(--gold) 50%,var(--border))}
@@ -410,7 +410,7 @@
     .gm-add,.gm-tools,.gm-item{min-width:0}
     .gm-tools .search{min-width:0}
     .gm-add .row2>*{min-width:0}
-    .mk-compose select,#mk-add input[type=text],#mk-add input.pin-input,#mk-add select,#gm-add input[type=text],#wish-add input[type=text],#gm-add input.pin-input,#gm-add select{width:100%;min-height:46px;border-radius:12px;border:1px solid var(--border-strong);background:var(--bg);color:var(--text);padding:10px 12px;font-size:16px}
+    .mk-compose select,#mk-add input[type=text],#mk-add input.pin-input,#mk-add select,#gm-add input[type=text],#wish-add input[type=text],#gm-add input.pin-input,#gm-add select{width:100%;min-height:46px;border-radius:12px;border:1px solid var(--border-strong);background:var(--field);color:var(--text);padding:10px 12px;font-size:16px}
     #gm-add .gm-tools input,#mk-add .gm-tools input,#mk-add .gm-tools select{flex:1 1 140px;width:auto;min-width:0}
     .gm-owner .acts{margin-left:auto;display:flex;gap:6px}
     .badge.lend{background:var(--brand-soft);color:var(--brand-ink)}
@@ -421,7 +421,7 @@
     .meal-n{font-weight:750;color:var(--brand-ink);font-variant-numeric:tabular-nums}
     .meal-grid{display:grid;grid-template-columns:auto repeat(4,1fr);gap:8px 10px;align-items:center;justify-items:center}
     .meal-grid>b:nth-child(5n+1){justify-self:start}
-    .card.lunch .gm-add input[type=text],.card.lunch .gm-add select{width:100%;min-height:44px;border-radius:12px;border:1px solid var(--border-strong);background:var(--bg);color:var(--text);padding:8px 12px;font-size:16px}
+    .card.lunch .gm-add input[type=text],.card.lunch .gm-add select{width:100%;min-height:44px;border-radius:12px;border:1px solid var(--border-strong);background:var(--field);color:var(--text);padding:8px 12px;font-size:16px}
     .gm-head{display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;padding:0;text-align:left;color:inherit;cursor:pointer}
     .gm-top{display:flex;align-items:center;gap:10px}
     .wish-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
@@ -485,7 +485,7 @@
     .sk-form{display:grid;gap:10px}
     .sk-row{display:flex;gap:8px;flex-wrap:wrap;align-items:end}
     .sk-row label{display:grid;gap:3px;font-size:13px;color:var(--muted)}
-    .sk-row input,.sk-row select,.sk-form>input[type=text]{min-height:44px;border-radius:12px;border:1px solid var(--border-strong);background:var(--bg);color:var(--text);padding:8px 12px;font-size:16px}
+    .sk-row input,.sk-row select,.sk-form>input[type=text]{min-height:44px;border-radius:12px;border:1px solid var(--border-strong);background:var(--field);color:var(--text);padding:8px 12px;font-size:16px}
     .sk-row label{flex:1 1 92px}.sk-row input,.sk-row select,.sk-form>input[type=text]{width:100%}
     :is(.sk-row input,.sk-row select,.sk-form>input[type=text]):focus{outline:2px solid var(--mark);outline-offset:0;border-color:transparent}
     .sk-kinds input{accent-color:var(--mark);width:18px;height:18px;margin:0}
@@ -546,7 +546,7 @@
     .badge.reserved{background:var(--gold-soft);color:var(--gold)}
     .gm-item.sold{opacity:.65}
     .mk-compose{display:grid;gap:8px;margin-top:8px}
-    .mk-compose textarea,#sec-inbox textarea{width:100%;min-height:70px;border-radius:12px;border:1px solid var(--border-strong);background:var(--bg);color:var(--text);padding:10px 12px;font-size:16px;font-family:inherit}
+    .mk-compose textarea,#sec-inbox textarea{width:100%;min-height:70px;border-radius:12px;border:1px solid var(--border-strong);background:var(--field);color:var(--text);padding:10px 12px;font-size:16px;font-family:inherit}
     .th-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;width:100%;border:0;background:transparent;text-align:left;padding:0;color:inherit;cursor:pointer}
     .th-head b{font-size:15.5px}
     .th-head small{color:var(--muted)}
@@ -629,7 +629,7 @@
     .pl-opts label{display:inline-flex;gap:6px;align-items:center}
     .pl-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:8px;margin:8px 0}
     .pl-form input,.pl-form select{min-width:0;width:100%}
-    .pl-cal input{width:100%;min-height:40px;font-size:13px;border-radius:10px;border:1px solid var(--border-strong);background:var(--bg);color:var(--text);padding:6px 10px}.pl-cal a.btn{text-decoration:none}
+    .pl-cal input{width:100%;min-height:40px;font-size:13px;border-radius:10px;border:1px solid var(--border-strong);background:var(--field);color:var(--text);padding:6px 10px}.pl-cal a.btn{text-decoration:none}
     .pl-calbox{margin:10px 0}
     .pl-how{margin-top:10px;border:1px solid var(--border);border-radius:12px;background:var(--surface);font-size:14px}
     .pl-how summary{cursor:pointer;padding:11px 14px;font-weight:650;color:var(--brand-ink)}
@@ -660,9 +660,9 @@
     .meal-row:first-of-type{border-top:0}
     .meal-row span:last-child{font-weight:650;text-align:right;overflow-wrap:anywhere}
     .meal-row .open{color:var(--faint);font-weight:500}
-    .meal-day input{width:100%;min-height:40px;border-radius:10px;border:1px solid var(--border-strong);background:var(--bg);color:var(--text);padding:6px 10px;font-size:15px}
+    .meal-day input{width:100%;min-height:40px;border-radius:10px;border:1px solid var(--border-strong);background:var(--field);color:var(--text);padding:6px 10px;font-size:15px}
     .meal-day label{display:grid;gap:3px;font-size:12.5px;color:var(--muted);margin-top:6px}
-    .inf-add textarea{width:100%;border-radius:12px;border:1px solid var(--border-strong);background:var(--bg);color:var(--text);padding:10px 12px;font-size:16px;min-height:76px}
+    .inf-add textarea{width:100%;border-radius:12px;border:1px solid var(--border-strong);background:var(--field);color:var(--text);padding:10px 12px;font-size:16px;min-height:76px}
     .inf-add{display:grid;gap:8px;margin-top:10px}
     .nu-more{flex:none;display:inline-flex;align-items:center;gap:7px;border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:999px;padding:0 13px;min-height:40px;max-width:min(82vw,420px);font-size:13.5px;font-weight:650;white-space:nowrap}
     .nu-more .i{width:16px;height:16px;color:var(--brand-ink)}
@@ -685,10 +685,10 @@
     .recrow.full{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 100px}
     @media (max-width:420px){.recrow.full{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.recrow.full #rec-pin{grid-column:1/-1}}
     .name2{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
-    .acct-in,.recrow input{width:100%;min-width:0;min-height:46px;border-radius:12px;border:1px solid var(--border-strong);background:var(--bg);color:var(--text);padding:10px 12px;font-size:16px}
+    .acct-in,.recrow input{width:100%;min-width:0;min-height:46px;border-radius:12px;border:1px solid var(--border-strong);background:var(--field);color:var(--text);padding:10px 12px;font-size:16px}
     .acct-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
     @media (max-width:420px){.acct-row{grid-template-columns:minmax(0,1fr)}}
-    .f input[type=date]{width:100%;min-height:46px;border-radius:12px;border:1px solid var(--border-strong);background:var(--bg);color:var(--text);padding:10px 12px;font-size:16px}
+    .f input[type=date]{width:100%;min-height:46px;border-radius:12px;border:1px solid var(--border-strong);background:var(--field);color:var(--text);padding:10px 12px;font-size:16px}
     .cact .signup-later{flex:1 1 0;min-width:0}
     .signup-later{flex:1 1 100%;display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;border-radius:12px;border:1px dashed var(--border-strong);color:var(--muted);font-weight:650;font-size:14px;padding:6px 12px;text-align:center}
     .pin-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 10px;align-items:center;background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:10px 12px}
@@ -1313,9 +1313,9 @@
     <div class="dlg-h"><div style="flex:1"><h2 id="admin-h">Admin-Anmeldung</h2><p class="sub">Mit deinem Admin-Zugang dieser Seite</p></div><button type="button" class="x" data-close aria-label="Schließen"><svg class="i"><use href="#i-x"/></svg></button></div>
     <div class="dlg-b">
       <div class="err" id="admin-error" translate="no" role="alert"></div>
-      <div class="f"><label for="admin-user">Benutzername</label><input type="text" id="admin-user" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32" style="width:100%;min-height:46px;border-radius:12px;border:1px solid var(--border-strong);background:var(--bg);color:var(--text);padding:10px 12px;font-size:16px"></div>
-      <div class="f"><label for="admin-pw">Passwort</label><input type="password" id="admin-pw" autocomplete="current-password" style="width:100%;min-height:46px;border-radius:12px;border:1px solid var(--border-strong);background:var(--bg);color:var(--text);padding:10px 12px;font-size:16px"></div>
-      <div class="f" id="admin-code-f" hidden><label for="admin-code">Code aus der Authenticator-App</label><input type="text" id="admin-code" autocomplete="one-time-code" maxlength="30" placeholder="6 Ziffern oder Wiederherstellungscode" style="width:100%;min-height:46px;border-radius:12px;border:1px solid var(--border-strong);background:var(--bg);color:var(--text);padding:10px 12px;font-size:16px;letter-spacing:.15em"></div>
+      <div class="f"><label for="admin-user">Benutzername</label><input type="text" id="admin-user" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32" style="width:100%;min-height:46px;border-radius:12px;border:1px solid var(--border-strong);background:var(--field);color:var(--text);padding:10px 12px;font-size:16px"></div>
+      <div class="f"><label for="admin-pw">Passwort</label><input type="password" id="admin-pw" autocomplete="current-password" style="width:100%;min-height:46px;border-radius:12px;border:1px solid var(--border-strong);background:var(--field);color:var(--text);padding:10px 12px;font-size:16px"></div>
+      <div class="f" id="admin-code-f" hidden><label for="admin-code">Code aus der Authenticator-App</label><input type="text" id="admin-code" autocomplete="one-time-code" maxlength="30" placeholder="6 Ziffern oder Wiederherstellungscode" style="width:100%;min-height:46px;border-radius:12px;border:1px solid var(--border-strong);background:var(--field);color:var(--text);padding:10px 12px;font-size:16px;letter-spacing:.15em"></div>
       <p class="help"><a href="/#/passwort-vergessen">Passwort vergessen?</a> · Für Helfer ohne Passwort gibt es Orga-Links (Verwaltung › Admin › Orga-Links).</p>
     </div>
     <div class="dlg-f"><button type="button" class="btn btn-ghost" data-close>Abbrechen</button><button type="submit" class="btn btn-primary" id="admin-go">Anmelden</button></div>

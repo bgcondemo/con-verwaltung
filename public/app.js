@@ -593,7 +593,7 @@ async function applyStartTheme(t) {
 function nameCard() {
   const box = el('div', { class: 'card', style: 'margin-top:14px;display:grid;gap:10px' });
   const inp = el('input', { type: 'text', maxlength: 60, value: status.instanceName || '', 'aria-label': 'Name der Seite', placeholder: 'z. B. Spieleverein Musterstadt – Cons',
-    style: 'flex:1;min-width:200px;min-height:44px;border-radius:12px;border:1px solid var(--border-strong);background:var(--bg);color:var(--text);padding:8px 12px;font-size:16px' });
+    style: 'flex:1;min-width:200px;min-height:44px;border-radius:12px;border:1px solid var(--border-strong);background:var(--field);color:var(--text);padding:8px 12px;font-size:16px' });
   const save = el('button', { class: 'btn btn-soft', type: 'button', text: 'Speichern' });
   const sync = () => { save.disabled = !inp.value.trim() || inp.value.trim() === (status.instanceName || ''); };
   inp.addEventListener('input', sync);
@@ -863,7 +863,7 @@ const KIND_NAME = { appsscript: 'Google-Konto (Apps Script)', smtp: 'Eigenes Pos
 
 async function renderMailSetup(main) {
   if (!adminToken) { location.hash = '#/'; return; }
-  const field = 'width:100%;min-height:44px;border-radius:12px;border:1px solid var(--border-strong);background:var(--bg);color:var(--text);padding:8px 12px;font-size:16px';
+  const field = 'width:100%;min-height:44px;border-radius:12px;border:1px solid var(--border-strong);background:var(--field);color:var(--text);padding:8px 12px;font-size:16px';
   const inp = (ph, type, val) => el('input', { type: type || 'text', placeholder: ph, autocomplete: 'off', style: field, value: val ?? '' });
   const gen = () => { const a = new Uint8Array(24); crypto.getRandomValues(a); return btoa(String.fromCharCode(...a)).replace(/[+/=]/g, '').slice(0, 32); };
   const b = (t, cls, fn) => el('button', { class: 'btn btn-sm ' + cls, type: 'button', text: t, onclick: fn });
@@ -1196,7 +1196,7 @@ async function renderFeedback(main) {
   let kind = 'bug';
   const err = el('div', { class: 'err', role: 'alert' });
   const field = (label, input, help) => el('div', { class: 'f' }, el('label', { text: label }), input, help ? el('p', { class: 'help', text: help }) : null);
-  const style = 'width:100%;border-radius:12px;border:1px solid var(--border-strong);background:var(--bg);color:var(--text);padding:10px 12px;font-size:16px;font-family:inherit';
+  const style = 'width:100%;border-radius:12px;border:1px solid var(--border-strong);background:var(--field);color:var(--text);padding:10px 12px;font-size:16px;font-family:inherit';
   const text = el('textarea', { rows: 8, maxlength: 5000, style: style + ';min-height:180px;line-height:1.45', 'aria-label': 'Beschreibung' });
   const sender = el('input', { type: 'text', maxlength: 120, value: store.get(KEY_SENDER) || (status && status.instanceName) || '', placeholder: 'z. B. Anna Schmidt, Spieleverein Musterstadt – VPS Con 2027', style: style + ';min-height:44px', 'aria-label': 'Absender und Con', autocomplete: 'off' });
   const email = el('input', { type: 'email', maxlength: 200, value: store.get(KEY_FBMAIL) || '', placeholder: 'z. B. anna@example.org', style: style + ';min-height:44px', 'aria-label': 'E-Mail für Antworten (freiwillig)', autocomplete: 'email' });

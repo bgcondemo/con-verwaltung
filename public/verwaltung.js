@@ -19,6 +19,7 @@ import { noAllergy } from './allergiegruppen.js';
 import { PAPER, T, tf, pluralT, midT, clk, tH, htmlLang, pageFootCss, fold } from './verwaltung-i18n.js';
 import { centsIn } from './betrag.js';
 import { toolbar } from './textformat.js';
+import { nameList, roomSplitText } from './zimmerwunsch.js';
 import { ico, mitIco } from './symbole.js';
 import { copyNotice, editBooking } from './verwaltung-buchung.js';
 import { fieldError, liveNumbers, markProblems, needField, regProblems } from './pruefregeln.js';
@@ -919,15 +920,22 @@ function secPay() {
       help(T('Kostet eine Anmeldung etwas, heißt der Knopf automatisch „Zahlungspflichtig anmelden“. Direkt davor stehen Termin, Leistungen und Gesamtpreis.')), payWayBox()),
     el('div', { class: 'actions' }, el('button', { class: 'btn btn-soft', type: 'button', onclick: pageTextsPreview }, T('Vorschau: so sehen es Teilnehmende'))));
 }
-/** Zahlungsart, wie sie am Anfang der Anmeldung steht: aus den eingeschalteten Wegen, auf Wunsch mit eigenem Wortlaut. */
+/** Zahlungsart, wie sie am Anfang der Anmeldung steht: aus den eingeschalteten Wegen, auf Wunsch mit eigenem Wortlaut. Folgt jeder Eingabe oben (payLine). */
+let payLine = () => {};
 function payWayBox() {
-  const cur = window.CV.currency, on = waysOn(draft, cur), land = landCode(window.CV_LAND), bank = !['US', 'XX'].includes(land) || !!(draft.payHolder && (draft.payIban || draft.payAccount));
-  const names = [on.includes('transfer') && bank ? T('Überweisung') : '', on.includes('paypal') && paypalIn(draft.paypalTo) ? 'PayPal' : '', on.includes('wero') && (weroIn(draft.weroTo) || linkIn(draft.weroLink)) ? 'Wero' : '', // i18n-ok: Markennamen
-    ...(on.includes('other') ? (draft.otherWays || []).filter(w => w.name && w.info).map(w => w.name) : [])].filter(Boolean);
-  const auto = names.length < 2 ? names.join('') : tf('{*} oder {*}', names.slice(0, -1).join(', '), names.at(-1)), line = el('p', { class: 'ref-ex', role: 'status' }), draw = () => line.replaceChildren(...(draft.payWay || auto ? [T('Als Zahlungsart steht dort:'), ' ', el('b', { translate: 'no', text: draft.payWay || auto })] : [T('Noch keine Zahlungsart: Schalte oben einen Zahlungsweg ein.')]));
-  draw();
-  return [line, el('details', { class: 'more', open: draft.payWay ? true : null }, el('summary', { text: T('Zahlungsart selbst formulieren') }),
-    field(T('Eigener Text'), text(() => draft.payWay || '', v => { draft.payWay = v; draw(); }, { max: 120, ph: auto || T('Überweisung'), rule: 'payWay' }), T('Leer lassen, dann nennt die App alle eingeschalteten Zahlungswege.')))];
+  const cur = window.CV.currency, land = landCode(window.CV_LAND), line = el('p', { class: 'ref-ex', role: 'status' }), miss = el('p', { class: 'note' });
+  const ways = () => { const on = waysOn(draft, cur), bank = !['US', 'XX'].includes(land) || !!(draft.payHolder && (draft.payIban || draft.payAccount));
+    return [on.includes('transfer') && [T('Überweisung'), bank], on.includes('paypal') && ['PayPal', paypalIn(draft.paypalTo)], on.includes('wero') && ['Wero', weroIn(draft.weroTo) || linkIn(draft.weroLink)], // i18n-ok: Markennamen
+      ...(on.includes('other') ? (draft.otherWays || []).map(w => [w.name.trim() || T('Weiterer Zahlungsweg'), w.name.trim() && w.info.trim()]) : [])].filter(Boolean); };
+  const own = text(() => draft.payWay || '', v => { draft.payWay = v; draw(); }, { max: 120, ph: T('Überweisung'), rule: 'payWay' });
+  const draw = () => {
+    const all = ways(), names = all.filter(w => w[1]).map(w => w[0]), open = all.filter(w => !w[1]).map(w => w[0]), auto = names.length < 2 ? names.join('') : tf('{*} oder {*}', names.slice(0, -1).join(', '), names.at(-1));
+    line.replaceChildren(...(draft.payWay || auto ? [T('Als Zahlungsart steht dort:'), ' ', el('b', { translate: 'no', text: draft.payWay || auto })] : [T('Noch keine Zahlungsart: Schalte oben einen Zahlungsweg ein.')]));
+    miss.hidden = !open.length || !!draft.payWay; miss.textContent = open.length ? tf('Eingeschaltet, aber noch nicht ausgefüllt: {*}. Erscheint, sobald oben alles eingetragen ist.', open.join(', ')) : '';
+    own.placeholder = auto || T('Überweisung');
+  };
+  payLine = draw; draw();
+  return [line, miss, el('details', { class: 'more', open: draft.payWay ? true : null }, el('summary', { text: T('Zahlungsart selbst formulieren') }), field(T('Eigener Text'), own, T('Leer lassen, dann nennt die App alle eingeschalteten Zahlungswege.')))];
 }
 /**
  * Zahlungswege: Überweisung, PayPal, Wero und bis zu drei eigene, beliebig viele zugleich. Teilnehmende sehen sie mit der Zusage;
@@ -935,7 +943,7 @@ function payWayBox() {
  */
 function payWaysCard() {
   const cur = window.CV.currency, land = landCode(window.CV_LAND), others = draft.otherWays || (draft.otherWays = []);
-  const inp = (get, set, rule, max, ph, mode) => text(get, v => set(v), { rule, max, ph, mode });
+  const inp = (get, set, rule, max, ph, mode) => text(get, v => { set(v); payLine(); }, { rule, max, ph, mode });
   const way = (title, sub, key, body, def = false) => { const on = def ? draft[key] !== false : draft[key] === true;
     return el('div', { class: 'way err-box' + (on ? ' on' : ''), 'data-rule': key }, sw(title, sub, () => on, v => { draft[key] = v; if (key === 'payOther' && v && !others.length) others.push({ name: '', info: '' }); }), on ? el('div', { class: 'way-b vw-sec' }, body()) : null); };
   // Beispiel-Link unter dem Feld: folgt der Eingabe, zum Ausprobieren
@@ -996,7 +1004,7 @@ function accountHint(t) {
 }
 /** Konto für die Überweisung: daraus entstehen QR-Code und Kopier-Knöpfe. */
 function accountBox() {
-  const inp = (key, attrs, tag = 'input') => { const n = el(tag, { ...(tag === 'input' ? { type: 'text', value: draft[key] || '' } : { rows: '2' }), autocomplete: 'off', spellcheck: 'false', 'data-rule': key, ...attrs, oninput: e => { draft[key] = e.target.value; syncSave(); } }); if (tag !== 'input') n.value = draft[key] || ''; return n; };
+  const inp = (key, attrs, tag = 'input') => { const n = el(tag, { ...(tag === 'input' ? { type: 'text', value: draft[key] || '' } : { rows: '2' }), autocomplete: 'off', spellcheck: 'false', 'data-rule': key, ...attrs, oninput: e => { draft[key] = e.target.value; syncSave(); payLine(); } }); if (tag !== 'input') n.value = draft[key] || ''; return n; };
   // Welche Felder: nach dem Land des Veranstalters; schon Ausgefülltes bleibt immer sichtbar
   const kind = LAND[landCode(window.CV_LAND)].pay, all = kind === 'all', cur = window.CV.currency, swiss = landCode(window.CV_LAND) === 'CH' || cur === 'CHF';
   const uk = kind === 'uk' || all || draft.paySort, us = kind === 'us' || all || draft.payRouting, eu = kind === 'iban' || all || draft.payIban;
@@ -1069,11 +1077,11 @@ function askSwitch(key, label, on, off) {
   if (!isAdmin) sw0.querySelector('input').disabled = true;
   return sw0;
 }
-/** „Wunsch-Zimmerpartner“ abfragen: nur ein Admin schaltet um. */
+/** „Zimmerwünsche“ abfragen: nur ein Admin schaltet um. */
 function wishSwitch() {
-  const sw0 = sw(T('Wunsch-Zimmerpartner abfragen'), onOff(draft.roommateWish !== false,
-    T('Wer übernachtet, kann angeben, mit wem er oder sie ein Zimmer teilen möchte (optional). „Vorschlag machen“ im Zimmerplan berücksichtigt das.'),
-    tf('Das Feld fehlt in der Anmeldung. Schon angegebene Wünsche bleiben sichtbar.{*}', isAdmin ? '' : T(' Umschalten kann nur ein Admin.'))),
+  const sw0 = sw(T('Zimmerwünsche abfragen'), onOff(draft.roommateWish !== false,
+    T('Freitext für Wunsch-Zimmerpartner und bei Anmeldungen mit mehreren Personen die Frage, wer mit wem in ein Zimmer möchte (beides optional). „Vorschlag machen“ im Zimmerplan berücksichtigt das.'),
+    tf('Beides fehlt in der Anmeldung. Schon angegebene Wünsche bleiben sichtbar.{*}', isAdmin ? '' : T(' Umschalten kann nur ein Admin.'))),
     () => draft.roommateWish !== false, v => { draft.roommateWish = v; });
   if (!isAdmin) sw0.querySelector('input').disabled = true;
   return sw0;
@@ -1761,12 +1769,19 @@ function personRow(r, p) {
         act('orga/kueche/allergie-loeschen', { kind: 'reg', id: p.id }, T('Allergie-Angabe gelöscht.'));
       } })] : null) : null,
     p.roommateWish ? el('div', { class: 'help' }, el('b', { text: T('Zimmerwunsch: ') }), p.roommateWish) : null,
+    splitLine(r, p),
     p.minor ? el('div', { class: 'help' }, el('span', { class: 'badge draft', text: T('unter 18') }), T(' Aufsicht: '), el('b', { text: p.guardian })) : null,
     r.status === 'confirmed' ? boardLine(p) : null,
     r.status === 'confirmed' ? el('div', { class: 'per-tools' },
       p.stay === 'night' ? roomSelect(p) : null) : null,
     r.status !== 'cancelled' ? factsLine(p) : null,
     r.status !== 'cancelled' ? mealAnswerLine(p) : null);
+}
+/** Zimmeraufteilung innerhalb der Anmeldung: „zusammen mit Max; getrennt von Lea“ */
+const splitText = (reg, p) => roomSplitText(reg.persons, p, x => (reg.persons.filter(y => y.firstName === x.firstName).length > 1 ? fullName(x) : x.firstName));
+function splitLine(reg, p) {
+  const text = splitText(reg, p);
+  return text ? el('div', { class: 'help' }, el('b', { text: T('Zimmeraufteilung: ') }), el('span', { translate: 'no', text })) : null;
 }
 /** Essensfrage bei der Anmeldung: Antworten je Mahlzeit; die Orga darf jederzeit ändern oder nachtragen. */
 function mealAnswerLine(p) {
@@ -1817,10 +1832,19 @@ function boardLine(p) {
 /* Zimmerplan */
 /* Zimmerplan: von Hand zuweisen – oder „Automatisch zuordnen“: Vorschlag ansehen, ändern, übernehmen */
 let roomProp = null;
-/** Hinweise zu einem Zimmer: raucht mit Nichtraucher zusammen, Minderjährige getrennt von ihrer Aufsicht. Nur Hinweise – entscheiden tut die Orga. */
+/** Hinweise zu einem Zimmer: raucht mit Nichtraucher zusammen, Zimmeraufteilung der Anmeldung nicht eingehalten, Minderjährige getrennt von ihrer Aufsicht. Nur Hinweise – entscheiden tut die Orga. */
 function roomNotes(inside, all) {
   const out = [], smoke = inside.filter(p => p.smoker === 'ja'), not = inside.filter(p => p.smoker === 'nein');
   if (smoke.length && not.length) out.push(T('Raucher und Nichtraucher zusammen'));
+  // Kind mit Aufsichtsperson aus derselben Anmeldung: Es gilt die Angabe der Aufsicht, die beiden gehören ohnehin zusammen
+  const group = x => { const g = x.minor && fold(x.guardian || '').trim(), head = g && all.find(y => y.reg.id === x.reg.id && !y.minor && fold(fullName(y)) === g); return (head || x).roomGroup || 0; };
+  for (const p of inside.filter(group)) {
+    const mates = all.filter(x => x.id !== p.id && x.reg.id === p.reg.id && group(x));
+    const away = p.minor ? [] : mates.filter(x => !x.minor && group(x) === group(p) && x.lodgingId && x.lodgingId !== p.lodgingId);
+    if (away.length) out.push(tf('{*} möchte mit {*} in ein Zimmer', p.firstName, nameList(away.map(x => x.firstName))));
+    for (const q of mates.filter(x => group(x) !== group(p) && x.lodgingId === p.lodgingId && inside.indexOf(p) < inside.findIndex(y => y.id === x.id)))
+      out.push(tf('{*} und {*} möchten getrennte Zimmer', p.firstName, q.firstName));
+  }
   for (const p of inside.filter(x => x.minor && x.guardian)) {
     const g = fold(p.guardian).trim(), who = all.find(x => x.id !== p.id && fold(fullName(x)) === g);
     if (who && who.lodgingId !== p.lodgingId) out.push(tf('{*} ist unter 18, die Aufsicht ({*}) schläft woanders', p.firstName, fullName(who)));
@@ -1842,7 +1866,7 @@ function secRoomPlan() {
           try { roomProp = await api('orga/anmeldung/zimmer-vorschlag'); if (!roomProp.proposal.length && !roomProp.open.length) { roomProp = null; toast(T('Nichts zuzuordnen.')); } render(); }
           catch (x) { toast(x.message, 6000); e.target.disabled = false; }
         } }, tf('Vorschlag machen ({*})', without.length))),
-      help(tf('Ordnet alle ohne Zimmer zu: Personen derselben Anmeldung und gewünschte Zimmerpartner zusammen, {*}, zu schon eingeteilten Wunschpartnern. {*} Es wird erst gespeichert, wenn du den Vorschlag übernimmst – vorher kannst du jede Zuordnung ändern.',
+      help(tf('Ordnet alle ohne Zimmer zu. Die gewünschte Aufteilung innerhalb einer Anmeldung geht vor, getrennt gewünschte Personen kommen nie automatisch zusammen. Sonst: Personen derselben Anmeldung und gewünschte Zimmerpartner zusammen, {*}, zu schon eingeteilten Wunschpartnern. {*} Es wird erst gespeichert, wenn du den Vorschlag übernimmst – vorher kannst du jede Zuordnung ändern.',
         T(list.roomChoice ? 'in die gebuchte Zimmerart' : 'in irgendein freies Zimmer'),
         list.askGender === false
           ? tf('Alle anderen kommen in freie Betten – das Geschlecht wird bei dieser Con nicht abgefragt, Personen ohne Angabe können also gemischt zusammenkommen. Bitte den Vorschlag prüfen.{*}', list.askSmoker === false ? '' : T(' Möglichst Nichtraucher zu Nichtrauchern.'))
@@ -1852,6 +1876,7 @@ function secRoomPlan() {
       el('div', { class: 'persons' }, without.map(p => el('div', { class: 'per' },
         el('div', { class: 'per-h' }, el('b', { text: fullName(p) }), el('small', { text: p.reg.ref + (p.typeName ? ' · ' + p.typeName : '') + ' · ' + nightsTxt(p.days) + ' · ' + factsShort(p) })),
         p.roommateWish ? el('div', { class: 'help' }, el('b', { text: T('Wunsch: ') }), p.roommateWish) : null,
+        splitLine(p.reg, p),
         el('div', { class: 'per-tools' }, roomSelect(p)))))) : el('div', { class: 'banner-ok', text: people.length ? T('Alle Übernachtungsgäste haben ein Zimmer.') : T('Noch keine bestätigten Übernachtungsgäste.') }),
     ...list.lodgingTypes.map(t => el('div', { class: 'card vw-sec' },
       el('h3', { text: tf('{*} · {*} von {*} belegt', t.name, (t.rooms.reduce((a, r) => a + r.used, 0)), pluralT(t.rooms.reduce((a, r) => a + beds(r), 0), 'Platz', 'Plätzen')) }),
@@ -1884,7 +1909,8 @@ function proposalCard(people) {
       list.lodgingTypes.map(t => el('optgroup', { translate: 'no', label: t.name + (p.lodgingTypeId === t.id ? ' ' + T('(gebucht)') : '') },
         t.rooms.map(r => el('option', { value: r.id, selected: r.id === x.lodgingId ? true : null, text: r.label + ' (' + load(r.id) + '/' + std(r) + (max(r) > std(r) ? tf(', bis {*}', max(r)) : '') + ')' })))));
     return el('div', { class: 'prop-row' },
-      el('div', null, el('b', { text: fullName(p) }), el('small', { text: p.reg.ref + ' · ' + factsShort(p) + (p.typeName ? ' · ' + p.typeName : '') + (p.roommateWish ? tf(' · Wunsch: {*}', p.roommateWish) : '') + (x.reason && !(p.roommateWish && /^Wunsch: /.test(x.reason)) ? ' · ' + x.reason : p.roommateWish && /^Wunsch: /.test(x.reason || '') ? ' ✓' : '') })), sel);
+      el('div', null, el('b', { text: fullName(p) }), el('small', { text: p.reg.ref + ' · ' + factsShort(p) + (p.typeName ? ' · ' + p.typeName : '') + (p.roommateWish ? tf(' · Wunsch: {*}', p.roommateWish) : '') + (x.reason && !(p.roommateWish && /^Wunsch: /.test(x.reason)) ? ' · ' + x.reason : p.roommateWish && /^Wunsch: /.test(x.reason || '') ? ' ✓' : '') }),
+        [T('gemeinsames Zimmer gewünscht'), tf('getrennt von {*}', '').trim()].some(t => (x.reason || '').includes(t)) ? null : splitLine(p.reg, p)), sel);
   };
   const apply = el('button', { class: 'btn btn-primary', type: 'button', disabled: over.length ? true : null, onclick: async () => {
     apply.disabled = true;
@@ -2197,7 +2223,7 @@ function reviewPage() {
     s.overnight ? yes(T('Übernachtung'), tf('{*} laut Belegung{*}', places(cap), s.roomChoice === false ? T(', ohne Zimmerwahl (Zimmer teilt die Orga zu)') : T(', mit Wahl der Zimmerart')), '#zimmer') : no(T('Übernachtung'), T('nicht angeboten'), '#zimmer'),
     s.dayGuests ? yes(T('Tagesgäste'), s.maxDayGuests ? tf('höchstens {*} pro Tag', s.maxDayGuests) : 'unbegrenzt', '#anmeldung') : no(T('Tagesgäste'), T('nicht angeboten'), '#zimmer'),
     s.admission === 'auto' ? (s.maxWaitlist === 0 ? no(T('Warteliste'), T('keine – wenn voll, „ausgebucht“'), '#anmeldung') : yes(T('Warteliste'), s.maxWaitlist ? tf('höchstens {*}', pers(s.maxWaitlist)) : 'unbegrenzt', '#anmeldung')) : null,
-    s.overnight ? (s.roommateWish !== false ? yes(T('Wunsch-Zimmerpartner'), T('Teilnehmende können angeben, mit wem sie ein Zimmer teilen möchten'), '#zimmer') : no(T('Wunsch-Zimmerpartner'), T('aus: wird nicht abgefragt'), '#zimmer')) : null,
+    s.overnight ? (s.roommateWish !== false ? yes(T('Zimmerwünsche'), T('Teilnehmende können angeben, mit wem sie ein Zimmer teilen möchten'), '#zimmer') : no(T('Zimmerwünsche'), T('aus: wird nicht abgefragt'), '#zimmer')) : null,
     s.overnight ? (s.askGender !== false ? yes(T('Geschlecht (bei Übernachtung, Pflicht)'), T('weiblich, männlich') + (s.genderDiverse ? T(', divers') : T(' – „divers“ ist aus')), '#zimmer') : no(T('Geschlecht'), T('aus: wird nicht abgefragt'), '#zimmer')) : null,
     s.overnight ? (s.askSmoker !== false ? yes(T('Rauchen (bei Übernachtung, freiwillig)'), T('für die Zimmerverteilung'), '#zimmer') : no(T('Rauchen'), T('aus: wird nicht abgefragt'), '#zimmer')) : null,
     meals.offered ? yes(T('Verpflegung'), tf('Übernachtung: {*}', T({ none: 'keine', optional: 'wählbar', included: 'immer dabei' }[meals.overnight] || 'immer dabei')) + (s.dayGuests ? ' · ' + tf('Tagesgäste: {*}', T({ none: 'keine', optional: 'wählbar', required: 'immer dabei' }[meals.dayGuests] || '')) : ''), '#essen') : no(T('Verpflegung'), T('kein Essen über die Anmeldung'), '#essen'),

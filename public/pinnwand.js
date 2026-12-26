@@ -2,7 +2,7 @@
 // Spieltisch-Pinnwand (Kern): Oberfläche /c/<kürzel>, spricht über die Brücke con-api.js mit der Schnittstelle.
 (() => {
   'use strict';
-  const PINNWAND_BUILD = '6f7a95e48456';
+  const PINNWAND_BUILD = 'e6b42e79ee9b';
 
   // ===== 00-kern.js =====
   const $ = id => document.getElementById(id);
@@ -2224,7 +2224,7 @@
       ed.append(inp, save); row.append(info, tg, ed);
       // Freiwillige E-Mail nur für „PIN vergessen“ (sieht niemand, auch nicht die Orga)
       const mail = el('div', 'pin-edit'); const mi = el('input'); mi.type = 'email'; mi.placeholder = T('E-Mail für „PIN vergessen“ (optional)'); mi.autocomplete = 'email'; mi.setAttribute('aria-label', tf('E-Mail für {*}', n));
-      mi.style.cssText = 'flex:1;min-width:0;min-height:42px;border-radius:10px;border:1px solid var(--border-strong);background:var(--bg);color:var(--text);padding:6px 10px;font-size:16px';
+      mi.style.cssText = 'flex:1;min-width:0;min-height:42px;border-radius:10px;border:1px solid var(--border-strong);background:var(--field);color:var(--text);padding:6px 10px;font-size:16px';
       const ms = btn(T('Speichern'), 'btn-ghost btn-sm', async () => {
         $('rec-error').textContent = '';
         try { const r = await backend.setEmail(n, mi.value.trim()); toast(T(r.hasEmail ? (r.mailReady ? 'E-Mail gespeichert – damit kannst du eine vergessene PIN selbst zurücksetzen.' : 'E-Mail gespeichert. Der Versand ist noch nicht eingerichtet; bis dahin hilft die Orga.') : 'E-Mail entfernt.'), false, 6000); }
@@ -2346,7 +2346,7 @@
     const d = el('dialog'); d.setAttribute('aria-label', T('Neue PIN'));
     const f = el('form'); f.noValidate = true; f.style.cssText = 'display:grid;gap:12px;padding:18px';
     const err = el('div', 'err'); const inp = pinInput(T('Neue PIN'), T('Neue PIN'));
-    inp.style.cssText = 'min-height:46px;border-radius:12px;border:1px solid var(--border-strong);background:var(--bg);color:var(--text);padding:10px 12px;font-size:20px';
+    inp.style.cssText = 'min-height:46px;border-radius:12px;border:1px solid var(--border-strong);background:var(--field);color:var(--text);padding:10px 12px;font-size:20px';
     const ok = el('button', 'btn btn-primary', T('PIN speichern')); ok.type = 'submit';
     f.append(el('h2', null, T('Neue PIN festlegen')), el('p', 'help', T('4 Ziffern, nicht zu leicht zu erraten. Danach bist du auf diesem Gerät angemeldet; andere Geräte melden sich mit der neuen PIN neu an.')), err, inp, ok);
     f.addEventListener('submit', async ev => {

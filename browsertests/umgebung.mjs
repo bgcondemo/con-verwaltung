@@ -4,8 +4,10 @@ import path from 'node:path';
 import { expect, test as base } from '@playwright/test';
 export const PORT = 8799, URL_BASE = 'http://127.0.0.1:' + PORT, DIR = path.join('.wrangler', 'browsertests'), ACCESS = path.join(DIR, 'zugang.json');
 
+/** Jeder Aufruf und jedes Fenster kommt von einem eigenen Gerät – sonst greift die Sperre „Zu viele Anmeldungen von diesem Gerät“ über alle Tests hinweg. */
+const device = () => ({ 'cf-connecting-ip': '10.' + [0, 0, 0].map(() => Math.floor(Math.random() * 256)).join('.') });
 export const api = async (p, body, token, person) => {
-  const r = await fetch(URL_BASE + '/api/' + p, { method: body === undefined ? 'GET' : 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}), ...(person ? { 'x-person': person } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const r = await fetch(URL_BASE + '/api/' + p, { method: body === undefined ? 'GET' : 'POST', headers: { 'content-type': 'application/json', ...device(), ...(token ? { authorization: 'Bearer ' + token } : {}), ...(person ? { 'x-person': person } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
   const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(p + ' ' + r.status + ' ' + (d.error || '')); return d;
 };
 /** Einmal vor allen Tests: Admin anlegen, Demo-Con mit Beispieldaten füllen. */
@@ -33,7 +35,7 @@ export const test = base.extend({
   open: async ({ browser, contextOptions }, use, info) => {
     const list = [];
     await use(async (role, url, o = {}) => {
-      const c = await browser.newContext({ ...contextOptions, ...info.project.use, ...o.view, baseURL: URL_BASE, serviceWorkers: 'block', locale: o.lang === 'en' ? 'en-GB' : 'de-DE' });
+      const c = await browser.newContext({ extraHTTPHeaders: device(), ...contextOptions, ...info.project.use, ...o.view, baseURL: URL_BASE, serviceWorkers: 'block', locale: o.lang === 'en' ? 'en-GB' : 'de-DE' });
       await c.route('https://raw.githubusercontent.com/**/package.json', r => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { version: o.newest || '0.0.1' } })); // „Update verfügbar“: nie das echte GitHub fragen
       if (o.lang) await c.addCookies([{ name: 'cv_lang', value: o.lang, url: URL_BASE }]);
       const ls = { 'cv.demo.barMin': '1', ...(role === 'admin' ? { 'cv.adminToken': admin() } : {}), ...o.storage };

@@ -31,7 +31,7 @@ import { libraryDelete, libraryList, libraryReset, librarySave } from './module/
 import { cookingAddEntry, cookingDeleteEntry, cookingDeleteRecipe, cookingOverview, cookingSaveRecipe, cookingTeamPeople } from './module/selbstversorger/cooking';
 import { answerMeal, deleteMealPoll, listMeals, mealReport, myMeals, saveMealPoll, signupPollsOverview } from './module/essen/meals';
 import { inviteGuests, inviteManual, inviteOptout, invitePreview, inviteOverview, invitePrefill, inviteQueue, inviteResend, inviteSendNow } from './module/einladungen/invites';
-import { assignRoom, checkIn, kitchen, linkBoard, regCsv, regDelete, regList, regUpdate, roomApply, roomProposal, capacityPreview, waitMove, personFacts, personHelper, deleteAllergy, personMeal } from './module/anmeldung/regadmin';
+import { assignRoom, checkIn, kitchen, linkBoard, regCsv, regDelete, regList, regUpdate, roomApply, roomProposal, capacityPreview, waitMove, personFacts, personHelper, deleteAllergy, personMeal, setKitchenCount } from './module/anmeldung/regadmin';
 import { purgeAuto, purgeBoard, purgeMessages, purgeOverview, purgeRegistrations, purgeSensitive, qrCode } from './purge';
 import { dataReportPreview, dataReportSend } from './module/anmeldung/auskunft';
 import { mailingCreate, mailingOverview, mailingPreview, mailingSendNow, mailingTest, decide, regMail } from './module/rundmail/rundmail';
@@ -147,6 +147,7 @@ const plain: Record<string, H> = {
   'POST orga/kochen/rezept': cookingSaveRecipe,
   'POST orga/kochen/rezept-loeschen': cookingDeleteRecipe,
   'POST orga/kueche/allergie-loeschen': deleteAllergy,
+  'POST orga/kueche/zaehlung': setKitchenCount,
   'POST orga/qr': qrCode,
   'GET orga/datenschutz': purgeOverview,
   'POST orga/datenschutz/anmeldungen': purgeRegistrations,
@@ -300,7 +301,7 @@ async function draftOrga(req: Request, env: Env, con: ConRow) {
 
 /** Im Archiv gesperrt: alles, was Leute sähen oder ihnen Zugang gäbe. Aufräumen (löschen), Zahlungen, Rechnungen und Ausgaben gehen weiter. */
 const ARCHIVE_CLOSED = new Set(['orga/keys', 'orga/people/create', 'orga/messages', 'orga/module', 'orga/programm', 'orga/meals', 'orga/mealpolls', 'orga/rooms', 'orga/tische', 'orga/settings', 'orga/schnellauswahl',
-  'orga/raumplan/bild', 'orga/raumplan/plaetze', 'orga/raumplan/skizze', 'orga/kochen/eintrag', 'orga/kochen/rezept', 'orga/kueche/links', 'orga/anmeldung/einstellungen', 'orga/einladungen/senden', 'orga/einladungen/manuell', 'orga/rundmail/senden']);
+  'orga/raumplan/bild', 'orga/raumplan/plaetze', 'orga/raumplan/skizze', 'orga/kochen/eintrag', 'orga/kochen/rezept', 'orga/kueche/links', 'orga/kueche/zaehlung', 'orga/anmeldung/einstellungen', 'orga/einladungen/senden', 'orga/einladungen/manuell', 'orga/rundmail/senden']);
 
 async function route(req: Request, env: Env, url: URL, con: ConRow, rest: string): Promise<Response> {
   const isOrgaPath = rest.startsWith('orga/');

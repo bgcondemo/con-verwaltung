@@ -50,8 +50,8 @@ async function requireAdmin(req: Request, env: Env, con: ConRow) {
 }
 export async function listOrgaKeys(req: Request, env: Env, con: ConRow) {
   await requireAdmin(req, env, con);
-  const { results } = await env.DB.prepare('SELECT key_hash, label, created_ms, key_enc FROM orga_keys WHERE con_id = ? ORDER BY created_ms').bind(con.id).all<{ key_hash: string; label: string; created_ms: number; key_enc: string | null }>();
-  return json({ keys: results.map(k => ({ id: k.key_hash.slice(0, 16), label: k.label, createdMs: k.created_ms, viewable: !!k.key_enc })) });
+  const { results } = await env.DB.prepare('SELECT key_hash, label, created_ms, key_enc, printed FROM orga_keys WHERE con_id = ? ORDER BY created_ms').bind(con.id).all<{ key_hash: string; label: string; created_ms: number; key_enc: string | null; printed: number }>();
+  return json({ keys: results.map(k => ({ id: k.key_hash.slice(0, 16), label: k.label, createdMs: k.created_ms, viewable: !!k.key_enc, printed: !!k.printed })) });
 }
 /** Admin: einen vergebenen Orga-Link wieder anzeigen (nur Links, die seit dem Update verschlüsselt mitgespeichert sind). */
 export async function showOrgaKey(req: Request, env: Env, con: ConRow) {
@@ -67,11 +67,11 @@ export async function showOrgaKey(req: Request, env: Env, con: ConRow) {
 /** Neuer Orga-Link; der Schlüssel wird nur jetzt einmal angezeigt. */
 export async function createOrgaKey(req: Request, env: Env, con: ConRow) {
   await requireAdmin(req, env, con);
-  const label = line((await readBody(req)).label, 40, 'eine Bezeichnung', false);
+  const b = await readBody(req), label = line(b.label, 40, 'eine Bezeichnung', false);
   const key = randomToken(24);
   // zusätzlich verschlüsselt, damit der Admin den Link später wieder anzeigen kann (ohne Einrichtungscode: nur Prüfwert)
   const enc = await sealSecret(env.SETUP_CODE, key, 'orga-link').catch(() => null);
-  await env.DB.prepare('INSERT INTO orga_keys (key_hash, con_id, label, created_ms, key_enc) VALUES (?, ?, ?, ?, ?)').bind(await sha256Hex(key), con.id, label, Date.now(), enc).run();
+  await env.DB.prepare('INSERT INTO orga_keys (key_hash, con_id, label, created_ms, key_enc, printed) VALUES (?, ?, ?, ?, ?, ?)').bind(await sha256Hex(key), con.id, label, Date.now(), enc, b.printed === true ? 1 : 0).run(); // printed: steckt im QR-Code der gedruckten Orga-Hinweise
   return json({ key }, 201);
 }
 /** Orga-Link sperren; laufende Orga-Sitzungen dieser Con enden mit. */

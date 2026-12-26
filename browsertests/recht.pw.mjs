@@ -80,25 +80,24 @@ test('Land & Recht: Überweisung und weitere Zahlungswege je Land; „Entwurf, n
   }
 });
 
-test('Pauschalreise: Jugendherberge spricht dagegen, Kreuzfahrt dafür, jede Antwort zeigt echte Fragen, in jedem Land', async ({ open }) => {
+// je Land ein eigener Test: mit iPhone-Technik auf GitHub reicht die Zeit nicht für alle vier nacheinander
+for (const [land, exempt] of [['DE', ['occasional', 'nonprofit', 'closed']], ['AT', ['occasional', 'nonprofit', 'closed']], ['GB', ['occasional', 'nonprofit', 'closed']], ['CH', ['occasional']]]) test(`Pauschalreise (${land}): Jugendherberge spricht dagegen, Kreuzfahrt dafür, jede Antwort zeigt echte Fragen`, async ({ open }) => {
   const slug = await eigene();
-  for (const [land, exempt] of [['DE', ['occasional', 'nonprofit', 'closed']], ['AT', ['occasional', 'nonprofit', 'closed']], ['GB', ['occasional', 'nonprofit', 'closed']], ['CH', ['occasional']]]) {
-    const p = await open('admin', '/logo.svg');
-    await p.route('**/api/sprache.js*', async r => { const a = await r.fetch(); await r.fulfill({ response: a, body: (await a.text()).replace(/CV_LAND="[A-Z]{2}"/, 'CV_LAND="' + land + '"') }); });
-    await p.goto('/c/' + slug + '/verwaltung#rechtliches');
-    const card = p.locator('.card', { has: p.locator('h3', { hasText: 'Pauschalreise' }) }), opt = key => card.locator('.seg', { has: p.locator('input[name=travel-' + key + ']') });
-    const say = (key, yes) => opt(key).locator('label', { hasText: yes ? 'Ja' : 'Nein' }).click();
-    const ok = async t => { await expect(card.locator('.note').first()).toContainText(t); await expect(card).not.toContainText('[object'); await expect(card).not.toContainText('undefined'); };
-    // Jugendherberge: eigene Anreise, kein festes Programm
-    await say('stay', true); await ok('übrigen Fragen'); await say('transport', false); await ok('übrigen Fragen'); await say('extras', false); await ok('einzige Reiseleistung'); await expect(opt('occasional')).toHaveCount(0);
-    // Extras als Nebensache, dann als Hauptsache
-    await say('extras', true); await ok('übrigen Fragen'); await say('major', false); await ok('nur Nebensache'); await say('major', true); await ok('übrigen Fragen');
-    // Schiff: Die Frage nach Extras entfällt
-    await say('transport', true); await expect(opt('extras')).toHaveCount(0); await ok('übrigen Fragen');
-    for (const k of exempt) { await ok('übrigen Fragen'); await say(k, true); }
-    await ok('Spricht gegen die Pflichten'); await say(exempt.at(-1), false); await ok('zwei verschiedene Reiseleistungen');
-    // Tagesfahrt ohne Übernachtung
-    await say('stay', false); await say('extras', true); await say('major', true); await say('short', true); await ok('Kurze Tagesreisen');
-    await clean(p); await p.close();
-  }
+  const p = await open('admin', '/logo.svg');
+  await p.route('**/api/sprache.js*', async r => { const a = await r.fetch(); await r.fulfill({ response: a, body: (await a.text()).replace(/CV_LAND="[A-Z]{2}"/, 'CV_LAND="' + land + '"') }); });
+  await p.goto('/c/' + slug + '/verwaltung#rechtliches');
+  const card = p.locator('.card', { has: p.locator('h3', { hasText: 'Pauschalreise' }) }), opt = key => card.locator('.seg', { has: p.locator('input[name=travel-' + key + ']') });
+  const say = (key, yes) => opt(key).locator('label', { hasText: yes ? 'Ja' : 'Nein' }).click();
+  const ok = async t => { await expect(card.locator('.note').first()).toContainText(t); await expect(card).not.toContainText('[object'); await expect(card).not.toContainText('undefined'); };
+  // Jugendherberge: eigene Anreise, kein festes Programm
+  await say('stay', true); await ok('übrigen Fragen'); await say('transport', false); await ok('übrigen Fragen'); await say('extras', false); await ok('einzige Reiseleistung'); await expect(opt('occasional')).toHaveCount(0);
+  // Extras als Nebensache, dann als Hauptsache
+  await say('extras', true); await ok('übrigen Fragen'); await say('major', false); await ok('nur Nebensache'); await say('major', true); await ok('übrigen Fragen');
+  // Schiff: Die Frage nach Extras entfällt
+  await say('transport', true); await expect(opt('extras')).toHaveCount(0); await ok('übrigen Fragen');
+  for (const k of exempt) { await ok('übrigen Fragen'); await say(k, true); }
+  await ok('Spricht gegen die Pflichten'); await say(exempt.at(-1), false); await ok('zwei verschiedene Reiseleistungen');
+  // Tagesfahrt ohne Übernachtung
+  await say('stay', false); await say('extras', true); await say('major', true); await say('short', true); await ok('Kurze Tagesreisen');
+  await clean(p); await p.close();
 });

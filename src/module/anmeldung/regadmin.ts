@@ -7,7 +7,7 @@ import { plain } from '../../richtext';
 import { keepPaymentsStmt } from '../../zahlungen';
 import { guarded } from '../../folge';
 import type { Env } from '../../env';
-import { signupPolls } from '../essen/meals';
+import { presentDays, signupPolls } from '../essen/meals';
 import { accountsOfCon, failedAccess, kickAccess, revokeAccessStmts } from '../konten/accounts';
 import { deleteCookStmt } from '../selbstversorger/cooking';
 import { mailCfg as mailReady } from '../../mail';
@@ -41,7 +41,7 @@ const STATUS = ['pending', 'confirmed', 'waitlist', 'ghost', 'cancelled'] as con
 interface Reg { id: string; ref_no: number; email: string; status: string; note: string; orga_note: string; amount: number; amount_override: number | null;
   paid_ms: number | null; paid_amount: number | null; invite_ok: number; created_ms: number; updated_ms: number; status_ms: number; access_sent_ms?: number | null; helper?: number; waived?: number; invite_id?: string | null; refund_ms?: number | null; refund_amount?: number | null; cancel_free?: number | null; wait_sort?: number | null }
 interface Per { id: string; registration_id: string; sort: number; first_name: string; last_name: string; nickname: string; email: string | null; stay: string; days: string;
-  lodging_type_id: string | null; lodging_id: string | null; meals: number; diet: string; allergies: string; roommate_wish: string; checked_in_ms: number | null; person_id: string | null; minor: number; guardian: string; gender: string; smoker: string; meal_answers: string; tariff_id: string; helper: number }
+  lodging_type_id: string | null; lodging_id: string | null; meals: number; diet: string; allergies: string; roommate_wish: string; room_group: number; checked_in_ms: number | null; person_id: string | null; minor: number; guardian: string; gender: string; smoker: string; meal_answers: string; tariff_id: string; helper: number }
 
 async function loadAll(env: Env, con: ConRow) {
   const [regs, pers, types, rooms, board] = await Promise.all([
@@ -68,7 +68,7 @@ export async function regList(req: Request, env: Env, con: ConRow) {
   const person = (p: Per) => ({
     id: p.id, firstName: p.first_name, lastName: p.last_name, nickname: p.nickname, email: p.email, stay: p.stay, days: JSON.parse(p.days || '[]'),
     lodgingTypeId: p.lodging_type_id, typeName: p.lodging_type_id ? typeName.get(p.lodging_type_id) || '' : '', lodgingId: p.lodging_id, roomLabel: p.lodging_id ? roomLabel.get(p.lodging_id) || '' : '',
-    meals: !!p.meals, diet: p.diet, allergies: p.allergies, roommateWish: p.roommate_wish, checkedInMs: p.checked_in_ms, minor: !!p.minor, guardian: p.guardian || '',
+    meals: !!p.meals, diet: p.diet, allergies: p.allergies, roommateWish: p.roommate_wish, roomGroup: p.room_group || 0, checkedInMs: p.checked_in_ms, minor: !!p.minor, guardian: p.guardian || '',
     gender: p.gender || '', smoker: p.smoker || '', mealAnswers: JSON.parse(p.meal_answers || '{}'),
     // Tarif: id und Name (gelöschter Tarif: „(gelöscht)“ – der Betrag bleibt, wie er war)
     helper: !!p.helper, // zahlt nichts; r.helper = alle Personen der Anmeldung
@@ -422,6 +422,7 @@ const wishParts = (w: string) => w.split(/[,;/&+]|\bund\b|\bmit\b|\boder\b/i).ma
  * Vorschlag: Wer noch kein Zimmer hat (bestätigt, Übernachtung), kommt in ein Zimmer – Personen derselben Anmeldung und
  * gegenseitig/einseitig gewünschte Zimmerpartner zusammen, in die gebuchte Zimmerart (ohne Zimmerwahl: irgendeine),
  * bevorzugt zu schon eingeteilten Wunschpartnern, sonst in das Zimmer, das am knappsten passt. Wer nicht passt, steht unter „offen“.
+ * Zimmeraufteilung innerhalb einer Anmeldung (room_group): gleiche Zahl möglichst zusammen, verschiedene Zahlen nie in ein Zimmer.
  */
 export async function roomProposal(req: Request, env: Env, con: ConRow) {
   await requireOrga(req, env, con);
@@ -447,13 +448,54 @@ export async function roomProposal(req: Request, env: Env, con: ConRow) {
   const parent = new Map(people.map(p => [p.id, p.id]));
   const root = (x: string): string => { let r = x; while (parent.get(r) !== r) r = parent.get(r)!; parent.set(x, r); return r; };
   const join = (a: string, b: string) => { const ra = root(a), rb = root(b); if (ra !== rb) parent.set(ra, rb); };
-  // Verbindungen mit Gewicht: gleiche Anmeldung 3, eigener Wunsch 2, Wunsch eines anderen an mich 1
+  // Kind unter 18 mit Aufsichtsperson aus derselben Anmeldung: gehören immer in ein Zimmer („Aufsichtseinheit“)
+  const guardianOf = new Map<string, string>(); // Kind → Aufsichtsperson
+  for (const kid of people) {
+    if (!kid.minor || !kid.guardian.trim()) continue;
+    const q = k(kid.guardian), mates = people.filter(x => x.id !== kid.id && x.registration_id === kid.registration_id && !x.minor);
+    const hit = mates.filter(x => k(full(x)) === q || (x.nickname && k(x.nickname) === q));
+    const one = hit.length ? hit : mates.filter(x => k(x.first_name) === q || (k(full(x)).startsWith(q) && q.startsWith(k(x.first_name))));
+    if (one.length === 1) { guardianOf.set(kid.id, one[0].id); }
+  }
+  // Zimmeraufteilung: wirksam ist beim Kind die Angabe der Aufsichtsperson – die beiden bleiben ohnehin zusammen
+  const byId = new Map(people.map(p => [p.id, p]));
+  const headOf = (p: Per) => guardianOf.get(p.id) || p.id;
+  const groupOf = (p: Per) => byId.get(headOf(p))?.room_group || 0;
+  /** „Getrennt“ gewünscht: gleiche Anmeldung, beide mit Angabe, verschiedene Zimmer – so hart wie das Geschlecht. */
+  const apart = (a: Per, b: Per) => { if (a.registration_id !== b.registration_id) return false; const x = groupOf(a), y = groupOf(b); return !!x && !!y && x !== y; };
+  /** „Zusammen“ gewünscht: gleiche Angabe (Aufsicht und Kind allein zählen nur, wenn beide sie selbst angegeben haben). */
+  const together = (a: Per, b: Per) => a.id !== b.id && a.registration_id === b.registration_id && !!groupOf(a) && groupOf(a) === groupOf(b) && (headOf(a) !== headOf(b) || a.room_group === b.room_group);
+  // Hat eine Anmeldung zwei oder mehr Zimmer angegeben, schließt sich „egal“ nur dem (bisher) kleinsten an
+  const side = new Map<string, number>();
+  for (const id of new Set(people.map(p => p.registration_id))) {
+    const mine = people.filter(p => p.registration_id === id), size = new Map<number, number>();
+    for (const p of mine) if (groupOf(p)) size.set(groupOf(p), (size.get(groupOf(p)) || 0) + 1);
+    if (size.size < 2) continue;
+    for (const p of mine) if (groupOf(p)) side.set(p.id, groupOf(p));
+    for (const p of mine.filter(x => !groupOf(x) && !guardianOf.has(x.id))) {
+      const to = [...size].sort((a, b) => a[1] - b[1] || a[0] - b[0])[0][0], unit = mine.filter(x => headOf(x) === p.id);
+      for (const x of unit) side.set(x.id, to);
+      size.set(to, size.get(to)! + unit.length);
+    }
+  }
+  // Verbindungen mit Gewicht: Aufsicht 6, gemeinsames Zimmer 5, gleiche Anmeldung 3, eigener Wunsch 2, Wunsch eines anderen an mich 1
   const why = new Map<string, string>(), wished = new Map<string, string>(), edges = new Map<string, { id: string; w: number }[]>(people.map(p => [p.id, []]));
   const link = (a: string, b: string, wa: number, wb: number) => { join(a, b); edges.get(a)!.push({ id: b, w: wa }); edges.get(b)!.push({ id: a, w: wb }); };
-  for (const p of people) for (const q of people) if (p.id < q.id && p.registration_id === q.registration_id) { link(p.id, q.id, 3, 3); why.set(p.id, SAME); why.set(q.id, SAME); }
+  const TOGETHER = tt('gemeinsames Zimmer gewünscht'), separated = new Map<string, string>();
+  for (const p of people) for (const q of people) if (p.id < q.id && p.registration_id === q.registration_id) {
+    if (apart(p, q) || side.get(p.id) !== side.get(q.id)) continue;
+    const w = together(p, q) ? 5 : 3;
+    link(p.id, q.id, w, w);
+    for (const x of [p, q]) if (why.get(x.id) !== TOGETHER) why.set(x.id, w === 5 ? TOGETHER : SAME);
+  }
+  // wer nur eine Trennung angegeben hat
+  for (const p of people) {
+    const others = people.filter(q => apart(p, q));
+    if (others.length && !people.some(q => together(p, q))) { separated.set(p.id, tt('getrennt von {*} gewünscht', others.map(full).join(', '))); why.set(p.id, separated.get(p.id)!); }
+  }
   for (const p of people) for (const part of wishParts(p.roommate_wish || '')) {
     const hits = find(part).filter(q => q.id !== p.id);
-    if (hits.length === 1) { link(p.id, hits[0].id, 2, 1); why.set(p.id, tt('Wunsch: {*}', full(hits[0]))); wished.set(p.id, hits[0].id); if (!why.has(hits[0].id)) { why.set(hits[0].id, tt('Wunsch von {*}', full(p))); wished.set(hits[0].id, p.id); } }
+    if (hits.length === 1 && !apart(p, hits[0])) { link(p.id, hits[0].id, 2, 1); why.set(p.id, tt('Wunsch: {*}', full(hits[0]))); wished.set(p.id, hits[0].id); if (!why.has(hits[0].id)) { why.set(hits[0].id, tt('Wunsch von {*}', full(p))); wished.set(hits[0].id, p.id); } }
   }
   // Zimmerwunsch nach jemandem, der noch nicht bestätigt ist (Warteliste, noch offen): sein Bett möglichst freihalten und das sagen
   const unconfirmed = d.pers.filter(p => ['waitlist', 'pending'].includes(status.get(p.registration_id) || '') && p.stay === 'night');
@@ -470,15 +512,7 @@ export async function roomProposal(req: Request, env: Env, con: ConRow) {
     const hit = findWaiting(part).filter(q => q.id !== p.id);
     if (hit.length === 1) waiting.set(p.id, [...(waiting.get(p.id) || []), hit[0]]);
   }
-  // Kind unter 18 mit Aufsichtsperson aus derselben Anmeldung: gehören immer in ein Zimmer („Aufsichtseinheit“)
-  const guardianOf = new Map<string, string>(); // Kind → Aufsichtsperson
-  for (const kid of people) {
-    if (!kid.minor || !kid.guardian.trim()) continue;
-    const q = k(kid.guardian), mates = people.filter(x => x.id !== kid.id && x.registration_id === kid.registration_id && !x.minor);
-    const hit = mates.filter(x => k(full(x)) === q || (x.nickname && k(x.nickname) === q));
-    const one = hit.length ? hit : mates.filter(x => k(x.first_name) === q || (k(full(x)).startsWith(q) && q.startsWith(k(x.first_name))));
-    if (one.length === 1) { guardianOf.set(kid.id, one[0].id); link(kid.id, one[0].id, 6, 6); }
-  }
+  for (const [kid, head] of guardianOf) link(kid, head, 6, 6);
   /** Die Aufsichtseinheit, zu der jemand gehört (Aufsichtsperson mit ihren Kindern), sonst nur er selbst – nur aus den Übergebenen. */
   const unitOf = (p: Per, among: Per[]) => {
     const head = guardianOf.get(p.id) || p.id;
@@ -503,6 +537,10 @@ export async function roomProposal(req: Request, env: Env, con: ConRow) {
       for (const p of ps) if (p[key]) there.add(p[key]);
       return there.size > 1 ? 1 : 0;
     };
+    /** Wohnt dort jemand, von dem die Person getrennt sein möchte? */
+    const clash = (r: RoomInfo, p: Per) => inRoom.get(r.id)!.some(o => apart(p, o));
+    /** Dürfen alle zusammen in dieses Zimmer (auch untereinander keine gewünschte Trennung)? */
+    const allowed = (r: RoomInfo, ps: Per[]) => !ps.some(p => clash(r, p) || ps.some(q => apart(p, q)));
     const out: { personId: string; lodgingId: string; reason: string; note?: string }[] = [], open: { personId: string; reason: string }[] = [];
     // große Gruppen zuerst, damit sie zusammen bleiben
     // bei gleicher Größe zuerst Gruppen aus gemeinsamen Anmeldungen (Familien gehören zusammen, Wünsche sind „nur“ Wünsche);
@@ -540,15 +578,25 @@ export async function roomProposal(req: Request, env: Env, con: ConRow) {
       // 0) Kind, dessen Aufsichtsperson schon ein Zimmer hat: kommt dazu (auch über die übliche Belegung hinaus, bis zur Bettenzahl im Zimmer)
       for (const kid of rest.filter(x => guardianOf.has(x.id) && roomOf.has(guardianOf.get(x.id)!))) {
         const r = rooms.find(x => x.id === roomOf.get(guardianOf.get(kid.id)!))!;
-        if (r.max - r.used > 0 && ok(r)) { place(kid, r, why.get(kid.id) || tt('bei der Aufsichtsperson'), r.used > r.beds ? tt('Kind bei der Aufsichtsperson ({*}/{*} belegt, {*} Betten im Zimmer)', r.used, r.beds, r.max) : tt('Kind bei der Aufsichtsperson')); rest = rest.filter(x => x.id !== kid.id); }
+        if (r.max - r.used > 0 && ok(r) && !clash(r, kid)) { place(kid, r, why.get(kid.id) || tt('bei der Aufsichtsperson'), r.used > r.beds ? tt('Kind bei der Aufsichtsperson ({*}/{*} belegt, {*} Betten im Zimmer)', r.used, r.beds, r.max) : tt('Kind bei der Aufsichtsperson')); rest = rest.filter(x => x.id !== kid.id); }
       }
       // 1) zu schon eingeteilten Gruppenmitgliedern (Wunschpartner im Zimmer) – der Wunsch geht vor
       for (const rid of new Set(g.map(p => roomOf.get(p.id)).filter(Boolean) as string[])) {
         const r = rooms.find(x => x.id === rid)!;
-        while (rest.length && free(r) > 0 && ok(r)) { const p = rest.shift()!; place(p, r, why.get(p.id) || tt('zum Wunschpartner')); }
+        for (const p of [...rest]) {
+          if (free(r) <= 0 || !ok(r)) break;
+          if (!rest.includes(p)) continue; // kam schon mit seiner Aufsichtsperson bzw. seinem Kind dazu
+          // Aufsichtsperson und Kind nur gemeinsam; gemeinsames Zimmer gewünscht und noch keiner davon hier: nicht einzeln dazusetzen, wenn nicht alle Platz haben
+          const unit = unitOf(p, rest), bundle = rest.filter(x => unit.includes(x) || together(p, x));
+          const room = unit.length > 1 ? r.max - r.used : free(r); // für ein Kind darf es wie in Schritt 0 ein Zusatzbett sein
+          if (clash(r, p) || unit.length > room || (bundle.length > room && !inRoom.get(r.id)!.some(o => together(p, o)))) continue;
+          for (const x of unit) place(x, r, why.get(x.id) || tt('zum Wunschpartner'));
+          if (unit.length > 1 && r.used > r.beds) for (const x of out.slice(-unit.length)) x.note = [tt('Aufsichtsperson und Kind bleiben zusammen') + ' (' + tt('{*}/{*} belegt, {*} Betten im Zimmer', r.used, r.beds, r.max) + ')', x.note].filter(Boolean).join(' – ');
+          rest = rest.filter(x => !unit.includes(x));
+        }
       }
       // 2) ganze Gruppe in ein Zimmer: nie gemischtes Geschlecht, möglichst gleiches Rauchen, dann das knappste
-      const fit = rooms.filter(r => ok(r) && free(r) >= rest.length && !mixes(r, rest, 'gender', members))
+      const fit = rooms.filter(r => ok(r) && free(r) >= rest.length && !mixes(r, rest, 'gender', members) && allowed(r, rest))
         .sort((a, b) => (free(a) < rest.length + waits.length ? 1 : 0) - (free(b) < rest.length + waits.length ? 1 : 0)
           || mixes(a, rest, 'smoker', members, true) - mixes(b, rest, 'smoker', members, true) || free(a) - free(b) || a.used - b.used || a.max - b.max)[0]; // bei Gleichstand das kleinere Zimmer: Familienzimmer bleiben für Familien frei
       if (rest.length && fit) {
@@ -562,7 +610,7 @@ export async function roomProposal(req: Request, env: Env, con: ConRow) {
       const kernel = new Set(rest.filter(p => p.minor || [...guardianOf.values()].includes(p.id)).map(p => p.id));
       const fam = rest.length > 1 && new Set(rest.map(p => p.registration_id)).size === 1 && rest.some(p => p.minor) && rest.filter(p => !kernel.has(p.id)).length <= 1;
       if (fam) {
-        const famFit = rooms.filter(r => ok(r) && r.max - r.used >= rest.length && !mixes(r, rest, 'gender', members))
+        const famFit = rooms.filter(r => ok(r) && r.max - r.used >= rest.length && !mixes(r, rest, 'gender', members) && allowed(r, rest))
           .sort((a, b) => (a.used > 0 ? 1 : 0) - (b.used > 0 ? 1 : 0) || b.max - a.max || mixes(a, rest, 'smoker', members, true) - mixes(b, rest, 'smoker', members, true))[0]; // am liebsten ein leeres Familienzimmer (die meisten Betten)
         if (famFit) {
           for (const p of rest) place(p, famFit, why.get(p.id) || tt('zusammen'));
@@ -576,13 +624,27 @@ export async function roomProposal(req: Request, env: Env, con: ConRow) {
       const skipped: Per[] = [];
       let cur: RoomInfo | undefined;
       const done = new Set<string>();
-      for (const p of rest) {
+      // Wer sich ein gemeinsames Zimmer wünscht, kommt zuerst dran (die größten Wünsche voran)
+      const wanted = (p: Per) => rest.filter(x => together(p, x)).length;
+      for (const p of [...rest].sort((a, b) => wanted(b) - wanted(a))) {
         if (done.has(p.id)) continue;
+        // alle mit demselben Wunsch (samt Aufsicht und Kind) als Einheit in ein Zimmer mit genug freien Betten – sonst einzeln
+        const bundle = rest.filter(x => !done.has(x.id) && (x.id === p.id || together(p, x)));
+        const all = rest.filter(x => !done.has(x.id) && bundle.some(y => headOf(x) === headOf(y)));
+        if (bundle.length > 1 && all.length > unitOf(p, rest).length) {
+          const can = (x: RoomInfo) => ok(x) && free(x) >= all.length && !mixes(x, all, 'gender', members) && allowed(x, all);
+          const r = cur && can(cur) ? cur : rooms.filter(can).sort((a, b) => mixes(a, all, 'smoker', members, true) - mixes(b, all, 'smoker', members, true) || free(a) - free(b) || a.max - b.max)[0];
+          if (r) {
+            cur = r;
+            for (const x of all) { done.add(x.id); place(x, r, why.get(x.id) || tt('zusammen')); }
+            continue;
+          }
+        }
         const u = unitOf(p, rest).filter(x => !done.has(x.id));
         for (const x of u) done.add(x.id);
         if (u.length > 1) {
           // Aufsichtsperson mit Kind/Kindern: nie trennen – erst in ein Zimmer mit genug freien Betten, sonst bis zur Bettenzahl im Zimmer
-          const can = (x: RoomInfo, cap: number) => ok(x) && cap >= u.length && !mixes(x, u, 'gender', members);
+          const can = (x: RoomInfo, cap: number) => ok(x) && cap >= u.length && !mixes(x, u, 'gender', members) && allowed(x, u);
           let r = cur && can(cur, free(cur)) ? cur : rooms.filter(x => can(x, free(x)))
             .sort((a, b) => mixes(a, u, 'smoker', members, true) - mixes(b, u, 'smoker', members, true) || free(b) - free(a) || a.max - b.max)[0];
           if (!r) r = rooms.filter(x => can(x, x.max - x.used)).sort((a, b) => a.used - b.used || b.max - a.max)[0];
@@ -596,7 +658,7 @@ export async function roomProposal(req: Request, env: Env, con: ConRow) {
         // Allein untergebracht: die selbst gebuchte Zimmerart, nicht die der Gruppe – außer direkt Verbundene sind schon im angefangenen Zimmer
         const own = (x: RoomInfo) => s.roomChoice === false || !p.lodging_type_id ? ok(x) : x.type_id === p.lodging_type_id;
         const linked = (x: RoomInfo) => inRoom.get(x.id)!.some(o => edges.get(p.id)!.some(e => e.id === o.id));
-        const r = cur && free(cur) > 0 && !mixes(cur, [p], 'gender', members) && (own(cur) || linked(cur)) ? cur : rooms.filter(x => own(x) && free(x) > 0 && !mixes(x, [p], 'gender', members))
+        const r = cur && free(cur) > 0 && !mixes(cur, [p], 'gender', members) && !clash(cur, p) && (own(cur) || linked(cur)) ? cur : rooms.filter(x => own(x) && free(x) > 0 && !mixes(x, [p], 'gender', members) && !clash(x, p))
           .sort((a, b) => mixes(a, [p], 'smoker', members, true) - mixes(b, [p], 'smoker', members, true) || free(b) - free(a) || a.max - b.max)[0];
         cur = r || cur;
         if (r) place(p, r, (why.get(p.id) ? why.get(p.id) + ' – ' + tt('Gruppe passte in kein Zimmer zusammen') : tt('freies Bett')) + (mixes(r, [p], 'smoker', members) ? ' ' + tt('(Rauchen gemischt)') : ''), '');
@@ -605,6 +667,11 @@ export async function roomProposal(req: Request, env: Env, con: ConRow) {
       const typeName = type ? '„' + (d.types.find(t => t.id === type)?.name || tt('der Zimmerart')) + '“' : '';
       for (const p of skipped) {
         const anyBed = rooms.some(x => ok(x) && free(x) > 0);
+        // Lag es an der gewünschten Trennung? Dann die Namen derer nennen, in deren Zimmern sonst Platz wäre
+        const u = unitOf(p, skipped);
+        const blockers = [...new Set(rooms.filter(x => ok(x) && (u.length > 1 ? x.max - x.used >= u.length : free(x) > 0) && !mixes(x, u, 'gender', members))
+          .flatMap(x => inRoom.get(x.id)!.filter(o => u.some(q => apart(q, o)))).map(full))];
+        if (blockers.length) { open.push({ personId: p.id, reason: tt('möchte nicht mit {*} in ein Zimmer, sonst ist kein passendes Bett frei – bitte von Hand entscheiden', blockers.join(', ')) }); continue; }
         open.push({ personId: p.id, reason: anyBed ? (typeName ? tt('freie Betten nur in Zimmern mit anderem Geschlecht ({*}) – bitte von Hand entscheiden', typeName) : tt('freie Betten nur in Zimmern mit anderem Geschlecht – bitte von Hand entscheiden'))
           : (typeName ? tt('kein freies Bett mehr in {*}', typeName) : tt('kein freies Bett mehr')) });
       }
@@ -615,12 +682,19 @@ export async function roomProposal(req: Request, env: Env, con: ConRow) {
   if (res.open.length) { const alt = allocate(false); if (alt.open.length < res.open.length) res = alt; }
   const { out, open } = res;
   // „gleiche Anmeldung“ unterscheidbar machen: mit wem (im selben Zimmer) und welche Anmeldenummer
-  const regNo = new Map(d.regs.map(r => [r.id, refOf(s.refPrefix, r.ref_no)])), byId = new Map(people.map(p => [p.id, p]));
+  const regNo = new Map(d.regs.map(r => [r.id, refOf(s.refPrefix, r.ref_no)]));
   const roomNow = new Map(people.filter(p => p.lodging_id).map(p => [p.id, p.lodging_id!]));
   for (const x of out) roomNow.set(x.personId, x.lodgingId);
   for (const x of out) {
-    if (why.get(x.personId) !== SAME) continue;
-    const p = byId.get(x.personId)!, mates = people.filter(q => q.id !== p.id && q.registration_id === p.registration_id);
+    const p = byId.get(x.personId)!;
+    if (why.get(p.id) === separated.get(p.id) && separated.has(p.id)) x.reason = why.get(p.id)!; // ohne „Gruppe passte nicht“: die Trennung war gewollt
+    // gemeinsames Zimmer: wer ist wirklich dabei, wer fehlt?
+    const wishedFor = people.filter(q => together(p, q)), missing = wishedFor.filter(q => roomNow.get(q.id) !== x.lodgingId);
+    const missed = missing.length ? tt('gemeinsames Zimmer gewünscht, passte aber nicht: ohne {*}', missing.map(full).join(', ')) : '';
+    if (why.get(p.id) === TOGETHER) x.reason = missed || tt('gemeinsames Zimmer gewünscht mit {*}', wishedFor.map(full).join(', '));
+    else if (missed) x.reason += ' – ' + missed;
+    if (why.get(p.id) !== SAME) continue;
+    const mates = people.filter(q => q.id !== p.id && q.registration_id === p.registration_id && side.get(q.id) === side.get(p.id) && !apart(p, q));
     const here = mates.filter(q => roomNow.get(q.id) === x.lodgingId).map(full), split = here.length < mates.length;
     x.reason = tt('gleiche Anmeldung {*}', regNo.get(p.registration_id)!) + (here.length ? ' ' + tt('mit {*}', here.join(', ')) : '') + (split ? ' – ' + (here.length ? tt('Gruppe passte nicht in ein Zimmer') : tt('Gruppe passte nicht in ein Zimmer, hier ohne die Übrigen der Anmeldung')) : '');
   }
@@ -759,6 +833,19 @@ export function coveredMeals(p: { stay: string; days: string[] }, offered: (d: s
   }
   return out;
 }
+/** Einstellung „Volle Tage zählen“ (Essen › Küche). Wirkt nur, wenn die Anmeldung Essen anbietet. */
+const countsFullDays = (con: ConRow) => (settingsOf(con) as unknown as { mealCount?: string }).mealCount === 'days';
+/** Volle Tage: Wer an einem Tag da ist, bekommt jede angebotene Mahlzeit dieses Tages – auch am An- und Abreisetag. */
+export const fullDayMeals = (p: { stay: string; days: string[] }, offered: (d: string, m: KMeal) => boolean): [string, KMeal][] =>
+  [...presentDays(p)].sort().flatMap(d => KITCHEN_MEALS.filter(m => offered(d, m)).map(m => [d, m] as [string, KMeal]));
+/** Admin: genau nach An- und Abreise zählen oder in vollen Tagen. */
+export async function setKitchenCount(req: Request, env: Env, con: ConRow) {
+  if (!(await requireOrga(req, env, con)).admin) fail(403, 'Wie die Küche zählt, stellt nur ein Admin ein.');
+  const b = await readBody(req); if (typeof b.full !== 'boolean') fail(400, 'Bitte wählen, wie gezählt werden soll.');
+  if (b.full && !(await loadRegSettings(env, con)).meals.offered) fail(409, 'Volle Tage zählen geht nur, wenn die Anmeldung Essen anbietet.');
+  await env.DB.batch([env.DB.prepare(`UPDATE cons SET settings = ${b.full ? "json_set(COALESCE(NULLIF(settings, ''), '{}'), '$.mealCount', 'days')" : "json_remove(COALESCE(NULLIF(settings, ''), '{}'), '$.mealCount')"} WHERE id = ?`).bind(con.id), bump(env, con.id)]);
+  return json({ ok: true, fullDays: b.full });
+}
 /** Orga: Zählung für die Küche. */
 export async function kitchen(req: Request, env: Env, con: ConRow) {
   await requireOrga(req, env, con);
@@ -769,34 +856,47 @@ export async function kitchen(req: Request, env: Env, con: ConRow) {
 /** Zählung aus der Anmeldung (bestätigt, mit Essen) plus aktive Essensabfragen, ohne doppelt zu zählen. words: Namen der Person, um sie im Freitext zu verdecken. */
 export async function kitchenData(env: Env, con: ConRow, lang: Lang) {
   const [s, d] = await Promise.all([loadRegSettings(env, con), loadAll(env, con)]);
-  const plan = mealPlanOf(con), offered = (day: string, m: KMeal) => (plan[day] || []).includes(m);
-  type Cell = { total: number; normal: number; veg: number; vegan: number; poll: number };
+  const plan = mealPlanOf(con), offered = (day: string, m: KMeal) => (plan[day] || []).includes(m), full = s.meals.offered && countsFullDays(con);
+  // no: hat bei der Essensfrage „Nein“ gesagt, open: noch keine Antwort (beides nur beim Zählen in vollen Tagen)
+  type Cell = { total: number; normal: number; veg: number; vegan: number; poll: number; no: number; open: number };
+  const zero: Cell = { total: 0, normal: 0, veg: 0, vegan: 0, poll: 0, no: 0, open: 0 };
   const cells = new Map<string, Cell>(), covered = new Set<string>(), eating = new Map<string, Set<string>>(), eaters = new Set<string>();
+  const cell = (k: string) => { if (!cells.has(k)) cells.set(k, { ...zero }); return cells.get(k)!; };
   const add = (day: string, m: string, diet: string, poll: boolean, who: string) => {
     eaters.add(who); if (!eating.has(day + '|' + m)) eating.set(day + '|' + m, new Set()); eating.get(day + '|' + m)!.add(who);
-    const k = day + '|' + m; if (!cells.has(k)) cells.set(k, { total: 0, normal: 0, veg: 0, vegan: 0, poll: 0 });
-    const c = cells.get(k)!; c.total++; c[(diet === 'veg' || diet === 'vegan' ? diet : 'normal') as 'normal' | 'veg' | 'vegan']++; if (poll) c.poll++;
+    const c = cell(day + '|' + m); c.total++; c[(diet === 'veg' || diet === 'vegan' ? diet : 'normal') as 'normal' | 'veg' | 'vegan']++; if (poll) c.poll++;
   };
   const status = new Map(d.regs.map(r => [r.id, r.status]));
+  // Essensfrage bei der Anmeldung: welche Mahlzeiten sie betrifft und was jemand dazu gesagt hat (eine Zusage genügt)
+  const sq = await signupPolls(env, con, true), slotOf = new Map(sq.flatMap(q => q.slots.map(x => [x.id, x] as const)));
+  const slotMeals = (sl: { day: string; meal: string }) => sl.meal === 'ganztag' ? KITCHEN_MEALS.filter(m => offered(sl.day, m)) : [sl.meal as KMeal];
+  const asked = new Set([...slotOf.values()].flatMap(sl => slotMeals(sl).map(m => sl.day + '|' + m)));
+  const said = (p: { meal_answers: string }) => {
+    const out = new Map<string, boolean>();
+    for (const [id, yes] of Object.entries(JSON.parse(p.meal_answers || '{}') as Record<string, boolean>)) { const sl = slotOf.get(id); if (sl) for (const m of slotMeals(sl)) out.set(sl.day + '|' + m, !!out.get(sl.day + '|' + m) || yes); }
+    return out;
+  };
+  const mealsFor = (p: { stay: string; days: string }) => (full ? fullDayMeals : coveredMeals)({ stay: p.stay, days: JSON.parse(p.days || '[]') }, offered);
   if (s.meals.offered) for (const p of d.pers) {
     if (status.get(p.registration_id) !== 'confirmed') continue;
     const rule = mealRule(s, p.stay as 'day' | 'night');
     if (!(rule === 'required' || (rule === 'optional' && p.meals))) continue;
-    for (const [day, m] of coveredMeals({ stay: p.stay, days: JSON.parse(p.days || '[]') }, offered)) {
+    const ans = full ? said(p) : null;
+    for (const [day, m] of mealsFor(p)) {
+      const key = day + '|' + m;
+      if (ans) { if (ans.get(key) === false) { cell(key).no++; continue; } if (asked.has(key) && !ans.has(key)) cell(key).open++; }
       add(day, m, p.diet, false, p.person_id || p.id);
-      if (p.person_id) covered.add(p.person_id + '|' + day + '|' + m);
+      if (p.person_id) covered.add(p.person_id + '|' + key);
     }
   }
-  // Essensfrage bei der Anmeldung: „isst mit“ zählt, wenn die Anmeldung diese Mahlzeit nicht schon abdeckt
-  const sq = await signupPolls(env, con, true), slotOf = new Map(sq.flatMap(q => q.slots.map(x => [x.id, x] as const)));
+  // „isst mit“ bei der Essensfrage zählt, wenn die Anmeldung diese Mahlzeit nicht schon abdeckt
   if (slotOf.size) for (const p of d.pers) {
     if (status.get(p.registration_id) !== 'confirmed') continue;
     const own = new Set(s.meals.offered && (mealRule(s, p.stay as 'day' | 'night') === 'required' || (mealRule(s, p.stay as 'day' | 'night') === 'optional' && p.meals))
-      ? coveredMeals({ stay: p.stay, days: JSON.parse(p.days || '[]') }, offered).map(([dd, m]) => dd + '|' + m) : []);
+      ? mealsFor(p).map(([dd, m]) => dd + '|' + m) : []);
     for (const [id, yes] of Object.entries(JSON.parse(p.meal_answers || '{}') as Record<string, boolean>)) {
       const sl = slotOf.get(id); if (!yes || !sl) continue;
-      const ms = sl.meal === 'ganztag' ? KITCHEN_MEALS.filter(m => offered(sl.day, m)) : [sl.meal as KMeal];
-      for (const m of ms) {
+      for (const m of slotMeals(sl)) {
         if (own.has(sl.day + '|' + m)) continue;
         own.add(sl.day + '|' + m); add(sl.day, m, s.meals.offered ? p.diet : 'normal', true, p.person_id || p.id);
         if (p.person_id) covered.add(p.person_id + '|' + sl.day + '|' + m);
@@ -807,11 +907,11 @@ export async function kitchenData(env: Env, con: ConRow, lang: Lang) {
     `SELECT s.day, s.meal, s.poll_id, c.person_id, coalesce(e.diet, 'normal') AS diet FROM meal_choices c JOIN meal_slots s ON s.id = c.slot_id
      JOIN meal_polls m ON m.id = s.poll_id LEFT JOIN meal_entries e ON e.poll_id = s.poll_id AND e.person_id = c.person_id
      WHERE m.con_id = ? AND m.active = 1`).bind(con.id).all<{ day: string; meal: string; poll_id: string; person_id: string; diet: string }>();
-  for (const c of choices) {
-    const ms = c.meal === 'ganztag' ? KITCHEN_MEALS.filter(m => offered(c.day, m)) : [c.meal as KMeal];
-    for (const m of ms) if (!covered.has(c.person_id + '|' + c.day + '|' + m)) add(c.day, m, c.diet, true, c.person_id);
+  // Volle Tage: Essensabfragen der Pinnwand zählen nicht. Wer nur dort steht, fehlt also – das nennt die Oberfläche
+  const pollOnly = full ? new Set(choices.map(c => c.person_id).filter(w => !eaters.has(w))).size : 0;
+  if (!full) for (const c of choices) {
+    for (const m of slotMeals(c)) if (!covered.has(c.person_id + '|' + c.day + '|' + m)) add(c.day, m, c.diet, true, c.person_id);
   }
-  const zero = { total: 0, normal: 0, veg: 0, vegan: 0, poll: 0 };
   // Allergien: aus bestätigten Anmeldungen und aus Hinweisen in aktiven Essensabfragen – für die Küche gut sichtbar
   const loc = dateLocale(lang), longCon = Date.parse(con.last_day) - Date.parse(con.first_day) >= 7 * 864e5,
     wd = (x: string) => new Date(x + 'T12:00:00Z').toLocaleDateString(loc, { weekday: 'short', ...(longCon ? { day: 'numeric', month: 'numeric' } as const : {}), timeZone: 'UTC' }); // über eine Woche: Wochentage kommen doppelt vor
@@ -843,12 +943,12 @@ export async function kitchenData(env: Env, con: ConRow, lang: Lang) {
   }
   const { results: pollDiets } = await env.DB.prepare(`SELECT DISTINCT p.id, p.name, e.diet FROM meal_entries e JOIN meal_polls m ON m.id = e.poll_id JOIN people p ON p.id = e.person_id
      WHERE m.con_id = ? AND m.active = 1 AND e.diet IN ('veg', 'vegan')`).bind(con.id).all<{ id: string; name: string; diet: 'veg' | 'vegan' }>();
-  for (const x of pollDiets) if (!dietKey.has(x.id)) diets.push({ who: x.id, name: x.name, diet: x.diet, when: pollDays(x.id), info: t('aus der Essensabfrage', lang) });
+  for (const x of pollDiets) if (!dietKey.has(x.id) && (!full || eaters.has(x.id))) diets.push({ who: x.id, name: x.name, diet: x.diet, when: pollDays(x.id), info: t('aus der Essensabfrage', lang) });
   diets.sort((a, b) => a.diet.localeCompare(b.diet) || a.name.localeCompare(b.name, 'de'));
   // special: wer mit Allergie oder vegetarisch/vegan bei genau dieser Mahlzeit mitisst (Kennungen wie in allergies/diets)
   const marked = new Set([...allergies, ...diets].map(x => x.who));
   return {
-    planSet: !!(settingsOf(con) as unknown as { mealPlan?: unknown }).mealPlan, regMeals: s.meals.offered, eaters: eaters.size, allergies, diets,
+    planSet: !!(settingsOf(con) as unknown as { mealPlan?: unknown }).mealPlan, regMeals: s.meals.offered, fullDays: full, pollOnly, eaters: eaters.size, allergies, diets,
     days: range(con).days.map(x => ({ date: x.date, meals: KITCHEN_MEALS.map(m => ({ meal: m, offered: offered(x.date, m), ...(cells.get(x.date + '|' + m) || zero),
       special: [...(eating.get(x.date + '|' + m) || [])].filter(w => marked.has(w)) })) })),
   };
@@ -880,12 +980,12 @@ export async function regCsv(req: Request, env: Env, con: ConRow) {
   const DI: Record<string, string> = { normal: '', veg: 'vegetarisch', vegan: 'vegan' };
   const esc = (v: unknown) => { let t = String(v ?? ''); if (/^[=+\-@]/.test(t)) t = "'" + t; return /[;"\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
   const rows = [['Nummer', 'Status', 'Angemeldet am', 'Vorname', 'Nachname', 'Nickname', 'E-Mail', 'Art', 'Tage/Nächte', 'Zimmerart', 'Zimmer', 'Essen', 'Ernährung', 'Allergien',
-    'Zimmerwunsch', 'Geschlecht', 'Rauchen', ...(s.tariffs?.length || d.pers.some(p => p.tariff_id) ? ['Tarif'] : []), ...qSlots.map(x => x.label), 'Unter 18', 'Aufsichtsperson', 'Helfer (ohne Kosten)', 'Betrag Anmeldung (' + currency() + ')', 'Bezahlt', 'Bemerkung', 'Orga-Bemerkung', 'Einladungen ok']];
+    'Zimmerwunsch', 'Zimmeraufteilung', 'Geschlecht', 'Rauchen', ...(s.tariffs?.length || d.pers.some(p => p.tariff_id) ? ['Tarif'] : []), ...qSlots.map(x => x.label), 'Unter 18', 'Aufsichtsperson', 'Helfer (ohne Kosten)', 'Betrag Anmeldung (' + currency() + ')', 'Bezahlt', 'Bemerkung', 'Orga-Bemerkung', 'Einladungen ok']];
   for (const p of d.pers) {
     const r = reg.get(p.registration_id)!, first = p.sort === 0;
     rows.push([refOf(s.refPrefix, r.ref_no), ST[r.status] || r.status, whenText(r.created_ms, con.time_zone), p.first_name, p.last_name, p.nickname, p.email || (first ? r.email : ''),
       p.stay === 'night' ? 'Übernachtung' : 'Tagesgast', JSON.parse(p.days).join(', '), p.lodging_type_id ? typeName.get(p.lodging_type_id) || '' : '', p.lodging_id ? roomLabel.get(p.lodging_id) || '' : '',
-      p.meals ? 'ja' : 'nein', DI[p.diet] ?? p.diet, p.allergies, p.roommate_wish, GENDER[p.gender] || '', SMOKER[p.smoker] || '', ...(s.tariffs?.length || d.pers.some(p => p.tariff_id) ? [p.tariff_id ? (s.tariffs || []).find(t => t.id === p.tariff_id)?.label || '(gelöschter Tarif)' : ''] : []), ...qSlots.map(x => { const v = (JSON.parse(p.meal_answers || '{}') as Record<string, boolean>)[x.id]; return v === true ? 'ja' : v === false ? 'nein' : ''; }), p.minor ? 'ja' : '', p.guardian, p.helper ? 'ja' : '',
+      p.meals ? 'ja' : 'nein', DI[p.diet] ?? p.diet, p.allergies, p.roommate_wish, p.room_group ? String.fromCharCode(64 + p.room_group) : '', GENDER[p.gender] || '', SMOKER[p.smoker] || '', ...(s.tariffs?.length || d.pers.some(p => p.tariff_id) ? [p.tariff_id ? (s.tariffs || []).find(t => t.id === p.tariff_id)?.label || '(gelöschter Tarif)' : ''] : []), ...qSlots.map(x => { const v = (JSON.parse(p.meal_answers || '{}') as Record<string, boolean>)[x.id]; return v === true ? 'ja' : v === false ? 'nein' : ''; }), p.minor ? 'ja' : '', p.guardian, p.helper ? 'ja' : '',
       first ? ((r.amount_override ?? r.amount) / 100).toFixed(2).replace('.', ',') : '', first ? (r.paid_ms ? (openAmount(r) ? 'teilweise' : 'ja') : 'nein') : '', first ? r.note : '', first ? r.orga_note : '', first ? (r.invite_ok ? 'ja' : 'nein') : '']);
   }
   const csv = '﻿' + rows.map(r => r.map(esc).join(';')).join('\r\n') + '\r\n';

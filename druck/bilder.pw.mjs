@@ -32,7 +32,8 @@ const BILDER = [
   ['anmeldungen', 'admin', V + 'anmeldungen', PC, null, { h: 620 }],
   ['zusage', 'admin', V + 'anmeldungen', PC, async p => { await p.locator('main input[type=checkbox]').nth(1).check(); await p.getByRole('button', { name: /^(Zusage|Accept)/ }).first().click(); }, { h: 700, dlg: 1 }],
   ['zimmerplan', 'admin', V + 'zimmerplan', PC, null, { h: 600 }],
-  ['kueche', 'admin', V + 'kueche', PC, null, { h: 560 }],
+  ['kueche', 'admin', V + 'kueche', PC, null, { h: 760 }],
+  ['essensabfragen', 'admin', V + 'essensabfragen', PC, null, { h: 600 }],
   ['essensplan', 'admin', V + 'essensplan', PC, null, { h: 560 }],
   ['rezepte', 'admin', V + 'rezepte', PC, null, { h: 560 }],
   ['personen', 'admin', V + 'personen', PC, null, { h: 480 }],
@@ -57,6 +58,11 @@ const BILDER = [
   ['h-markt', 'person', '/c/demo', HD, async p => { await auf('open-games')(p); await p.waitForTimeout(500); await auf('tab-market')(p); }],
   ['h-infos', 'person', '/c/demo', HD, auf('open-infos')],
   ['h-anmeldung', 'gast', '/c/demo/anmeldung', HD],
+  ['h-zimmerwahl', 'gast', '/c/demo/anmeldung', HD, async p => {
+    await p.locator('[data-k=email]').fill('tina@example.org');
+    for (const [i, first] of ['Tina', 'Max', 'Lea'].entries()) { if (i) await p.locator('button', { hasText: /Begleitperson hinzufügen|companion/ }).first().click(); const x = p.locator('.person').nth(i); await x.locator('[data-k=first]').fill(first); await x.locator('[data-k=last]').fill('Beispiel'); }
+    await p.locator('.reg-next').click(); await p.locator('#rooms-card input[value=split]').check(); const s = p.locator('#rooms-card select'); await s.nth(0).selectOption('1'); await s.nth(1).selectOption('1');
+    await p.evaluate(() => { document.getElementById('rooms-card').scrollIntoView(); scrollBy(0, -90); }); }],
   ['h-meine', 'gast', meine, HD, p => p.evaluate(() => { document.querySelector('.pay-ways').closest('.card').scrollIntoView(); scrollBy(0, -70); })],
   ['h-ankunft', 'admin', V + 'ankunft', HD],
   ['h-kueche', 'gast', kueche, HD],
