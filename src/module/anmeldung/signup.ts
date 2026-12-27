@@ -23,6 +23,7 @@ import { type CostType, type RegSettings, addedTax, euro, loadRegSettings, mealR
 import { type SignupPoll, presentDays, signupPolls } from '../essen/meals';
 import { type CookSettings, cookSettings, deleteCookStmt, modeOf, offerText, setEntryStmts } from '../selbstversorger/cooking';
 import { daysText } from '../../tage';
+import { ownChanges } from './buchung';
 import { legalMail, payWayText, travelInfo, withdrawText } from './recht';
 import { amountLinks, payWays, transferOn } from '../../zahlwege';
 import { dateLocale } from '../../land';
@@ -283,19 +284,21 @@ function formIn(b: Record<string, unknown>, s: RegSettings, con: ConRow, types: 
   const billing = modulesOf(con).rechnung && s.payment !== false ? cleanBilling(b.billing) : undefined;
   return { email, persons, note: multiline(b.note, 1000), inviteOk: b.inviteOk === true, billing };
 }
-/** Reicht der Platz? Sonst Warteliste (bei neuer Anmeldung) bzw. Fehler (beim Ändern einer bestätigten). */
-export function fits(s: RegSettings, types: Map<string, TypeRow>, use: Usage, persons: PersonIn[]) {
+/** Reicht der Platz? Sonst Warteliste (bei neuer Anmeldung) bzw. Fehler (beim Ändern einer bestätigten).
+ * had: bisherige Personen beim Ändern – hat die Orga bewusst überbucht, geht alles, was nicht mehr Platz braucht als vorher. */
+export function fits(s: RegSettings, types: Map<string, TypeRow>, use: Usage, persons: PersonIn[], had: PersonIn[] = []) {
+  const hadNight = had.filter(p => p.stay === 'night'), hadDay = (d: string) => had.filter(p => p.stay === 'day' && p.days.includes(d)).length;
   // Übernachtung: Betten je Zimmerart (mit Zimmerwahl) bzw. alle Betten zusammen (ohne Zimmerwahl)
   const need = new Map<string, number>();
   for (const p of persons) if (p.stay === 'night' && p.lodgingTypeId) need.set(p.lodgingTypeId, (need.get(p.lodgingTypeId) || 0) + 1);
-  for (const [t, n] of need) { if ((use.byType.get(t) || 0) + n > (types.get(t)?.capacity || 0)) return false; }
+  for (const [t, n] of need) { if (n > hadNight.filter(p => p.lodgingTypeId === t).length && (use.byType.get(t) || 0) + n > (types.get(t)?.capacity || 0)) return false; }
   const nights = persons.filter(p => p.stay === 'night').length;
-  if (nights && use.nights + nights > allBeds(types)) return false;
+  if (nights > hadNight.length && use.nights + nights > allBeds(types)) return false;
   // Tagesgäste: je Tag höchstens maxDayGuests
   if (s.maxDayGuests !== null) {
     const add = new Map<string, number>();
     for (const p of persons) if (p.stay === 'day') for (const d of p.days) add.set(d, (add.get(d) || 0) + 1);
-    for (const [d, n] of add) if ((use.byDay.get(d) || 0) + n > s.maxDayGuests) return false;
+    for (const [d, n] of add) if (n > hadDay(d) && (use.byDay.get(d) || 0) + n > s.maxDayGuests) return false;
   }
   return true;
 }
@@ -307,6 +310,9 @@ const allFull = (s: RegSettings, types: TypeRow[], use: Usage, days: string[]) =
   (!s.overnight || nightsFull(s, types, use))
   && (!s.dayGuests || (s.maxDayGuests !== null && days.every(d => (use.byDay.get(d) || 0) >= s.maxDayGuests!)));
 const OVERBOOKED_MSG = 'Es tut uns leid: Die Con ist ausgebucht, und auch die Warteliste ist voll. Eine Anmeldung ist deshalb nicht mehr möglich.';
+/** Nur diese Auswahl passt nicht mehr (z. B. zu dritt bei zwei freien Plätzen) – die Con selbst ist noch nicht ausgebucht. */
+const noFitMsg = (persons: number) => persons > 1 ? 'Für ' + persons + ' Personen reicht der Platz in eurer Auswahl nicht mehr, und auch die Warteliste ist voll. Mit weniger Personen, einer anderen Zimmerart oder anderen Tagen kann es noch klappen.'
+  : 'Deine Auswahl ist ausgebucht, und auch die Warteliste ist voll. Bitte wähle etwas anderes oder schau später noch einmal vorbei.';
 /** Plätze automatisch: Ist auch die Warteliste voll (bzw. gibt es keine), geht keine Anmeldung mehr. */
 const waitlistFull = (s: RegSettings, use: Usage, add = 0) => s.maxWaitlist !== null && use.waiting + add > s.maxWaitlist;
 
@@ -410,7 +416,7 @@ export async function contractText(env: Env, con: ConRow, regId: string, origin:
   return 'Deine Anmeldung ' + keep(v.ref) + ':\n' + peopleLines(con, v, L) + '\nGesamtpreis: ' + keep(euroL(v.amount, L)) + (legal ? '\n\n' + keep(legal) : '');
 }
 
-async function confirmMail(env: Env, con: ConRow, reg: RegRow, token: string, origin: string, kind: 'neu' | 'link' | 'geaendert' | 'storniert', L: Lang = 'de') {
+async function confirmMail(env: Env, con: ConRow, reg: RegRow, token: string, origin: string, kind: 'neu' | 'link' | 'geaendert' | 'storniert', L: Lang = 'de', changes: string[] = []) {
   if (!(await mailCfg(env)) || (await mailBudget(env)) <= 0) return false;
   // Feste Sätze werden beim Versand übersetzt (sendMail … L); keep(…) = Inhalt von Menschen, bleibt wie er ist
   const v = await view(env, con, reg, origin), link = origin + '/c/' + con.slug + '/anmeldung#t=' + token, cn = keep(con.name);
@@ -437,9 +443,9 @@ async function confirmMail(env: Env, con: ConRow, reg: RegRow, token: string, or
   const head = kind === 'link' ? 'hier ist dein Link zu deiner Anmeldung.' : kind === 'geaendert' ? 'deine Anmeldung wurde geändert.' : 'danke für deine Anmeldung!';
   // Neu und noch nicht entschieden: reine Eingangsbestätigung – ohne Link und ohne Zahlungsinfos
   const plain = kind === 'neu' && v.status === 'pending';
-  const body = (qr: boolean) => 'Hallo ' + keep(v.persons[0].firstName) + ',\n\n' + head + '\n\n' + st + '\n\nAnmeldung ' + v.ref + ':\n' + people + (plain ? '' : pay(qr) +
+  const body = (qr: boolean) => 'Hallo ' + keep(v.persons[0].firstName) + ',\n\n' + head + (changes.length ? '\n\nDas ist neu:\n' + changes.map(x => '• ' + keep(x)).join('\n') : '') + '\n\n' + st + '\n\nAnmeldung ' + v.ref + ':\n' + people + (plain ? '' : pay(qr) +
     '\n\nAnsehen, ändern oder stornieren (bis ' + v.editUntilText + '):\n' + link + '\n\nDiesen Link bitte nicht weitergeben – wer ihn hat, kann die Anmeldung ändern.');
-  try { await sendWithImage(env, reg.email, (kind === 'link' ? 'Deine Anmeldung – ' : plain ? 'Anmeldung eingegangen – ' : 'Anmeldung ' + v.ref + ' – ') + cn, body, L, plain ? null : image); return true; }
+  try { await sendWithImage(env, reg.email, (kind === 'link' ? 'Deine Anmeldung – ' : plain ? 'Anmeldung eingegangen – ' : 'Anmeldung ' + v.ref + (kind === 'geaendert' ? ' geändert – ' : ' – ')) + cn, body, L, plain ? null : image); return true; }
   catch (e) { console.error('mail', e); return false; }
 }
 const later = (env: Env, job: Promise<unknown>) => { if (env.CTX) env.CTX.waitUntil(job); else return job; };
@@ -523,7 +529,10 @@ export async function signup(req: Request, env: Env, con: ConRow) {
     }
     const use = await usage(env, con);
     const status = s.admission === 'orga' ? 'pending' : fits(s, types, use, f.persons) ? 'confirmed' : 'waitlist';
-    if (status === 'waitlist' && !orga && waitlistFull(s, use, f.persons.length)) fail(409, OVERBOOKED_MSG, { overbooked: true });
+    if (status === 'waitlist' && !orga && waitlistFull(s, use, f.persons.length)) {
+      if (waitlistFull(s, use, 1) && allFull(s, [...types.values()], use, range(con).days.map(d => d.date))) fail(409, OVERBOOKED_MSG, { overbooked: true });
+      fail(409, noFitMsg(f.persons.length));
+    }
     const id = crypto.randomUUID(), token = randomToken(), now = Date.now(), pids = f.persons.map(() => crypto.randomUUID());
     // Über eine Helfer-Einladung angemeldet: Die eingeladene Person (steht im Formular zuerst) ist kostenlos dabei, Begleitpersonen zahlen normal.
     // Gilt nur mit dem Einladungslink dieser Con, nur für eine Anmeldung.
@@ -591,7 +600,7 @@ export async function myRegistration(req: Request, env: Env, con: ConRow) {
 export async function updateRegistration(req: Request, env: Env, con: ConRow) {
   const body = await readBody(req);
   let counted = false; // bei einem zweiten Anlauf (jemand speicherte gleichzeitig) nicht noch einmal zählen
-  const { reg, added, left, mails, old: before, names } = await guarded(env, con.id, BUSY, async guard => {
+  const { reg, added, left, mails, old: before, names, changes } = await guarded(env, con.id, BUSY, async guard => {
     const reg = await regOf(req, env, con), s0 = await loadRegSettings(env, con), w = windowOf(s0, con);
     if (reg.status === 'cancelled') fail(409, 'Diese Anmeldung ist storniert.');
     if (Date.now() >= w.editUntil) fail(403, 'Ändern geht nicht mehr – bitte wende dich an die Orga.');
@@ -624,9 +633,9 @@ export async function updateRegistration(req: Request, env: Env, con: ConRow) {
     const gone = old.filter(o => !keptIds.has(o.id) && o.person_id).map(o => o.person_id!);
     const added = f.persons.some(p => !(p.id && byId.has(p.id)));
     if (reg.status === 'waitlist' && f.persons.length > old.length && waitlistFull(s, await usage(env, con, reg.id), f.persons.length))
-      fail(409, OVERBOOKED_MSG, { overbooked: true });
+      fail(409, 'Die Warteliste ist voll, weitere Personen passen nicht mehr dazu. Eure Anmeldung bleibt, wie sie war.');
     // Bestätigte Anmeldung: Platz und Betten müssen weiter reichen (ohne die eigene Belegung gerechnet)
-    if (reg.status === 'confirmed' && !fits(s, types, await usage(env, con, reg.id), keepNights ? f.persons.filter(p => p.stay !== 'night') : f.persons))
+    if (reg.status === 'confirmed' && !fits(s, types, await usage(env, con, reg.id), keepNights ? f.persons.filter(p => p.stay !== 'night') : f.persons, old.map(toIn)))
       fail(409, 'Dafür ist kein Platz mehr frei (Personenzahl oder Zimmerart). Bitte wende dich an die Orga.');
     // Ist der Platz schon sicher, geht an jede neue Adresse gleich eine Zugangs-Mail. Begrenzt je Tag – sonst ließen sich darüber
     // beliebig viele Mails an Fremde schicken und das Tageskontingent aller aufbrauchen
@@ -653,7 +662,8 @@ export async function updateRegistration(req: Request, env: Env, con: ConRow) {
       ...old.filter(o => !pids.includes(o.id)).map(o => env.DB.prepare('DELETE FROM cook_entries WHERE con_id = ? AND who = ?').bind(con.id, 'r:' + o.id)),
       ...f.persons.flatMap((p, i) => (p.cookSet || []).flatMap(c => setEntryStmts(env, con, 'r:' + pids[i], boardNameOf(p.firstName, p.lastName), c.day, c.meal, c.kind, c.text))),
     ]);
-    return { reg, added, left: gone.length, mails, old, names: f.persons.map((p, i) => ({ id: pids[i], first: p.firstName, last: p.lastName })) };
+    const changes = ownChanges(old.map(toIn), f.persons.map((p, i) => ({ ...p, id: pids[i] })), [reg.email, f.email], [(reg.note || '') !== (f.note || '') && 'Bemerkung an die Orga', f.billing !== undefined && (reg.billing || '') !== f.billing && 'Rechnungsadresse', !!reg.invite_ok !== f.inviteOk && (f.inviteOk ? 'Einladungen zu künftigen Cons: ja' : 'Einladungen zu künftigen Cons: nein')].filter((x): x is string => !!x), { types, mealsOn: s.meals.offered || old.some(o => !!o.meals), pay: s.payment !== false }, await langOf(req, env));
+    return { reg, added, left: gone.length, mails, old, changes, names: f.persons.map((p, i) => ({ id: pids[i], first: p.firstName, last: p.lastName })) };
   });
   if (left) await reauthLive(env, [con.id]); // Pinnwand-Zugang endet: Live-Verbindungen neu prüfen
   await followNames(env, con, before, names, reg.email);
@@ -661,8 +671,8 @@ export async function updateRegistration(req: Request, env: Env, con: ConRow) {
   if ((added || moved) && reg.status === 'confirmed') kickAccess(env, new URL(req.url).origin); // Zugang der neuen Person gleich schicken
   const fresh = (await env.DB.prepare('SELECT * FROM registrations WHERE id = ?').bind(reg.id).first<RegRow>())!;
   // Bestätigung mit dem neuen Stand – höchstens eine je Stunde und Anmeldung, damit mehrmaliges Speichern das Postfach nicht füllt
-  const once = await env.DB.prepare('INSERT INTO lockouts (key, fails, locked_until, last_ms) VALUES (?1, 1, 0, ?2) ON CONFLICT(key) DO UPDATE SET last_ms = ?2 WHERE last_ms < ?2 - 3600000').bind('reg-changed:' + reg.id, Date.now()).run().catch(() => null);
-  if (once?.meta.changes) later(env, confirmMail(env, con, fresh, req.headers.get('x-reg') || '', new URL(req.url).origin, 'geaendert', await langOf(req, env)));
+  const once = !changes.length ? null : await env.DB.prepare('INSERT INTO lockouts (key, fails, locked_until, last_ms) VALUES (?1, 1, 0, ?2) ON CONFLICT(key) DO UPDATE SET last_ms = ?2 WHERE last_ms < ?2 - 3600000').bind('reg-changed:' + reg.id, Date.now()).run().catch(() => null);
+  if (once?.meta.changes) later(env, confirmMail(env, con, fresh, req.headers.get('x-reg') || '', new URL(req.url).origin, 'geaendert', await langOf(req, env), changes));
   return json(await view(env, con, fresh, new URL(req.url).origin, await langOf(req, env)));
 }
 

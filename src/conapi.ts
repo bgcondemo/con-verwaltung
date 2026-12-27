@@ -347,7 +347,7 @@ async function route(req: Request, env: Env, url: URL, con: ConRow, rest: string
   if (m && req.method === 'POST') return accessReset(req, env, con, m[1]);
   if (rest === 'orga/anmeldung/papierkorb' && req.method === 'GET') { await requireOrga(req, env, con); return trashList(env, con); }
   m = rest.match(/^orga\/anmeldung\/papierkorb\/([0-9a-f-]{36})\/(zurueck|loeschen)$/);
-  if (m && req.method === 'POST') { await requireOrga(req, env, con); return (m[2] === 'zurueck' ? trashRestore : trashErase)(env, con, m[1]); }
+  if (m && req.method === 'POST') { await requireOrga(req, env, con); return m[2] === 'zurueck' ? trashRestore(req, env, con, m[1]) : trashErase(env, con, m[1]); }
   m = rest.match(/^orga\/anmeldung\/reg\/([0-9a-f-]{36})\/eingang$/);
   if (m && req.method === 'POST') return bankBook(req, env, con, m[1]);
   m = rest.match(/^orga\/anmeldung\/reg\/([0-9a-f-]{36})(\/delete)?$/);

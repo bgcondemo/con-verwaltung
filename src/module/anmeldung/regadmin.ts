@@ -228,7 +228,7 @@ export async function regUpdate(req: Request, env: Env, con: ConRow, id: string)
           if (returned > 0) stmts.push(...await returnedStmts(env, con, reg, Math.min(returned, paid), reg.paid_ms, reg.refund_ms, now, await taxSplitOf(env, con, reg.id)));
           stmts.push(env.DB.prepare('UPDATE registrations SET paid_ms = ?, paid_amount = ?, refund_ms = NULL, refund_amount = NULL WHERE id = ?')
             .bind(balance ? reg.paid_ms : null, balance || null, reg.id));
-        }
+        } else if (reg.refund_ms) stmts.push(env.DB.prepare('UPDATE registrations SET refund_ms = NULL, refund_amount = NULL WHERE id = ?').bind(reg.id)); // Rückzahlung ohne Zahlung (Altbestand): zählt nicht gegen eine neue Zahlung
       }
       // Storniert die Orga: gleiche Frist wie beim Selbststornieren (festgehalten); sonst gilt sie nicht mehr
       const free = st === 'cancelled' ? cancelFreeNow(cancelPolicy(await loadRegSettings(env, con), con), now) : null;
@@ -257,12 +257,17 @@ export async function regUpdate(req: Request, env: Env, con: ConRow, id: string)
     const details = JSON.stringify({ method: multiline(b.paymentMethod, 60), reference: multiline(b.paymentRef, 120), ...(received ? { received } : {}) });
     if (b.paid !== undefined || b.refunded !== undefined)
       stmts.push(env.DB.prepare('UPDATE registrations SET booking_details=? WHERE id=?').bind(details,reg.id));
+    // Eine vermerkte Rückzahlung bleibt nur stehen, solange mindestens so viel eingegangen ist – sonst zöge Gewinn & Verlust Geld ab, das nie da war
+    const backStays = !!reg.refund_ms && b.refunded === undefined && !(b.status !== undefined && b.status !== reg.status); // wieder zugesagt: oben schon abgeschlossen
     if (b.paid !== undefined) {
+      if (!b.paid && backStays) fail(409, 'Hier ist eine Rückzahlung vermerkt. Bitte zuerst bei „Zurückgezahlt“ den Haken wegnehmen, dann bei „Bezahlt“.');
       const amt = b.paidAmount === undefined || b.paidAmount === null || b.paidAmount === '' ? null : cents(b.paidAmount, 'Bezahlter Betrag');
       if (received && reg.paid_ms && (amt === null || amt === paidSoFar(reg))) { // nur das Datum berichtigen: geht bei genau einer Zahlung
         const { results } = await env.DB.prepare('SELECT registration_id, paid, paid_ms, recorded_ms, details FROM payment_events WHERE registration_id = ? ORDER BY seq').bind(reg.id).all<EventRow>();
         if (paymentParts(paidSoFar(reg), reg.paid_ms, results).length > 1) fail(409, 'Hier gab es mehrere Zahlungen – welches Datum soll sich ändern? Bitte „Bezahlt“ ausschalten und die Zahlungen einzeln neu erfassen.');
       }
+      const next = amt ?? (b.settle === true ? reg.amount_override ?? reg.amount : reg.paid_ms ? paidSoFar(reg) : null);
+      if (b.paid && backStays && reg.refund_amount != null && next !== null && next < reg.refund_amount) fail(400, 'Zurückgezahlt sind schon ' + euro(reg.refund_amount) + '. Weniger kann nicht eingegangen sein – bitte zuerst die Rückzahlung berichtigen.');
       // Ohne genannten Betrag: der schon gespeicherte, sonst der jetzige Betrag („settle“ = Nachzahlung erhalten: jetziger Betrag)
       stmts.push(b.paid ? env.DB.prepare('UPDATE registrations SET paid_ms = ?, paid_amount = COALESCE(?, ' + (b.settle === true ? '' : 'paid_amount, ') + 'amount_override, amount) WHERE id = ?').bind(!reg.paid_ms ? received ?? now : received === null ? reg.paid_ms : amt === null || amt === paidSoFar(reg) ? received : Math.min(reg.paid_ms, received), amt, reg.id)
         : env.DB.prepare('UPDATE registrations SET paid_ms = NULL, paid_amount = NULL WHERE id = ?').bind(reg.id));
@@ -283,6 +288,7 @@ export async function regUpdate(req: Request, env: Env, con: ConRow, id: string)
     // Rückzahlung nach Stornierung vermerken (überweisen muss die Orga selbst)
     if (b.refunded !== undefined) {
       if (b.refunded && (b.status ?? reg.status) !== 'cancelled') fail(400, 'Eine Rückzahlung gibt es nur bei stornierten Anmeldungen.');
+      if (b.refunded && !reg.paid_ms && b.paid !== true) fail(400, 'Hier ist keine Zahlung vermerkt – es gibt nichts zurückzuzahlen.');
       const amt = b.refundAmount === undefined || b.refundAmount === null || b.refundAmount === '' ? null : cents(b.refundAmount, 'Zurückgezahlter Betrag');
       if (b.refunded && reg.paid_ms && amt !== null && amt > paidSoFar(reg)) fail(400, 'Zurückgezahlt werden kann höchstens, was eingegangen ist: ' + euro(paidSoFar(reg)) + '.');
       const sent = b.refunded && b.refundedOn !== undefined && b.refundedOn !== '' ? receivedMs(b.refundedOn, con.time_zone, now) : null; // „Überwiesen am“
@@ -575,6 +581,13 @@ export async function roomProposal(req: Request, env: Env, con: ConRow) {
         }
       }
       let rest = order;
+      // 0a) Aufsichtsperson, deren Kind schon ein Zimmer hat (von Hand eingeteilt): kommt dazu, auch auf ein Zusatzbett – aber nur samt ihren übrigen Kindern
+      for (const p of [...rest]) {
+        const kid = g.find(x => guardianOf.get(x.id) === p.id && roomOf.has(x.id)), r = kid && rooms.find(x => x.id === roomOf.get(kid.id)), all = rest.filter(x => x === p || guardianOf.get(x.id) === p.id);
+        if (!r || r.max - r.used < all.length || !ok(r) || all.some(x => clash(r, x)) || mixes(r, all, 'gender', members)) continue;
+        for (const x of all) place(x, r, why.get(x.id) || tt('Aufsichtsperson und Kind bleiben zusammen'), r.used >= r.beds ? tt('{*}/{*} belegt, {*} Betten im Zimmer', r.used + 1, r.beds, r.max) : '');
+        rest = rest.filter(x => !all.includes(x));
+      }
       // 0) Kind, dessen Aufsichtsperson schon ein Zimmer hat: kommt dazu (auch über die übliche Belegung hinaus, bis zur Bettenzahl im Zimmer)
       for (const kid of rest.filter(x => guardianOf.has(x.id) && roomOf.has(guardianOf.get(x.id)!))) {
         const r = rooms.find(x => x.id === roomOf.get(guardianOf.get(kid.id)!))!;

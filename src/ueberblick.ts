@@ -9,6 +9,8 @@ import { loadRegSettings } from './module/anmeldung/registration';
 import { type Check, pruefeCon } from './pruefung';
 import { autoOf, doneMs, STEPS } from './purge';
 import { openCount } from './module/pinnwand/meldungen';
+// @ts-ignore – reines JavaScript-Modul, gemeinsam mit der Oberfläche
+import { arrivalState } from '../public/anwesenheit.js';
 
 /**
  * Orga-Cockpit (Plan 1): Zahlen für die Kacheln oben in der Verwaltung und „Zu erledigen“.
@@ -38,9 +40,11 @@ export async function overview(req: Request, env: Env, con: ConRow) {
       out.pay = { open: pay?.n || 0, sum: pay?.sum || 0 };
     }
     if (during) {
-      const a = await one<{ total: number; missing: number }>(`SELECT COUNT(*) AS total, SUM(CASE WHEN r.checked_in_ms IS NULL THEN 1 ELSE 0 END) AS missing
-        FROM registrants r JOIN registrations g ON g.id = r.registration_id WHERE r.con_id = ? AND g.status = 'confirmed'`);
-      out.arrival = { total: a?.total || 0, missing: a?.missing || 0 };
+      const people = (await env.DB.prepare(`SELECT r.stay, r.days, r.checked_in_ms FROM registrants r JOIN registrations g ON g.id = r.registration_id
+        WHERE r.con_id = ? AND g.status = 'confirmed'`).bind(con.id).all<{ stay: string; days: string; checked_in_ms: number | null }>()).results;
+      // „fehlt“ nur, wer heute erwartet wird – nicht, wer erst später kommt oder dessen Zeitraum vorbei ist
+      out.arrival = { total: people.length, here: people.filter(p => p.checked_in_ms).length,
+        missing: people.filter(p => !p.checked_in_ms && arrivalState({ stay: p.stay, days: JSON.parse(p.days || '[]') }, today) === 'due').length };
     }
   }
 

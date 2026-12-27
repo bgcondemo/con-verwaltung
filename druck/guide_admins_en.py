@@ -11,7 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_pdfs import (A4, BORDER, GOLD, GOLD_SOFT, GREEN, GREEN_DARK, GREEN_SOFT, H, M, MUTED, ROOT, SURFACE2, TEXT, W,  # noqa: E402
                         HexColor, Paragraph, canvas, header, logo_image, mm, para, rounded, style, white)
-from anleitung_teile import Bilder, pinnwand, updates  # noqa: E402
+from anleitung_teile import Bilder, leiste, pinnwand, updates  # noqa: E402
 from rechte import PLAY, ROLES, rights  # noqa: E402
 
 REPO = 'https://github.com/floppi77/con-verwaltung'
@@ -144,14 +144,15 @@ def build():
              'On the <b>start page</b> top right <b>“Admin”</b> – or on a board at the very bottom <b>“Admin sign-in”</b>. '
              'Username, password, code from the app. The device stays signed in for 30 days unless you sign out earlier.')
     y = step(y, 4, 'Finding your way',
-             'Every page has the same <b>bar</b> at the top: <b>Cons</b>, <b>Settings</b> and the selected con with <b>Management</b>, <b>Registrations</b> and <b>Board</b>. The con name switches cons; '
-             'on a phone, “Sign out” is there too. At the top of Management is the <b>Overview</b> (“To do” first, the figures below – tap to go there), '
+             'Every page has the same <b>bar</b> at the top; the next section explains it. At the top of Management is the <b>Overview</b> (“To do” first, the figures below – tap to go there), '
              'below it six groups – tap to open them (as a list on a phone).')
 
     y = B.breit(y - 3 * mm, 'ueberblick', 'The management of a con: groups on the left, the overview on the right. Each line under “To do” takes you straight to the right place.', 64 * mm)
     y = B.handys(y, [('h-verwaltung', 'Management on a phone', 'First the list of groups, one tap opens the section.'), ('h-admin', 'Board as an admin', 'The same bar, plus all tables for editing.'), ('h-ankunft', 'Arrival on a phone', 'Just tap the name, the room is next to it.')], .72)
 
     # ---------- Start page ----------
+    y = leiste(y, B, heading, text, table)
+
     y = heading(y, 'The start page')
     y = table(y, [
         ('Running and upcoming cons', 'Visible to everyone. Also <b>“+ New con”</b> up here.'),

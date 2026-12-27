@@ -13,7 +13,7 @@ it('Gelöscht und zurückgeholt: jede Zeile wie vorher, auch Zahlung, Link und P
   expect(del.status).toBe(200); expect((await zeilen(reg.id)).registrations).toEqual([]); expect((await call(C + 'anmeldung/meine', undefined, { reg: r.data.token })).status).toBe(404);
   const l = (await call(C + 'orga/anmeldung/papierkorb', undefined, T)).data.items; expect(l).toHaveLength(1); expect(l[0]).toMatchObject({ id: reg.id, persons: 2, byName: 'Admin' }); expect(l[0].label).toMatch(/· Bea/);
   expect(((await DB().prepare('SELECT COUNT(*) AS n FROM payment_records').first()) as any).n).toBe(1); // Nachweis, solange sie weg ist
-  const z = await call(C + 'orga/anmeldung/papierkorb/' + reg.id + '/zurueck', {}, T); expect(z.data).toEqual({ ok: true, confirmed: true, newRef: null });
+  const z = await call(C + 'orga/anmeldung/papierkorb/' + reg.id + '/zurueck', {}, T); expect(z.data).toEqual({ ok: true, confirmed: true, newRef: null, roomsFull: 0, warnings: [] });
   expect(await zeilen(reg.id)).toEqual(vorher); expect((await call(C + 'anmeldung/meine', undefined, { reg: r.data.token })).data.persons).toHaveLength(2);
   expect(((await DB().prepare('SELECT COUNT(*) AS n FROM payment_records').first()) as any).n).toBe(0);
   // Pinnwand-Zugang: beim Löschen beendet, danach wieder da

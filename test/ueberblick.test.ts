@@ -49,7 +49,7 @@ it('Überblick: Kacheln, Zu erledigen, nach der Con die offenen Löschschritte',
   expect(o.rooms).toEqual({ noRoom: 1, beds: 2, free: 2 });
   expect(o.polls).toEqual({ active: 1 });
   expect(o.tables).toEqual({ today: 1, seats: 4, players: 1 });
-  expect(o.arrival).toEqual({ total: 3, missing: 2 });
+  expect(o.arrival).toEqual({ total: 3, here: 1, missing: 2 });
   const todo = o.todo as { level: string; text: string; label: string }[];
   expect(todo.some(c => c.level === 'kritisch' && c.text === '2 Rundmails konnten nicht zugestellt werden.')).toBe(true);
   expect(todo.some(c => /Datenschutztext/.test(c.text))).toBe(true); // Prüfregeln aus der Vorabprüfung

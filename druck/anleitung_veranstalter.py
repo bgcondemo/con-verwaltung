@@ -11,7 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_pdfs import (A4, BORDER, GOLD, GOLD_SOFT, GREEN, GREEN_DARK, GREEN_SOFT, H, M, MUTED, ROOT, SURFACE2, TEXT, W,  # noqa: E402
                         HexColor, Paragraph, canvas, header, logo_image, mm, para, rounded, style, white)
-from anleitung_teile import Bilder, updates  # noqa: E402
+from anleitung_teile import Bilder, leiste, updates  # noqa: E402
 from rechte import PLAY, ROLES, rights  # noqa: E402
 
 REPO = 'https://github.com/floppi77/con-verwaltung'
@@ -192,6 +192,8 @@ def build():
              'für alle Angemeldeten: <b>Rundmail</b> – beide mit <b>Textbausteinen</b> zum Wiederverwenden und Platzhaltern wie {Vorname} oder {Con-Datum}.')
 
     # ---------- Teilnehmende, Konten, Pinnwand ----------
+    y = leiste(y, B, heading, text, table)
+
     y = heading(y, 'Teilnehmende, Konten und Pinnwand', 40 * mm)
     y = bullets(y, [
         '<b>Zugang per Mail:</b> Sobald eine Anmeldung <b>bezahlt</b> ist (kostenlose: sobald bestätigt), kommt automatisch eine Mail mit '

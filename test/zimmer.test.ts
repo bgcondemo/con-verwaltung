@@ -45,7 +45,7 @@ it('Plätze getrennt: Belegung je Zimmer (Mehrbettzimmer, von Hand mehr), Tagesg
   // Warteliste (1 Person) voll: keine Anmeldung mehr, mit Entschuldigung
   const over = await signup(C, 'w2@example.org', [person('Wanda', 'Warte', { stay: 'day', days: [day(31)] })]);
   expect(over.status).toBe(409);
-  expect(over.data.overbooked).toBe(true);
+  expect(over.data.overbooked).toBeUndefined(); // nur dieser Tag ist voll, an Tag 30 ist noch Platz
   expect(over.data.error).toMatch(/ausgebucht.*Warteliste ist voll/);
   const f = (await call(C + 'anmeldung')).data;
   expect(f).toMatchObject({ auto: true, nightsFull: true, waitlistFull: true, full: false }); // Tag 30 ist für Tagesgäste noch frei

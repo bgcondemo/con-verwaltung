@@ -91,7 +91,7 @@ const nameOf = (p: PersonIn) => p.firstName + ' ' + p.lastName + (p.nickname ? '
 type Ctx = { types: Map<string, TypeRow>; mealsOn: boolean; pay: boolean };
 const typeText = (c: Ctx, id: string | null, L: Lang) => (id && c.types.get(id)?.name) || tf('ohne Zimmerart', L);
 export const bookingText = (p: PersonIn, c: Ctx, L: Lang) => [p.stay === 'night' && p.lodgingTypeId ? typeText(c, p.lodgingTypeId, L) : '', stayText(p, L), c.mealsOn ? mealText(p, L) : '', p.helper ? tf(c.pay ? 'als Helfer kostenlos' : 'als Helfer', L) : ''].filter(Boolean).join(', ');
-function changesOf(old: PersonIn[], next: PersonIn[], mail: [string, string], c: Ctx, L: Lang): string[] {
+export function changesOf(old: PersonIn[], next: PersonIn[], mail: [string, string], c: Ctx, L: Lang): string[] {
   const out: string[] = [], byId = new Map(old.map(p => [p.id, p])), kept = new Set(next.map(p => p.id));
   if (mail[0] !== mail[1]) out.push(tf('E-Mail der Anmeldung: {*} → {*}', L, mail[0], mail[1]));
   for (const p of next) {
@@ -106,6 +106,26 @@ function changesOf(old: PersonIn[], next: PersonIn[], mail: [string, string], c:
   }
   for (const o of old) if (!kept.has(o.id)) out.push(tf('{*} ist nicht mehr dabei', L, nameOf(o)));
   return out;
+}
+
+/** „Zimmeraufteilung: Zimmer A: Tina, Max · Egal: Lea“ bzw. „Zimmeraufteilung: egal“ */
+function splitLine(persons: PersonIn[], L: Lang): string {
+  const night = persons.filter(p => p.stay === 'night'), used = [...new Set(night.map(p => p.roomGroup || 0))].sort((a, b) => (a || 9) - (b || 9));
+  if (!used.some(Boolean)) return tf('Zimmeraufteilung: egal', L);
+  return tf('Zimmeraufteilung: {*}', L, used.map(g => (g ? tf('Zimmer', L) + ' ' + String.fromCharCode(64 + g) : tf('Egal', L)) + ': ' + night.filter(p => (p.roomGroup || 0) === g).map(p => p.firstName).join(', ')).join(' · '));
+}
+/** Was Teilnehmende selbst geändert haben. other: Bezeichnungen, die für die ganze Anmeldung gelten (Bemerkung, Rechnungsadresse …). Persönliches (Allergien, Geschlecht, Rauchen, Wünsche) nur dem Namen nach, nie mit Inhalt – die Mail kann auch andere erreichen. */
+export function ownChanges(old: PersonIn[], next: PersonIn[], mail: [string, string], other: string[], c: Ctx, L: Lang): string[] {
+  const out = changesOf(old, next, mail, c, L), was = new Map(old.map(p => [p.id, p])), key = (p: PersonIn[]) => JSON.stringify(p.filter(x => x.stay === 'night' && was.has(x.id)).map(x => [x.id, x.roomGroup || 0]).sort());
+  const answers = (p: PersonIn) => JSON.stringify(Object.entries(p.mealAnswers || {}).sort());
+  if (key(old) !== key(next)) out.push(splitLine(next, L));
+  for (const p of next) {
+    const o = p.id ? was.get(p.id) : undefined; if (!o) continue;
+    const parts = [(o.allergies || '') !== (p.allergies || '') && 'Allergien', (o.roommateWish || '') !== (p.roommateWish || '') && 'Zimmerwunsch', o.gender !== p.gender && 'Geschlecht', o.smoker !== p.smoker && 'Rauchen',
+      (o.tariffId || '') !== (p.tariffId || '') && 'Tarif', answers(o) !== answers(p) && 'Antworten zu Mahlzeiten', (!o.minor !== !p.minor || (o.guardian || '') !== (p.guardian || '')) && 'Unter 18', (o.usernameWish || '') !== (p.usernameWish || '') && 'Benutzername'].filter((x): x is string => !!x);
+    if (parts.length) out.push(tf('{*} – geändert: {*}', L, nameOf(p), parts.map(x => tf(x, L)).join(', ')));
+  }
+  return [...out, ...other.map(x => tf(x, L))];
 }
 
 /** Vorbereiteter Text an die Person: was sich geändert hat, wie die Anmeldung jetzt aussieht und was zu zahlen ist. */

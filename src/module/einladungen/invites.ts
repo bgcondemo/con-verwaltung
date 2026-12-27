@@ -110,14 +110,15 @@ export async function inviteOverview(req: Request, env: Env, con: ConRow) {
     if (k?.n) sources.push({ slug: CONTACTS, name: 'Einladungsliste (aus gelöschten Cons)', firstDay: '', lastDay: '', consented: k.n, registered: k.here, open: (await candidates(env, con, CONTACTS)).length });
   }
   // „alle früheren Cons“ und „die letzte Con“ (die zuletzt vor dieser Con begonnen hat)
-  const sum = !o.admin || !sources.length ? null : await env.DB.prepare(`SELECT COUNT(*) AS n, COUNT(CASE WHEN ${HERE('x.email')} THEN 1 END) AS here
+  // ohne frühere Con und ohne Einladungsliste gibt es weder „alle früheren“ noch „die letzte Con“
+  const sum = !o.admin || !sources.some(x => x.slug === CONTACTS || x.earlier) ? null : await env.DB.prepare(`SELECT COUNT(*) AS n, COUNT(CASE WHEN ${HERE('x.email')} THEN 1 END) AS here
       FROM (SELECT r.email FROM registrations r WHERE ${EARLIER} AND ${OK_REG} UNION SELECT k.email FROM invite_contacts k WHERE ${OK_CONTACT}) x
       WHERE x.email NOT IN (SELECT email FROM invite_optout)`).bind(con.id).first<{ n: number; here: number }>();
   const all = !sum ? null : { consented: sum.n, registered: sum.here,
     open: (await candidates(env, con, ALL)).length,
   };
   const earlier = sources.filter(x => x.slug !== CONTACTS && x.firstDay < con.first_day);
-  const last = (earlier[0] || sources.find(x => x.slug !== CONTACTS))?.slug || '';
+  const last = earlier[0]?.slug || '';
   const list = (await env.DB.prepare(`SELECT i.email, i.persons, i.status, i.created_ms, i.sent_ms, i.tries, i.reminded_ms,
       EXISTS (SELECT 1 FROM registrations r WHERE r.con_id = i.con_id AND (r.email = i.email OR r.invite_id = i.id) AND r.status NOT IN ('cancelled', 'purged')) AS registered,
       EXISTS (SELECT 1 FROM invite_optout o WHERE o.email = i.email) AS optout

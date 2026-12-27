@@ -16,9 +16,19 @@ const meine = async lang => {
 const kueche = async () => '/c/demo/kueche#k=' + (await api(K + 'orga/kueche/links', { names: false, label: 'Küche' }, admin())).key;
 /** Noch nicht eingerichtete Instanz: nur die Antwort des Servers nachgestellt. */
 const leer = p => p.route('**/api/status', async r => { const x = await r.fetch(), d = await x.json(); await r.fulfill({ json: { ...d, setupDone: false, setupPossible: true, demo: false } }); });
+/** Obere Leiste mit Nummern und Klammern darunter: links gilt für alle Cons, rechts nur für die gewählte. */
+const leiste = (p, lang) => p.evaluate(([all, one]) => {
+  const b = [...document.querySelectorAll('.leiste .ls-b')].filter(e => e.offsetParent), strip = document.createElement('div'), top = document.querySelector('.ls-in').getBoundingClientRect().bottom;
+  strip.style.cssText = 'position:fixed;left:0;right:0;top:' + top + 'px;height:86px;background:#fff;z-index:99;font:600 15px "Noto Sans",sans-serif;color:#1c2b23';
+  const put = (x, y, css, text = '') => { const e = document.createElement('div'); e.style.cssText = 'position:absolute;left:' + x + 'px;top:' + y + 'px;' + css; e.textContent = text; strip.append(e); return e; };
+  b.forEach((e, i) => { const q = e.getBoundingClientRect(); put(q.x + q.width / 2 - 13, 8, 'width:26px;height:26px;border-radius:50%;background:#1b5e3a;color:#fff;display:grid;place-items:center;font-size:14px', String(i + 1)); });
+  for (const [from, to, text] of [[0, 1, all], [2, 5, one]]) { const x = b[from].getBoundingClientRect().x + 4, w = b[to].getBoundingClientRect().right - 4 - x; put(x, 40, 'width:' + w + 'px;height:9px;border:solid #1b5e3a;border-width:0 2px 2px;border-radius:0 0 7px 7px'); put(x + w / 2, 55, 'transform:translateX(-50%);white-space:nowrap', text); }
+  document.body.append(strip);
+}, lang === 'en' ? ['For all cons', 'Only for the selected con'] : ['Für alle Cons', 'Nur für die gewählte Con']);
 /** [Name, Rolle, Adresse, Größe, Vorbereitung(p, sprache), { h: Höhe, voll: mit Leiste und Menü, ab: Text, bei dem der Ausschnitt beginnt, vor: vor dem Öffnen }]. Verwaltung und Einstellungen: ohne „voll“ nur der rechte Teil. */
 const BILDER = [
   ['start', 'admin', '/', PC, null, { h: 470, voll: 1 }],
+  ['leiste', 'admin', V + 'ueberblick', PC, leiste, { h: 134, voll: 1 }],
   ['einstellungen', 'admin', '/#/einstellungen', PC, null, { h: 640, voll: 1 }],
   ['ueberblick', 'admin', V + 'ueberblick', PC, null, { h: 640, voll: 1 }],
   ['aussehen', 'admin', V + 'aussehen', PC, null, { h: 700, ab: '.tp-p' }],
@@ -30,7 +40,7 @@ const BILDER = [
   ['texte', 'admin', V + 'texte', PC, null, { h: 520 }],
   ['einladungen', 'admin', V + 'einladungen', PC, null, { h: 560 }],
   ['anmeldungen', 'admin', V + 'anmeldungen', PC, null, { h: 620 }],
-  ['zusage', 'admin', V + 'anmeldungen', PC, async p => { await p.locator('main input[type=checkbox]').nth(1).check(); await p.getByRole('button', { name: /^(Zusage|Accept)/ }).first().click(); }, { h: 700, dlg: 1 }],
+  ['zusage', 'admin', V + 'anmeldungen', PC, async p => { await p.getByRole('checkbox', { name: /: Vera Lorenz$/ }).check(); /* beim Namen: Zugesagte haben kein Kästchen */ await p.getByRole('button', { name: /^(Zusage|Accept)/ }).first().click(); }, { h: 700, dlg: 1 }],
   ['zimmerplan', 'admin', V + 'zimmerplan', PC, null, { h: 600 }],
   ['kueche', 'admin', V + 'kueche', PC, null, { h: 760 }],
   ['essensabfragen', 'admin', V + 'essensabfragen', PC, null, { h: 600 }],

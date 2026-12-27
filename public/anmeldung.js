@@ -6,8 +6,9 @@ import { landOf } from './laender.js';
 import { nameList, roomName, roomSplitText } from './zimmerwunsch.js';
 import { T, tf, pluralT } from './verwaltung-i18n.js';
 const $ = id => document.getElementById(id);
-/** Vorschau der Texte aus der Verwaltung (#vorschau): echte Seite, Texte aus dem Entwurf, nichts wird gesendet. */
-const PREVIEW = location.hash === '#vorschau';
+/** Vorschau: echte Seite, nichts wird gesendet. #vorschau (aus der Verwaltung) zeigt die Texte des Entwurfs, #vorschau-con (aus der Leiste) die gespeicherten. */
+const inPreview = () => /^#vorschau(-con)?$/.test(location.hash), PREVIEW = inPreview(), SAVED = location.hash === '#vorschau-con';
+addEventListener('hashchange', () => { if (PREVIEW !== inPreview()) location.reload(); });
 const SLUG = (location.pathname.match(/^\/c\/([a-z0-9-]{3,40})/) || [])[1] || '';
 const API = '/api/c/' + SLUG + '/';
 const KEY = 'cv.' + SLUG + '.reg';
@@ -201,18 +202,24 @@ function chooseRooms(mode) {
 }
 /** Name im Zimmerteil: wie in den Kosten, Platzhalter („Du“, „Begleitperson 1“) übersetzt. */
 const roomWho = p => { const n = whoName(form.persons, p, form.persons.indexOf(p)); return String(p.firstName || '').trim() ? n : T(n); };
+/** Wer ist in welchem Zimmer der Aufteilung? [[1, [Tina, Max]], [0, [Lea]]] – „Egal“ steht hinten */
+function roomGroups() {
+  const groups = new Map();
+  for (const p of sleepers()) { const g = roomGroupOf(p); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(p); }
+  return [...groups].sort((a, b) => (a[0] || 9) - (b[0] || 9));
+}
+/** „Zimmer A: Tina und Max · Egal: Lea“ */
+const roomLine = groups => groups.map(([g, members]) => roomName(g) + ': ' + nameList(members.map(roomWho))).join(' · ');
 /** Zusammenfassung und weiche Hinweise (nichts davon blockiert). */
 function roomFeedback(box) {
-  const s = sleepers(), mode = roomMode(), groups = new Map(), warns = [];
-  for (const p of s) { const g = roomGroupOf(p); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(p); }
+  const mode = roomMode(), groups = roomGroups(), warns = [];
   for (const [g, members] of groups) {
     if (!g || members.length < 2 || F.roomChoice === false) continue;
     const ids = [...new Set(members.map(p => p.lodgingTypeId).filter(Boolean))], t = F.lodgingTypes.find(x => x.id === ids[0]);
     if (ids.length > 1) warns.push(tf('{*}: Ihr habt verschiedene Zimmerarten gewählt. Wer zusammen in ein Zimmer möchte, wählt am besten dieselbe.', nameList(members.map(roomWho))));
     else if (t && members.length > t.beds) warns.push(tf('In „{*}“ ist normal Platz für {*}, gewünscht sind {*}. Die Orga prüft, ob es trotzdem geht, oder teilt euch auf.', t.name, pluralT(t.beds, 'Person', 'Personen'), members.length));
   }
-  const sum = mode !== 'split' ? null : el('p', { class: 'room-split-sum', 'aria-live': 'polite', text: [...groups].sort((a, b) => (a[0] || 9) - (b[0] || 9))
-    .map(([g, members]) => roomName(g) + ': ' + nameList(members.map(roomWho))).join(' · ') });
+  const sum = mode !== 'split' ? null : el('p', { class: 'room-split-sum', 'aria-live': 'polite', text: roomLine(groups) });
   box.replaceChildren(...[sum, ...warns.map(text => el('div', { class: 'warn', role: 'note', text }))].filter(Boolean));
 }
 function fillRooms(card) {
@@ -316,12 +323,20 @@ async function start() {
 /* ---------- Vorschau der Texte ---------- */
 const previewData = () => { try { const d = JSON.parse(localStorage.getItem('cv.' + SLUG + '.textVorschau') || 'null'); return d && Date.now() - d.at < 36e5 ? d : null; } catch { return null; } };
 const tx = k => window.CV?.T ? window.CV.T(k) : k;
+let shownNow = ''; // was Teilnehmende zurzeit statt des Formulars sehen (nur #vorschau-con)
 function previewBar(view) {
+  if (SAVED) return el('div', { class: 'banner', role: 'note' }, el('b', { text: 'Vorschau der Anmeldeseite' }), 'So sehen Teilnehmende das Formular. Hier wird nichts gesendet oder gespeichert.',
+    shownNow ? el('p', { style: 'margin:6px 0 0' }, 'Zurzeit sehen sie stattdessen: ', el('strong', { text: shownNow })) : null,
+    el('div', { class: 'actions', style: 'justify-content:flex-start;margin-top:8px' }, el('a', { class: 'btn btn-sm btn-soft', href: '/c/' + SLUG + '/anmeldung', text: 'Echte Anmeldeseite öffnen' })));
   const tab = (v, text) => el('button', { class: 'btn btn-sm ' + (view === v ? 'btn-primary' : 'btn-soft'), type: 'button', 'aria-pressed': view === v ? 'true' : 'false', text, onclick: () => showPreview(v) });
   return el('div', { class: 'banner', role: 'note' }, el('b', { text: 'Vorschau mit deinen Texten' }), ' – so sehen es Teilnehmende. Nichts davon ist gespeichert; das Formular sendet nichts.',
     el('div', { class: 'actions', style: 'justify-content:flex-start;margin-top:8px' }, tab('form', 'Anmeldeseite'), tab('mine', 'Nach der Anmeldung (Beispiel)'), tab('mail', 'In E-Mails')));
 }
 function showPreview(view) {
+  if (SAVED && orgaHere()) {
+    shownNow = F.state !== 'open' ? F.message : F.inviteOnly ? 'Anmeldung nur mit Einladung' : F.overbooked ? 'Leider ausgebucht' : '';
+    Object.assign(F, { state: 'open', inviteOnly: false, overbooked: false, full: false }); return showForm();
+  }
   const d = previewData();
   if (!d || !orgaHere()) { $('main').replaceChildren(el('div', { class: 'card lock' }, el('h2', { text: 'Vorschau nicht verfügbar' }), el('p', { class: 'help', text: 'Bitte in der Verwaltung unter „Texte“ oder „Zahlung“ auf „Vorschau: so sehen es Teilnehmende“ gehen.' }))); return; }
   Object.assign(F, { infoText: d.infoText, privacyText: d.privacyOff ? '' : d.privacyText, privacyOff: !!d.privacyOff, state: 'open', inviteOnly: false, overbooked: false, full: false });
@@ -423,7 +438,10 @@ const fullFor = p => !!F.auto && (p.stay === 'day' ? (p.days || daysFor('day')).
 const onWaitlist = () => form.persons.some(fullFor);
 /** Plätze auf der Warteliste (null = unbegrenzt; die Orga darf immer) */
 const waitLeft = () => (F.auto && F.waitlistLeft != null && !orgaHere() ? F.waitlistLeft : null);
-const FULL_TXT = () => (waitLeft() === 0 ? 'ausgebucht' : 'ausgebucht – Warteliste');
+/** Beim Ändern einer zugesagten Anmeldung gibt es keine Warteliste: Was voll ist, geht nicht – die eigenen Plätze bleiben. */
+const placeSure = () => editing && mine?.status === 'confirmed';
+const ownPlace = p => (placeSure() && p.id ? mine.persons.find(x => x.id === p.id && x.stay === p.stay) : null);
+const FULL_TXT = () => (waitLeft() === 0 || placeSure() ? 'ausgebucht' : 'ausgebucht – Warteliste');
 function waitGap() {
   const left = waitLeft(); if (left === null || !onWaitlist() || form.persons.length <= left) return '';
   return left === 0 ? 'Deine Auswahl ist ausgebucht, und auch die Warteliste ist voll. Bitte wähle etwas anderes oder schau später noch einmal vorbei.'
@@ -643,7 +661,7 @@ function personEl(p, i) {
     el('label', null, el('input', { type: 'checkbox', checked: chosen.has(d), onchange: e => {
       const s = new Set(p.days || list); e.target.checked ? s.add(d) : s.delete(d); p.days = list.filter(x => s.has(x)); (F.mealQuestions || []).length ? rerender() : refreshCost(); } }),
       p.stay === 'night' ? dTxt(d) + ' → ' + dTxt(plus1(d)) : dTxt(d),
-      p.stay === 'day' && F.auto && (F.dayFull || []).includes(d) ? el('small', { class: 'full' }, ' ', el('span', { text: FULL_TXT() })) : null)));
+      p.stay === 'day' && F.auto && (F.dayFull || []).includes(d) && !ownPlace(p)?.days.includes(d) ? el('small', { class: 'full' }, ' ', el('span', { text: FULL_TXT() })) : null)));
   const types = F.lodgingTypes;
   // Übernachtung wird nicht mehr angeboten (Modul aus), diese Person hat aber schon eine: bleibt, wie sie ist
   const locked = p.stay === 'night' && !F.overnight;
@@ -673,13 +691,13 @@ function personEl(p, i) {
     : el('div', { class: 'f' }, el('span', { class: 'lbl', text: p.stay === 'night' ? 'Nächte' : 'Tage' }), dayBoxes),
     locked ? null : p.stay === 'night' && F.roomChoice === false ? el('div', { class: 'f' }, el('span', { class: 'lbl', text: 'Zimmer' }),
       el('p', { class: 'help' }, el('span', { text: F.roommateWish === false ? 'Die Zimmer teilt die Orga zu.' : 'Die Zimmer teilt die Orga zu. Sag uns gern, mit wem du in ein Zimmer möchtest.' }), ' ', el('span', { text: together }),
-        F.nightsFull ? [' ', el('span', { text: waitLeft() === 0 ? 'Gerade sind alle Übernachtungsplätze belegt, und die Warteliste ist voll.' : 'Gerade sind alle Übernachtungsplätze belegt – du kommst auf die Warteliste.' })] : null),
+        F.nightsFull && !ownPlace(p) ? [' ', el('span', { text: waitLeft() === 0 ? 'Gerade sind alle Übernachtungsplätze belegt, und die Warteliste ist voll.' : 'Gerade sind alle Übernachtungsplätze belegt – du kommst auf die Warteliste.' })] : null),
       F.roommateWish === false ? null : field('Wunsch-Zimmerpartner', inp(() => p.roommateWish, v => { p.roommateWish = v; }, { max: 100, ph: 'Vor- und Nachname, mehrere mit Komma' }), wishHint, 'optional'))
     : p.stay === 'night' ? el('div', { class: 'f' }, el('span', { class: 'lbl', text: 'Zimmer' }),
       types.length ? el('div', { class: 'rooms-pick', role: 'radiogroup', 'aria-label': 'Zimmer' + (i ? ' – ' + (p.firstName || 'Person ' + (i + 1)) : '') }, types.map(t => el('label', null,
         el('input', { type: 'radio', name: 'room' + i, value: t.id, checked: p.lodgingTypeId === t.id, disabled: !t.available && waitLeft() === 0 && p.lodgingTypeId !== t.id, onchange: () => { p.lodgingTypeId = t.id; refreshCost(); } }),
         el('span', null, el('b', { text: t.name }), el('small', null, el('span', { text: t.beds + (t.beds === 1 ? ' Person' : ' Personen') + ' pro Zimmer' }), F.singlePrice ? null : [' · ', el('span', { text: euro(t.priceNight) + ' pro Nacht' + (r === 'required' ? ' inkl. Verpflegung' : '') }), ...(r === 'optional' ? [' · ', el('span', { text: 'mit Verpflegung ' + euro(t.priceNightMeals) })] : [])])),
-        t.available ? null : el('small', { class: 'full', text: FULL_TXT() })))) : el('p', { class: 'help', text: 'Zurzeit gibt es keine Zimmer.' }), F.salesTax && !F.singlePrice ? el('p', { class: 'help', text: 'Zu den Preisen kommt Sales Tax (' + rateText(F.salesTax, window.CV?.lang === 'en') + '). In der Übersicht unten ist sie enthalten.' }) : null,
+        t.available || ownPlace(p)?.lodgingTypeId === t.id ? null : el('small', { class: 'full', text: FULL_TXT() })))) : el('p', { class: 'help', text: 'Zurzeit gibt es keine Zimmer.' }), F.salesTax && !F.singlePrice ? el('p', { class: 'help', text: 'Zu den Preisen kommt Sales Tax (' + rateText(F.salesTax, window.CV?.lang === 'en') + '). In der Übersicht unten ist sie enthalten.' }) : null,
       F.roommateWish === false ? null : field('Wunsch-Zimmerpartner', inp(() => p.roommateWish, v => { p.roommateWish = v; }, { max: 100, ph: 'Vor- und Nachname, mehrere mit Komma' }), wishHint, 'optional')) : null,
     p.stay === 'night' ? roomFacts(p, i) : null,
     tariffEl(p, i)),
@@ -812,7 +830,7 @@ function costEl() {
     all[i].forEach(([t, c]) => { total += c; rows.push(el('div', { class: 'cost-row' }, el('span', { text: t }), el('span', { text: euro(c) }))); });
     if (all[i].length && noTariff(p)) rows.push(el('div', { class: 'cost-row' }, el('span', { class: 'help', text: 'Tarif noch wählen' }), el('span', { text: '?' })));
   });
-  const open = form.persons.some(noTariff);
+  const open = form.persons.some(noTariff), split = roomsShown() ? roomGroups() : [];
   const free = form.persons.every(isHelper);
   if (free && !(invite && invite.helper)) return [el('h2', { class: 'section-title', text: 'Kosten' }), el('div', { class: 'banner ok' }, el('b', { text: 'Du bist als Helfer dabei – kostenlos, du musst nichts überweisen.' }))];
   if (free) return [el('h2', { class: 'section-title', text: 'Kosten' }), el('div', { class: 'banner ok' }, el('b', { text: 'Du bist als Helfer eingeladen – für dich ist die Teilnahme kostenlos.' })),
@@ -820,6 +838,7 @@ function costEl() {
   return [el('h2', { class: 'section-title', text: 'Übersicht und Kosten' }),
     el('div', { class: 'cost-con' }, el('b', { translate: 'no', text: F.con.name }), el('span', { text: conWhen() }), F.place ? el('span', { translate: 'no', text: F.place.replace(/\n/g, ', ') }) : null),
     el('div', { class: 'cost' }, rows, el('div', { class: 'cost-row sum' }, el('span', { text: open ? 'Grundpreis – Tarif noch wählen' : 'Gesamtpreis' }), el('span', { text: euro(total) }))),
+    split.some(([g]) => g) ? el('p', { class: 'help', translate: 'no', text: tf('Zimmeraufteilung: {*}', split.length > 1 ? roomLine(split) : T('Alle zusammen in ein Zimmer')) }) : null,
     el('p', { class: 'help', text: open ? 'Den Endbetrag zeigen wir, sobald für jede Person ein Tarif gewählt ist (auch „Normalpreis“).' : total ? 'Zahlungsinfo und Verwendungszweck bekommst du mit der Bestätigung.' : 'Du musst nichts überweisen.' }), ...(total || open ? costNotes() : [])].filter(Boolean);
 }
 /** Kurzfassung für die Leiste unten: „Gesamt 85,00 €“ (oder was noch fehlt) */
@@ -969,7 +988,7 @@ function showMine(o = {}) {
       el('dl', { class: 'kv' },
         i && (p.email || accountsOn()) && m.status !== 'cancelled' ? [el('dt', { text: 'E-Mail' }), el('dd', null, el('span', { text: p.email || 'keine eigene' }),
           !accountsOn() || p.hasPassword ? null : el('small', { class: 'help', style: 'display:block;margin:2px 0 0;font-weight:400', text: p.email ? 'Der Zugang zur Pinnwand geht direkt dorthin.'
-            : m.canEdit ? 'Der Zugang zur Pinnwand steht in deiner Mail. Soll er direkt an diese Person gehen: unten „Anmeldung ändern“ und Adresse eintragen.' : 'Der Zugang zur Pinnwand steht in deiner Mail.' }))] : null,
+            : m.canEdit ? 'Der Zugang zur Pinnwand kommt per Mail an dich. Soll er direkt an diese Person gehen: unten „Anmeldung ändern“ und Adresse eintragen.' : 'Der Zugang zur Pinnwand kommt per Mail an dich.' }))] : null,
         p.usernameWish && !p.hasAccount ? [el('dt', { text: 'Benutzername (Wunsch)' }), el('dd', { text: p.usernameWish })] : null,
         el('dt', { text: p.stay === 'night' ? 'Übernachtung' : 'Tagesgast' }), el('dd', { text: p.stay === 'night' ? p.typeName + ' · ' + nightsTxt(p.days) : daysTxt(p.days) }),
         rule(p.stay) !== 'none' ? [el('dt', { text: 'Essen' }), el('dd', { text: p.meals ? 'ja' + (p.diet === 'veg' ? ', vegetarisch' : p.diet === 'vegan' ? ', vegan' : '') : 'nein' })] : null,

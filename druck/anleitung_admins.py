@@ -11,7 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_pdfs import (A4, BORDER, GOLD, GOLD_SOFT, GREEN, GREEN_DARK, GREEN_SOFT, H, M, MUTED, ROOT, SURFACE2, TEXT, W,  # noqa: E402
                         HexColor, Paragraph, canvas, header, logo_image, mm, para, rounded, style, white)
-from anleitung_teile import Bilder, pinnwand, updates  # noqa: E402
+from anleitung_teile import Bilder, leiste, pinnwand, updates  # noqa: E402
 from rechte import PLAY, ROLES, rights  # noqa: E402
 
 REPO = 'https://github.com/floppi77/con-verwaltung'
@@ -144,11 +144,12 @@ def build():
              'Auf der <b>Startseite</b> oben rechts <b>„Admin“</b> – oder auf einer Pinnwand ganz unten <b>„Admin-Anmeldung“</b>. '
              'Benutzername, Passwort, Code aus der App. Das Gerät bleibt 30 Tage angemeldet, wenn du dich nicht vorher abmeldest.')
     y = step(y, 4, 'Zurechtfinden',
-             'Oben steht auf allen Seiten dieselbe <b>Leiste</b>: <b>Cons</b>, <b>Einstellungen</b> und die gewählte Con mit <b>Verwaltung</b>, <b>Anmeldungen</b> und <b>Pinnwand</b>. Der Con-Name wechselt '
-             'die Con (am Handy dort auch „Abmelden“). In der Verwaltung: oben der <b>Überblick</b> („Zu erledigen“, Zahlen), darunter sechs Gruppen zum Aufklappen.')
+             'Oben steht auf allen Seiten dieselbe <b>Leiste</b>, der nächste Abschnitt erklärt sie. In der Verwaltung: oben der <b>Überblick</b> („Zu erledigen“, Zahlen), darunter sechs Gruppen zum Aufklappen.')
 
     y = B.breit(y - 3 * mm, 'ueberblick', 'Die Verwaltung einer Con: links die Gruppen, rechts der Überblick. Jede Zeile unter „Zu erledigen“ führt direkt zur richtigen Stelle.', 64 * mm)
     y = B.handys(y, [('h-verwaltung', 'Verwaltung am Handy', 'Erst die Liste der Gruppen, ein Tipp öffnet den Bereich.'), ('h-admin', 'Pinnwand als Admin', 'Dieselbe Leiste, dazu alle Tische zum Bearbeiten.'), ('h-ankunft', 'Ankunft am Handy', 'Namen antippen genügt, daneben steht das Zimmer.')], .72)
+
+    y = leiste(y, B, heading, text, table)
 
     # ---------- Startseite ----------
     y = heading(y, 'Die Startseite')

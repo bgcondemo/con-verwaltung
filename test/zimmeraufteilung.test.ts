@@ -2,6 +2,8 @@ import { exports } from 'cloudflare:workers';
 import { expect, it } from 'vitest';
 import { DB, call, con, day } from './hilfen-anmeldung';
 import { keep, mailT } from '../src/i18n/i18n';
+import { ownChanges } from '../src/module/anmeldung/buchung';
+import { toIn } from '../src/module/anmeldung/signup';
 
 // Zimmeraufteilung innerhalb einer Anmeldung: gleiche Zahl = zusammen, verschiedene = getrennt, 0 = egal
 let T = '', C = '', no = 0;
@@ -194,4 +196,17 @@ it('Zwei möchten zusammen, die dritte Person ist egal: die beiden bleiben zusam
   v = await propose();
   expect(v.open).toEqual({});
   expect(v.room.Tina).toBe(v.room.Max);
+});
+
+it('Änderungsmail: nennt, was neu ist (Persönliches ohne Inhalt); ohne Änderung keine Mail', async () => {
+  const p = (first: string, g: number, x = {}) => ({ ...toIn({ id: first, first_name: first, last_name: 'Test', nickname: '', email: null, stay: 'night', days: '["2027-01-15"]', lodging_type_id: 't', lodging_id: null, meals: 1, diet: 'normal', allergies: '', roommate_wish: '', person_id: null, checked_in_ms: null, minor: 0, guardian: '' }), roomGroup: g, ...x });
+  const c = { types: new Map(), mealsOn: true, pay: true }, old = [p('Tina', 1), p('Max', 1), p('Lea', 0)], run = (next: any[], note = false, L: 'de' | 'en' = 'de') => ownChanges(old, next, ['a@x.de', 'a@x.de'], note ? ['Bemerkung an die Orga'] : [], c, L);
+  expect(run(old)).toEqual([]);
+  expect(run([p('Tina', 1), p('Max', 1), p('Lea', 2)])).toEqual(['Zimmeraufteilung: Zimmer A: Tina, Max · Zimmer B: Lea']);
+  expect(run([p('Tina', 0), p('Max', 0), p('Lea', 0)])).toEqual(['Zimmeraufteilung: egal']);
+  expect(run([p('Tina', 0), p('Max', 0), p('Lea', 0)], false, 'en')).toEqual(['Room split: no preference']);
+  const text = run([p('Tina', 1, { allergies: 'Nüsse', smoker: 'nein' }), p('Max', 1), p('Lea', 0)], true).join('\n');
+  expect(text).toBe('Tina Test – geändert: Allergien, Rauchen\nBemerkung an die Orga');
+  expect(text).not.toContain('Nüsse');
+  expect(run([p('Tina', 1, { allergies: 'Nüsse' }), p('Max', 1), p('Lea', 2)], true, 'en')).toEqual(['Room split: Room A: Tina, Max · Room B: Lea', 'Tina Test – changed: Allergies', 'Note to the organisers']);
 });

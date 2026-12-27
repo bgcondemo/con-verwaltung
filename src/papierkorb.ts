@@ -4,6 +4,8 @@ import { ApiError, json } from './http';
 import { guarded } from './folge';
 import { REVOKED } from './module/konten/accounts';
 import { erasedStmt, TRASH_DAYS } from './sicherung';
+import { langOf, tf } from './i18n/i18n';
+import { capacityWarnings, waitlistWarnings } from './module/anmeldung/regadmin';
 
 /**
  * Papierkorb für Anmeldungen, die die Orga gelöscht hat (30 Tage). Wer die eigene Anmeldung selbst löscht, ist sofort und ganz weg.
@@ -28,7 +30,8 @@ export async function trashList(env: Env, con: ConRow) {
     WHERE con_id = ? AND deleted_ms > ? ORDER BY deleted_ms DESC LIMIT 200`).bind(con.id, Date.now() - TRASH_DAYS * 864e5).all();
   return json({ items: results, days: TRASH_DAYS });
 }
-export async function trashRestore(env: Env, con: ConRow, id: string) {
+export async function trashRestore(req: Request, env: Env, con: ConRow, id: string) {
+  const lang = await langOf(req, env);
   const out = await guarded(env, con.id, BUSY, async guard => {
     const t = (await env.DB.prepare('SELECT data FROM trash WHERE id = ? AND con_id = ?').bind(id, con.id).first<{ data: string }>()) || fail(404, 'Diese Anmeldung liegt nicht mehr im Papierkorb.');
     const d = JSON.parse(t.data) as Record<string, Row[]>, reg = d.registrations[0];
@@ -43,6 +46,13 @@ export async function trashRestore(env: Env, con: ConRow, id: string) {
       if (!people.has(String(x.person_id))) x.person_id = null;
       if (!accs.has(String(x.account_id))) x.account_id = null;
     }
+    // Zimmer inzwischen (fast) voll: Die Gruppe bleibt zusammen und wird neu eingeteilt, statt das Zimmer zu überbelegen
+    const full: string[] = [];
+    for (const room of new Set(p.map(x => x.lodging_id).filter(Boolean))) {
+      const l = await env.DB.prepare(`SELECT l.label AS name, COALESCE(l.beds, t.max_beds, t.beds) AS max, (SELECT COUNT(*) FROM registrants r WHERE r.lodging_id = l.id) AS used FROM lodgings l JOIN lodging_types t ON t.id = l.type_id WHERE l.id = ?`).bind(room).first<{ name: string; max: number; used: number }>();
+      const here = p.filter(x => x.lodging_id === room);
+      if (l && l.used + here.length > l.max) { full.push(l.name); for (const x of here) x.lodging_id = null; }
+    }
     const was = reg.ref_no, taken = await env.DB.prepare('SELECT 1 AS x FROM registrations WHERE con_id = ? AND ref_no = ?').bind(con.id, was).first();
     if (taken) reg.ref_no = (await env.DB.prepare('SELECT MAX(COALESCE(MAX(ref_no), 0), (SELECT last_ref FROM cons WHERE id = ?1)) + 1 AS n FROM registrations WHERE con_id = ?1').bind(con.id).first<{ n: number }>())!.n;
     const insert = async ([table]: readonly [string, string]) => {
@@ -56,9 +66,12 @@ export async function trashRestore(env: Env, con: ConRow, id: string) {
       env.DB.prepare('DELETE FROM payment_tax WHERE id = ?').bind(id),
       env.DB.prepare('DELETE FROM payment_records WHERE id = ?').bind(id), // beim Löschen als Nachweis festgehalten – jetzt zählt wieder die Anmeldung selbst
       env.DB.prepare('DELETE FROM trash WHERE id = ?').bind(id)]);
-    return { confirmed: reg.status === 'confirmed', newRef: taken ? Number(reg.ref_no) : null };
+    return { status: String(reg.status), confirmed: reg.status === 'confirmed', newRef: taken ? Number(reg.ref_no) : null, full };
   });
-  return json({ ok: true, ...out });
+  const { status, full, ...rest } = out;
+  const warnings = [...full.map(n => tf('Zimmer „{*}“ ist inzwischen belegt. Bitte im Zimmerplan neu einteilen.', lang, n)),
+    ...(status === 'confirmed' ? await capacityWarnings(env, con, [id]) : status === 'waitlist' ? await waitlistWarnings(env, con, [id], lang) : [])];
+  return json({ ok: true, ...rest, roomsFull: full.length, warnings });
 }
 /** Endgültig: auch eine ältere Sicherung holt sie nicht zurück. */
 export async function trashErase(env: Env, con: ConRow, id: string) {

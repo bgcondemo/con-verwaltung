@@ -11,7 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_pdfs import (A4, BORDER, GOLD, GOLD_SOFT, GREEN, GREEN_DARK, GREEN_SOFT, H, M, MUTED, ROOT, SURFACE2, TEXT, W,  # noqa: E402
                         HexColor, Paragraph, canvas, header, logo_image, mm, para, rounded, style, white)
-from anleitung_teile import Bilder, updates  # noqa: E402
+from anleitung_teile import Bilder, leiste, updates  # noqa: E402
 from rechte import PLAY, ROLES, rights  # noqa: E402
 
 REPO = 'https://github.com/floppi77/con-verwaltung'
@@ -193,6 +193,8 @@ def build():
              'for everyone registered: <b>Group email</b> – both with <b>text snippets</b> to reuse and placeholders such as {Vorname} or {Con-Datum}.')
 
     # ---------- Participants, accounts, board ----------
+    y = leiste(y, B, heading, text, table)
+
     y = heading(y, 'Participants, accounts and board', 40 * mm)
     y = bullets(y, [
         '<b>Access by email:</b> As soon as a registration is <b>paid</b> (free ones: as soon as confirmed), an email with '

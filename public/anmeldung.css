@@ -31,6 +31,7 @@
 .rooms-pick label>span{flex:1;display:grid;gap:2px}
 .rooms-pick small{color:var(--muted);font-size:13px}
 .rooms-pick .full{color:var(--gold);font-weight:700}
+@media (max-width:480px){.rooms-pick label:has(.full){flex-wrap:wrap}.rooms-pick .full{flex-basis:100%;padding-left:40px;margin-top:-6px}} /* sonst bricht der Name der Zimmerart mitten im Wort */
 #rooms-card[hidden]{display:none}
 .room-split{display:grid;gap:8px}
 .room-split-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,8.6em);gap:10px;align-items:center;font-weight:600;overflow-wrap:anywhere}

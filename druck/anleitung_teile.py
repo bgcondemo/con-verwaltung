@@ -7,7 +7,7 @@ from reportlab.lib.utils import ImageReader
 from build_pdfs import BORDER, GOLD, GOLD_SOFT, GREEN_DARK, H, M, MUTED, TEXT, W, Paragraph, mm, style
 
 BILDER = Path(__file__).resolve().parent / 'bilder'
-GANZ = ('start', 'einstellungen', 'ueberblick', 'updates', 'einrichten', 'assistent', 'mail')  # ganze Seite mit Leiste: volle Breite
+GANZ = ('start', 'leiste', 'einstellungen', 'ueberblick', 'updates', 'einrichten', 'assistent', 'mail')  # ganze Seite mit Leiste: volle Breite
 
 
 class Bilder:
@@ -45,6 +45,41 @@ class Bilder:
         for i, (n, _, _) in enumerate(items):
             x = x0 + i * (w + gap); self._bild(n, x, y, w, h); tx[i].drawOn(self.c, x, y - h - 2 * mm - tx[i].height)
         return y - h - th - 8 * mm
+
+
+# ---------- Die Leiste oben ----------
+LEISTE = {
+    'de': {
+        'h': 'Die Leiste oben: so findest du dich zurecht',
+        't': 'Bist du angemeldet, steht auf jeder Seite ganz oben dieselbe Leiste. Sie liest sich von links nach rechts: <b>Links steht, was für alle Cons gilt. Dann wählst du eine Con, und alles rechts daneben gehört zu genau dieser Con.</b>',
+        'c': 'Beispiel: Gewählt ist die „Demo-Con“. Verwaltung, Anmeldungen und Pinnwand öffnen deshalb die Demo-Con. Hell hervorgehoben ist der Bereich, in dem du gerade bist.',
+        'r': [('1 · Cons', 'Die Startseite: alle Cons ansehen, anlegen, veröffentlichen und archivieren.'),
+              ('2 · Einstellungen', 'Die Grundeinstellungen für alle Cons zusammen, zum Beispiel E-Mail-Versand, Impressum, Admins, Sprache, Datensicherung und Updates.'),
+              ('3 · Con-Auswahl', 'Zeigt, welche Con gewählt ist. Antippen öffnet die Liste zum Wechseln, dabei bleibst du im selben Bereich. Zweimal antippen führt an den Anfang der Verwaltung. In der Liste stehen auch „Anmeldeseite (Vorschau)“ und „Neue Con“.'),
+              ('4 · Verwaltung', 'Alles, was nur zur gewählten Con gehört: Zeitraum, Anmeldung, Preise, Zimmer, Essen, Pinnwand und mehr. Sie öffnet immer am Anfang, am PC mit dem Überblick, am Handy mit dem Menü.'),
+              ('5 · Anmeldungen', 'Die Abkürzung zur Liste der Anmeldungen dieser Con. Du findest sie auch in der Verwaltung unter „Teilnehmende“.'),
+              ('6 · Pinnwand', 'Die Pinnwand dieser Con, wie Teilnehmende sie sehen, plus deine Rechte.'),
+              ('7 · Abmelden', 'Meldet dich auf diesem Gerät ab. Am Handy steht „Abmelden“ unten in der Con-Auswahl (3).')],
+        'o': 'Wer mit einem <b>Orga-Link</b> hilft, sieht in der Leiste nur Verwaltung, Anmeldungen und Pinnwand seiner Con. Teilnehmende sehen die Leiste nicht.'},
+    'en': {
+        'h': 'The bar at the top: finding your way around',
+        't': 'Once you are signed in, the same bar is at the top of every page. It reads from left to right: <b>on the left is what applies to all cons. Then you choose a con, and everything to the right of it belongs to exactly that con.</b>',
+        'c': 'Example: “Demo-Con” is selected, so Management, Registrations and Board open the Demo-Con. The area you are in is highlighted.',
+        'r': [('1 · Cons', 'The start page with all cons. This is where you create, publish and archive them.'),
+              ('2 · Settings', 'The basic settings for all cons together, for example email sending, legal notice, admins, language, backups and updates.'),
+              ('3 · Con selection', 'Shows which con is selected. Tap it to open the list; there you switch to another con and stay in the same area. Tapping twice takes you to the start of the management area. The same list has “Registration page (preview)” and “New con”.'),
+              ('4 · Management', 'Everything that belongs only to the selected con: dates, registration, prices, rooms, food, board and more. It always opens at the start, on a computer with the overview, on a phone with the menu.'),
+              ('5 · Registrations', 'The shortcut to the list of registrations for this con. You will also find it in Management under “Participants”.'),
+              ('6 · Board', 'The game table board of this con, as participants see it, plus your rights to edit.'),
+              ('7 · Sign out', 'Signs you out on this device. On a phone, “Sign out” is at the bottom of the con selection (3).')],
+        'o': 'Anyone helping with an <b>organiser link</b> sees only Management, Registrations and Board of their con in the bar. Participants do not see the bar.'},
+}
+
+
+def leiste(y, B, heading, text, table):
+    t = LEISTE[B.lang]
+    y = heading(y, t['h'], 120 * mm); y = text(y, t['t']); y = B.breit(y, 'leiste', t['c']); y = table(y, t['r'])
+    return text(y, t['o'])
 
 
 # ---------- Die Pinnwand ----------

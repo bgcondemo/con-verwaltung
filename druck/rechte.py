@@ -33,8 +33,9 @@ PLAY = {
            'for example with the account from your registration. Both work at the same time on the same device: the dark bar for managing stays at the top, and at the tables you appear with your name. '
            'With the admin access or the organiser link alone you have no name on the board and can only add others to a table.'),
 }
-LEGEND = {'de': 'Voller Haken: gehört zum Zugang. Heller Kreis: geht zusätzlich mit der eigenen Pinnwand-Person bzw. der eigenen Anmeldung.',
-          'en': 'Solid tick: part of the access. Light circle: also possible with your own board person or your own registration.'}
+# Steht über der Tabelle, mit denselben Zeichen: 1 = ja, 2 = mit eigener Person, 0 = nein
+LEGEND = {'de': [('1', '<b>Haken:</b> gehört zum Zugang.'), ('2', '<b>Kreis:</b> geht mit der eigenen Pinnwand-Person oder der eigenen Anmeldung.'), ('0', '<b>Strich:</b> geht nicht.')],
+          'en': [('1', '<b>Tick:</b> part of the access.'), ('2', '<b>Circle:</b> possible with your own board person or your own registration.'), ('0', '<b>Dash:</b> not possible.')]}
 # Zeilen: (Deutsch, Englisch, Küche/Teilnehmende/Orga/Admin/Haupt-Admin): 1 = ja, 0 = nein, 2 = mit eigener Person. Zeile mit '' = Zwischenüberschrift
 ROWS = [
     ('Selbst teilnehmen', 'Taking part yourself', ''),
@@ -74,8 +75,21 @@ ROWS = [
 ]
 
 
+def mark(c, mx, my, w):
+    """Haken (1), Kreis (2) oder Strich (0) um den Mittelpunkt mx, my."""
+    if w == '2':
+        c.setFillColor(white); c.setStrokeColor(GREEN_DARK); c.setLineWidth(.9); c.circle(mx, my, 2.5 * mm, stroke=1, fill=1)
+        c.setFillColor(GREEN_DARK); c.circle(mx, my, .8 * mm, stroke=0, fill=1)
+    elif w == '1':
+        c.setFillColor(GREEN_SOFT); c.circle(mx, my, 2.7 * mm, stroke=0, fill=1)
+        c.setStrokeColor(GREEN_DARK); c.setLineWidth(1.5); c.setLineCap(1); c.setLineJoin(1)
+        q = c.beginPath(); q.moveTo(mx - 1.2 * mm, my); q.lineTo(mx - .3 * mm, my - 1 * mm); q.lineTo(mx + 1.3 * mm, my + 1.1 * mm); c.drawPath(q)
+    else:
+        c.setStrokeColor(MUTED); c.setLineWidth(1); c.line(mx - 1 * mm, my, mx + 1 * mm, my)
+
+
 def rights(c, y, need, lang):
-    """Zeichnet die Übersicht als Tabelle; bricht nur zwischen Zeilen um und wiederholt dann den Kopf."""
+    """Zeichnet die Zeichenerklärung und darunter die Übersicht als Tabelle; bricht nur zwischen Zeilen um und wiederholt dann den Kopf."""
     cw = 15.6 * mm; x0 = W - M - 5 * cw; lw = x0 - M - 6 * mm
     st, hs = style(9, 'Sans', TEXT, 11.8), style(8.4, 'Sans-Bold', white, 10, alignment=1)
 
@@ -85,7 +99,11 @@ def rights(c, y, need, lang):
             p = Paragraph(t, hs); _, h = p.wrap(cw, 1000); p.drawOn(c, x0 + i * cw, y - 5 * mm - h / 2)
         return y - 10 * mm
 
-    y = head(need(y, 40 * mm))
+    y = need(y, 62 * mm)  # Erklärung, Kopf und die ersten Zeilen bleiben zusammen
+    for w, text in LEGEND[lang]:
+        p = Paragraph(text, st); _, h = p.wrap(W - 2 * M - 14 * mm, 1000); rh = max(h, 5.4 * mm) + .8 * mm
+        mark(c, M + 6 * mm, y - rh / 2, w); p.drawOn(c, M + 12 * mm, y - rh / 2 - h / 2); y -= rh
+    y = head(y - 2.4 * mm)
     n = 0
     for k, (de, en, who) in enumerate(ROWS):
         if not who:  # Zwischenüberschrift: nie allein unten auf der Seite
@@ -99,16 +117,6 @@ def rights(c, y, need, lang):
         p.drawOn(c, M + 4 * mm, y - 1.5 * mm - h)
         for i, w in enumerate(who):
             mx, my = x0 + i * cw + cw / 2, y - rh / 2
-            if w == '2':
-                c.setFillColor(white); c.setStrokeColor(GREEN_DARK); c.setLineWidth(.9); c.circle(mx, my, 2.5 * mm, stroke=1, fill=1)
-                c.setFillColor(GREEN_DARK); c.circle(mx, my, .8 * mm, stroke=0, fill=1)
-            elif w == '1':
-                c.setFillColor(GREEN_SOFT); c.circle(mx, my, 2.7 * mm, stroke=0, fill=1)
-                c.setStrokeColor(GREEN_DARK); c.setLineWidth(1.5); c.setLineCap(1); c.setLineJoin(1)
-                q = c.beginPath(); q.moveTo(mx - 1.2 * mm, my); q.lineTo(mx - .3 * mm, my - 1 * mm); q.lineTo(mx + 1.3 * mm, my + 1.1 * mm); c.drawPath(q)
-            else:
-                c.setStrokeColor(MUTED); c.setLineWidth(1); c.line(mx - 1 * mm, my, mx + 1 * mm, my)
+            mark(c, mx, my, w)
         y -= rh; n += 1
-    note = Paragraph(LEGEND[lang], style(8.4, 'Sans', MUTED, 11)); _, h = note.wrap(W - 2 * M - 8 * mm, 1000); y = need(y, h + 2 * mm)
-    note.drawOn(c, M + 4 * mm, y - 1.6 * mm - h)
-    return y - h - 7 * mm
+    return y - 7 * mm

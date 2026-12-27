@@ -141,13 +141,15 @@
   let FIELDS = { room: true, spot: false, duration: true, description: true, extra: OFF, extra2: OFF, extra3: OFF };
   /** Wo findet die Partie statt? Raum, Tisch und eigene Felder, z. B. „Saal · Tisch 5 · Sprache Englisch“. */
   const spotLabel = s => /^\d/.test(s) ? tf('Tisch {*}', s) : s;
-  const whereOf = t => [t.raum ? roomLabel(t.raum) : '', t.tisch ? spotLabel(t.tisch) : '', ...EXTRAS.map(k => t[k] ? ((FIELDS[k] || OFF).label ? FIELDS[k].label + ' ' : '') + t[k] : '')].filter(Boolean).join(' · ');
+  /** Eigenes Feld als „Beschriftung: Wert“; nur ein Strich („-“, „–“, „/“) heißt „nichts“ und bleibt weg. */
+  const extraText = (t, k) => { const v = String(t[k] || '').trim(), l = (FIELDS[k] || OFF).label; return !v || /^[-–/]+$/.test(v) ? '' : l ? l + (/[:?]$/.test(l) ? ' ' : ': ') + v : v; };
+  const whereOf = t => [t.raum ? roomLabel(t.raum) : '', t.tisch ? spotLabel(t.tisch) : '', ...EXTRAS.map(k => extraText(t, k))].filter(Boolean).join(' · ');
   /** Wie whereOf, aber als Element: Raum und eigene Felder sind Eingaben der Orga und bleiben unübersetzt (sonst wird ein Raum „Essen“ zu „Food“). */
   /** Titel „Spiel · Dienstag, 21:00 Uhr · Raum“ als Element: Spiel und Raum unübersetzt, Tag und Uhrzeit übersetzt. */
   const gameWhen = t => { const s = el('span'); s.append(noTr(el('span', null, t.spiel)), ' · ', el('span', null, tf('{*}, {*} Uhr', DAYS[t.tag], t.uhrzeit))); if (whereOf(t)) s.append(' · ', whereEl(t)); return s; };
   const whereEl = (t, cls) => {
     const s = el('span', cls), parts = [t.raum ? noTr(el('span', null, roomLabel(t.raum))) : null, t.tisch ? (/^\d/.test(t.tisch) ? el('span', null, spotLabel(t.tisch)) : noTr(el('span', null, t.tisch))) : null,
-      ...EXTRAS.map(k => t[k] ? noTr(el('span', null, ((FIELDS[k] || OFF).label ? FIELDS[k].label + ' ' : '') + t[k])) : null)].filter(Boolean);
+      ...EXTRAS.map(k => extraText(t, k)).map(x => (x ? noTr(el('span', null, x)) : null))].filter(Boolean);
     parts.forEach((p, i) => { if (i) s.append(' · '); s.append(p); });
     return s;
   };
@@ -2047,6 +2049,8 @@
   function applyEventInfo(info){
     if (!info) return;
     eventInfo = info;
+    // Wie man wieder reinkommt, hängt am Zugang – bis er feststeht, bleibt die Stelle leer (kein falscher Text beim Laden)
+    $('foot-relogin').textContent = T(info.boardClosed ? 'Klappt das nicht (neues Handy, privater Tab, im WhatsApp-Browser geöffnet), meldest du dich über den Link aus deiner Zugangs-Mail oder mit Benutzername und Passwort wieder an.' : 'Klappt das nicht (neues Handy, privater Tab, im WhatsApp-Browser geöffnet), meldest du dich mit Name und PIN wieder an.');
     setZone(info.timeZone); setRooms(info.rooms); setSpots(info.spots); setDays(info.days); applyLook(info.look); if (info.infos && !boardSeen) INFOS = {meldungen: info.infos.meldungen || [], essen: info.infos.essen || {}, plan: info.infos.plan || null, menu: info.infos.menu || {}, cooking: info.infos.cooking || null, programm: info.infos.programm || []};
     if (info.url) APP_URL = info.url;
     conOver = Date.now() >= overAt(info); // Sonntag eine Stunde nach Con-Ende (So 13:00)

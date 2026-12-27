@@ -2,6 +2,55 @@
 
 Neue Versionen übernehmen: siehe [docs/Update.md](docs/Update.md).
 
+## 0.93.1 – 27. Dezember 2026
+
+### Neu
+
+#### Anmeldung
+
+- **Mail nach einer Änderung sagt, was neu ist:** Wer die eigene Anmeldung ändert, bekommt eine Mail mit dem Betreff „Anmeldung … geändert“ und einer kurzen Liste, zum Beispiel „Zimmeraufteilung: Zimmer A: Tina, Max · Egal: Lea“. Bisher sah sie aus wie die erste Bestätigung. Allergien und andere persönliche Angaben nennt sie nur dem Namen nach, nie mit Inhalt. Wer speichert, ohne etwas zu ändern, bekommt keine Mail.
+- **Zimmeraufteilung in der Übersicht:** Im letzten Schritt steht vor dem Absenden noch einmal, wer mit wem in ein Zimmer möchte.
+
+#### Leiste oben
+
+- **„Anmeldeseite (Vorschau)“ statt „Anmeldeseite ansehen“:** Der Punkt in der Con-Auswahl zeigt das Formular jetzt als echte Vorschau, die nichts sendet und nichts speichert. Ist die Anmeldung gerade zu, steht dabei, was Besucher stattdessen sehen. Von dort geht es auch zur echten Anmeldeseite.
+
+#### Anleitungen
+
+- **Die Leiste oben erklärt:** Alle Anleitungen haben einen eigenen Abschnitt mit Bild. Links steht, was für alle Cons gilt, dann kommt die Con-Auswahl, und alles rechts daneben gehört zur gewählten Con.
+- **„Wer darf was?“:** Was Haken, Kreis und Strich bedeuten, steht jetzt über der Tabelle statt erst am Ende.
+
+### Behoben
+
+#### Zahlungen
+
+- **Rückzahlung nach erneuter Zusage:** Wurde eine Anmeldung storniert, erstattet, danach „Bezahlt“ ausgeschaltet und später wieder zugesagt, blieb die alte Rückzahlung stehen. Bei der nächsten Zahlung zog Gewinn & Verlust sie ab, obwohl das Geld da war. Jetzt zählt jeder Betrag genau einmal.
+- **Unmögliche Rückzahlungen:** Ohne vermerkte Zahlung lässt sich nichts mehr als zurückgezahlt eintragen, und der bezahlte Betrag kann nicht unter das sinken, was schon zurückging. Solange eine Rückzahlung vermerkt ist, lässt sich „Bezahlt“ nicht ausschalten.
+
+#### Zimmer und Plätze
+
+- **Zurückholen aus dem Papierkorb:** War das Zimmer inzwischen neu belegt, wurde es überbelegt. Jetzt bleibt die zurückgeholte Anmeldung ohne Zimmer, und ein Hinweis nennt das Zimmer. Auch auf eine Überbuchung weist die Seite jetzt hin.
+- **Kind schon von Hand eingeteilt:** Der Zimmervorschlag legt die Aufsichtsperson jetzt dazu, wenn die Familie dort Platz hat.
+
+#### Anmeldung
+
+- **„Die Con ist ausgebucht“, obwohl noch Plätze frei waren:** Die Meldung kam auch, wenn nur eine größere Gruppe nicht mehr passte. Jetzt steht dort, dass es mit weniger Personen, einer anderen Zimmerart oder anderen Tagen noch klappen kann.
+- **Ändern bei bewusst überbuchter Con:** Teilnehmende konnten nicht einmal ihren Spitznamen speichern. Jetzt geht alles, was nicht mehr Platz braucht als vorher.
+- **Beim Ändern stand an der eigenen Zimmerart „ausgebucht – Warteliste“.** Der eigene Platz ist sicher, der Hinweis ist dort weg.
+- **Schmale Handys:** Der Name einer ausgebuchten Zimmerart brach mitten im Wort um.
+- **Zugang zur Pinnwand:** „Meine Anmeldung“ behauptete schon vor der Zahlung, der Zugang stehe in der Mail.
+
+#### Ankunft und Einladungen
+
+- **Wer fehlt wirklich?** Ankunftsliste und Überblick zählten auch Personen als fehlend, die erst später kommen oder schon wieder weg sind. Sie stehen jetzt in eigenen Gruppen.
+- **„Letzte Con“ bei Einladungen:** Gab es noch keine frühere Con, stand dort eine künftige.
+
+#### Pinnwand und Küche
+
+- **Fußzeile:** Sie nannte immer „Name und PIN“, auch wenn man sich mit Zugangs-Mail oder Benutzername anmeldet.
+- **Eigene Tisch-Felder:** Beschriftung und Wert trennt jetzt ein Doppelpunkt, und Felder, in denen nur ein Strich steht, bleiben weg.
+- **Lange Allergielisten:** Die Zeile „davon auch“ nennt am Bildschirm höchstens drei weitere Allergien und die Zahl der übrigen. Der Ausdruck nennt weiterhin alle.
+
 ## 0.93.0 – 27. Dezember 2026
 
 ### Neu

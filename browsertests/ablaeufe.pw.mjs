@@ -213,6 +213,10 @@ test('Entwurf: Als Admin auf der Pinnwand einen Tisch eröffnen und die Anmeldes
   for (const [k, v] of [['#ersteller', 'Dora'], ['#ersteller-last', 'Entwurf'], ['#erstellerpin', '4826']]) await p.fill(k, v);
   await p.locator('#save').click(); await expect(p.locator('article.card', { hasText: game }).first()).toBeVisible({ timeout: 10000 }); await p.waitForTimeout(400); expect(lost).toEqual([]); // keine Live-Verbindung bei Entwürfen
   await p.goto('/c/' + withForm + '/anmeldung'); await expect(p.locator('main')).not.toContainText('gibt es nicht'); await expect(p.locator('[data-k=email]').first()).toBeVisible();
+  // aus der Con-Auswahl: Vorschau, die nichts sendet – mit dem Hinweis, was Besucher zurzeit sehen; zurück geht es zur echten Seite
+  await p.locator('#ls-pick').click(); await p.locator('#ls-menu a', { hasText: 'Anmeldeseite (Vorschau)' }).click(); const bar = p.locator('main .banner', { hasText: 'Vorschau der Anmeldeseite' });
+  await expect(bar).toContainText('nichts gesendet'); await expect(p.locator('[data-k=email]').first()).toBeVisible(); await clean(p);
+  await bar.getByRole('link', { name: 'Echte Anmeldeseite öffnen' }).click(); await expect(p.locator('[data-k=email]').first()).toBeVisible(); await expect(p.locator('main .banner', { hasText: 'Vorschau' })).toHaveCount(0);
 });
 
 test('Leeres Passwort: Hinweis am Formular, nichts wird abgeschickt', async ({ open }) => {
@@ -251,7 +255,8 @@ test('Partie verlegt, dann gelöscht: Mitspielende sehen es sofort und auch nach
   await p.reload(); await expect(news).toContainText('findet nicht statt'); await nein(p); await news.locator('button').click(); await expect(news).toHaveCount(0); await p.reload(); await p.waitForTimeout(700); await expect(news).toHaveCount(0);
   // Von der Leitung entfernt → Hinweis; auf dem Gerät abgemeldet → keiner
   const t2 = (await api(K + 'tables', { ...t, game: 'Catan' }, '', as.Hanna.token)).id, t3 = (await api(K + 'tables', { ...t, game: 'Heat', clock: '18:00', spot: '' }, '', as.Hanna.token)).id; for (const x of [t2, t3]) await api(K + 'tables/' + x + '/join', {}, '', as.Anton.token);
-  await p.reload(); await p.waitForTimeout(700); const seat = (await api(K + 'board')).tables.find(x => x.id === t2).players.find(x => x.personId === as.Anton.id).id;
+  await p.reload(); await expect(p.locator('#status-txt')).toContainText('Aktualisiert', { timeout: 15000 }); await p.waitForTimeout(700); // erst wenn die Seite den Stand kennt, kann sie merken, dass etwas fehlt
+  const seat = (await api(K + 'board')).tables.find(x => x.id === t2).players.find(x => x.personId === as.Anton.id).id;
   await api(K + 'tables/' + t2 + '/remove', { seatId: seat }, '', as.Hanna.token); await expect(news).toContainText('Bei „Catan“', { timeout: 10000 }); await expect(news).toContainText('nicht mehr eingetragen');
   await p.evaluate(k => localStorage.setItem(k, '{}'), 'cv.' + slug + '.people'); await p.reload(); await expect(p.locator('#status-txt')).toContainText('Aktualisiert'); await p.waitForTimeout(700); await expect(news).toHaveCount(0);
 });
@@ -483,7 +488,7 @@ test('Anmeldung: Zimmer selbst aufteilen, in „Meine Anmeldung“ sehen und auf
   await p.locator('button', { hasText: 'Anmeldung ändern' }).click(); await next(p); await expect(card.locator('input[value=split]')).toBeChecked();
   await card.locator('input[value=together]').check(); await clean(p);
   for (let n = 0; n < 3 && await p.locator('.reg-next:visible').count(); n++) await next(p);
-  await p.locator('.reg-go').click();
+  await expect(p.locator('#cost')).toContainText('Zimmeraufteilung: Alle zusammen in ein Zimmer'); await p.locator('.reg-go').click();
   await expect(dd).toHaveText(['zusammen mit Max und Lea', 'zusammen mit Tina und Lea', 'zusammen mit Tina und Max']); await clean(p);
 });
 
@@ -532,6 +537,7 @@ test('Zahlung: eigener Bereich, Verwendungszweck mit Beispiel, Kontodaten stehen
 });
 
 test('Zahlungsart auf der Anmeldeseite: folgt jeder Eingabe, nennt Unfertiges und steht nach dem Speichern genau so auf der echten Seite', async ({ open }) => {
+  test.slow(); // fünfzehnmal speichern: Safari-Technik auf den Prüfrechnern braucht dafür länger als eine Minute
   const slug = await eigene(1, { payTransfer: true }), p = await open('admin', '/c/' + slug + '/verwaltung#zahlung'), line = p.locator('.ref-ex[role=status]'), miss = p.locator('.ref-ex[role=status] + .note'), way = k => p.locator('.way[data-rule=' + k + ']').getByRole('switch').first(); await p.locator('.pay-ways').waitFor();
   const steht = t => expect(line).toHaveText('Als Zahlungsart steht dort: ' + t); await steht('Überweisung'); await expect(miss).toBeHidden();
   // ohne weiteren Schalter: schon beim Tippen
@@ -541,7 +547,7 @@ test('Zahlungsart auf der Anmeldeseite: folgt jeder Eingabe, nennt Unfertiges un
   await way('payOther').click(); await p.locator('[data-rule="other:0:name"]').fill('Bar vor Ort'); await expect(miss).toContainText('Bar vor Ort'); await p.locator('[data-rule="other:0:info"]').fill('am Einlass'); await steht('Überweisung, PayPal, Wero oder Bar vor Ort'); await expect(miss).toBeHidden(); await clean(p);
   // alle Kombinationen: Vorschau = echte Anmeldeseite (ganz ohne Weg lässt die App nicht speichern)
   const keys = ['payTransfer', 'payPaypal', 'payWero', 'payOther'];
-  for (let n = 15; n > 0; n--) {
+  for (const n of [15, 14, 12, 13, 9, 8, 10, 11, 3, 2, 6, 7, 5, 4, 1]) { // alle 15 mit möglichst wenigen Klicks: von einer zur nächsten ändert sich fast immer nur ein Schalter
     for (const [i, k] of keys.entries()) if (await way(k).isChecked() !== !!(n >> i & 1)) await way(k).click();
     const names = ['Überweisung', 'PayPal', 'Wero', 'Bar vor Ort'].filter((_, i) => n >> i & 1), soll = names.length < 2 ? names[0] : names.slice(0, -1).join(', ') + ' oder ' + names.at(-1); await steht(soll);
     await p.locator('button:visible', { hasText: /^Speichern$/ }).first().click(); await expect.poll(async () => (await api('c/' + slug + '/anmeldung')).payWay).toBe(soll);
@@ -608,4 +614,57 @@ test('Knopfzeile der Tischkarten: Text bleibt im Knopf, auch bei Admins an einem
       if (role === 'admin') await card.locator('.dots').click();
       await expect(card.getByRole('button', { name: 'Nachricht an Hanna' })).toHaveCount(sitzt ? 0 : 1); await clean(p); }
   }
+});
+
+const tag = n => new Date(Date.now() + n * 864e5).toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });
+const conSet = (slug, first, last, extra = {}) => api('c/' + slug + '/orga/settings', { name: 'Con ' + slug, subtitle: '', firstDay: first, lastDay: last, startTime: '00:00', endTime: '23:00', ...extra }, admin());
+
+test('Ankunft: Fehlende, Spätere und schon Abgereiste getrennt, abhaken geht in jeder Gruppe', async ({ open }) => {
+  const slug = 'pw-' + id().toLowerCase();
+  await api('cons', { name: 'Con ' + slug, slug, firstDay: tag(-2), lastDay: tag(2), startTime: '00:00', endTime: '23:00' }, admin()); await api('cons/status', { slug, status: 'active' }, admin());
+  await api('c/' + slug + '/orga/anmeldung/einstellungen', { enabled: true, privacyText: 'Datenschutz', dayGuests: true, overnight: false, meals: { offered: false }, prices: { dayGuest: 0 }, closesAt: tag(2) + ' 22:00' }, admin());
+  await api('c/' + slug + '/anmeldung', { email: 'tuer@example.org', inviteOk: false, persons: [['Heute', 0], ['Morgen', 1], ['Gestern', -1]].map(([n, o]) => ({ firstName: n, lastName: 'Gast', stay: 'day', days: [tag(o)] })) });
+  const regs = (await api('c/' + slug + '/orga/anmeldung/liste', undefined, admin())).registrations;
+  for (const r of regs) if (r.status !== 'confirmed') await api('c/' + slug + '/orga/anmeldung/reg/' + r.id, { status: 'confirmed' }, admin());
+  const p = await open('admin', '/c/' + slug + '/verwaltung#ankunft'), main = p.locator('main');
+  await expect(main.locator('h3.list-h')).toHaveText(['Fehlen noch (1)', 'Kommen später (1)', 'Zeitraum schon vorbei (1)']);
+  await expect(p.locator('#arr-count')).toContainText('0 angekommen'); await expect(p.locator('#arr-count')).toContainText('1 fehlt noch'); await expect(p.locator('#arr-count')).toContainText('1 kommt später'); await clean(p);
+  await p.locator('#arr-q').fill('Morgen'); await expect(main.locator('h3.list-h')).toHaveText(['Kommen später (1)']);
+  await main.getByRole('checkbox', { name: 'Morgen Gast ist angekommen' }).check();
+  await expect(main.locator('h3.list-h')).toHaveText(['Angekommen (1 von 3)']); await clean(p);
+});
+
+test('Einladung ohne frühere Con: keine „Letzte Con“ und kein „Alle früheren Cons“', async ({ open }) => {
+  const slug = await eigene();
+  const p = await open('admin', '/logo.svg');
+  await p.route('**/orga/einladungen', async r => { const a = await r.fetch(), d = await a.json();
+    await r.fulfill({ response: a, json: { ...d, sources: [{ slug: 'spaeter', name: 'VPS Con 2027', firstDay: tag(400), lastDay: tag(401), consented: 1, open: 1, registered: 0, earlier: false }], last: '', all: null } }); });
+  await p.goto('/c/' + slug + '/verwaltung#einladungen');
+  await expect(p.locator('input[name=inv-scope]')).toHaveCount(1); await expect(p.locator('input[name=inv-scope][value=one]')).toBeChecked();
+  await expect(p.locator('main')).not.toContainText(/Letzte Con|Alle früheren Cons/); await expect(p.locator('main')).toContainText('VPS Con 2027'); await clean(p);
+});
+
+test('Pinnwand: Fußtext nennt den passenden Weg zurück, eigene Felder mit Doppelpunkt, ein Strich bleibt weg', async ({ open }) => {
+  const zu = await eigene(), a = await open('admin', '/c/' + zu);
+  await expect(a.locator('#foot-relogin')).toContainText('Zugangs-Mail'); await expect(a.locator('.footer-note')).not.toContainText('Name und PIN');
+  const slug = await eigene(1, { enabled: false });
+  await conSet(slug, tag(40), tag(41), { tableFields: { extra: { on: true, label: 'Bitte mitbringen' }, extra2: { on: true, label: 'Sprache?' }, extra3: { on: true, label: 'Leer' } } });
+  const who = await api('c/' + slug + '/identify', { name: 'Anna Alt', firstName: 'Anna', lastName: 'Alt', pin: '4826' });
+  await api('c/' + slug + '/tables', { day: tag(40), clock: '14:00', game: 'Azul', room: 'Saal', durationMin: 120, maxPlayers: 4, hostPlays: true, extra: 'Stifte', extra2: 'Englisch', extra3: '-' }, undefined, who.token);
+  const p = await open('gast', '/c/' + slug);
+  await expect(p.locator('#foot-relogin')).toContainText('Name und PIN');
+  await expect(p.locator('#list')).toContainText('Bitte mitbringen: Stifte'); await expect(p.locator('#list')).toContainText('Sprache? Englisch'); await expect(p.locator('#list')).not.toContainText('Leer'); await clean(p);
+});
+
+test('Ausgebuchte Zimmerart: neu mit Hinweis ohne Umbruch im Wort, beim Ändern nicht an der eigenen; erstattet lässt sich „Bezahlt“ nicht ausschalten', async ({ open }) => {
+  const slug = await eigene(2, { admission: 'auto', dayGuests: false }), K = 'c/' + slug + '/', orga = K + 'orga/anmeldung/';
+  const types = (await api(orga + 'zimmerarten', { name: 'Doppelzimmer', beds: 2, count: 1, priceNight: 2000, priceNightMeals: 2000 }, admin())).lodgingTypes; await api(orga + 'zimmerarten', { name: 'Mehrbettzimmer', beds: 4, count: 1, priceNight: 1000, priceNightMeals: 1000 }, admin());
+  const F = await api(K + 'anmeldung'), night = n => ({ firstName: n, lastName: 'Voll', stay: 'night', days: F.nights, lodgingTypeId: types[0].id, gender: 'w', smoker: 'nein', roomGroup: 1 });
+  const reg = await api(K + 'anmeldung', { email: 'voll@example.invalid', inviteOk: false, persons: [night('Ada'), night('Bea')] }); expect(reg.status).toBe('confirmed');
+  const p = await open('neu', '/c/' + slug + '/anmeldung'), pick = p.locator('.rooms-pick').first(), full = pick.locator('.full'); await p.locator('[data-k=email]').fill('neu@example.org'); await p.evaluate(fill, 'Neu'); await next(p);
+  await expect(full).toHaveCount(1); await expect(full).toHaveText('ausgebucht – Warteliste');
+  expect(await pick.locator('b', { hasText: 'Doppelzimmer' }).evaluate(e => { const r = document.createRange(); r.selectNodeContents(e); return r.getClientRects().length; })).toBe(1); await clean(p);
+  const q = await open('neu', '/c/' + slug + '/anmeldung#t=' + reg.token); await q.locator('button', { hasText: 'Anmeldung ändern' }).click(); await next(q); await expect(q.locator('.rooms-pick').first()).toBeVisible(); await expect(q.locator('.rooms-pick .full')).toHaveCount(0); await clean(q);
+  const id0 = (await api(orga + 'liste', undefined, admin())).registrations[0].id; for (const b of [{ paid: true }, { status: 'cancelled' }, { refunded: true }]) await api(orga + 'reg/' + id0, b, admin());
+  const no = await fetch(new URL('/api/' + orga + 'reg/' + id0, p.url()), { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + admin() }, body: JSON.stringify({ paid: false }) }); expect(no.status).toBe(409);
 });

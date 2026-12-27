@@ -154,7 +154,7 @@
         sorted().map(x => el('a', { href: switchHref(x, x.slug === c.slug), 'aria-current': x.slug === c.slug ? 'true' : null, onclick: e => { store.set(LAST, x.slug); menu(false); if (x.slug === HERE) toStart(e); } }, logo(x),
           el('span', { class: 'ls-n' }, el('b', { text: x.name }), el('small', { text: state(x) + ' · ' + days(x) })), x.slug === c.slug ? ico('haken', 'ls-ok') : null)),
         el('div', { class: 'ls-more' },
-          c.signups === false ? null : el('a', { href: '/c/' + c.slug + '/anmeldung' }, ico('formular'), T('Anmeldeseite ansehen')),
+          c.signups === false ? null : el('a', { href: '/c/' + c.slug + '/anmeldung#vorschau-con' }, ico('formular'), T('Anmeldeseite (Vorschau)')),
           el('a', { href: '/#/neu', onclick: () => menu(false) }, ico('plus'), T('Neue Con')),
           el('button', { type: 'button', class: 'ls-out', onclick: leave }, ico('raus'), out))) : null);
     return next;

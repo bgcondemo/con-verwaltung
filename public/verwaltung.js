@@ -16,6 +16,7 @@ import { LAND, landCode, landOf } from './laender.js';
 import { taxOn, taxRateIn } from './steuer.js';
 import { csvBlob, inviteRows, readTable, xlsxBlob } from './verwaltung-tabelle.js';
 import { noAllergy } from './allergiegruppen.js';
+import { arrivalState } from './anwesenheit.js';
 import { PAPER, T, tf, pluralT, midT, clk, tH, htmlLang, pageFootCss, fold } from './verwaltung-i18n.js';
 import { centsIn } from './betrag.js';
 import { toolbar } from './textformat.js';
@@ -420,7 +421,7 @@ function secOverview() {
   const nums = [
     ...(o.regs ? [num(o.regs.places, o.regs.places === 1 ? T('Platz zugesagt') : T('Plätze zugesagt'), regs('confirmed')), num(o.regs.waiting, T('auf der Warteliste'), regs('waitlist'))] : []),
     ...(o.rooms ? [num(o.rooms.free + ' / ' + o.rooms.beds, T('Freie Betten im Zimmerplan'), go('zimmerplan'))] : []),
-    ...(o.arrival ? [num(o.arrival.total - o.arrival.missing + ' / ' + o.arrival.total, T('Angekommen'), go('ankunft'))] : []),
+    ...(o.arrival ? [num(o.arrival.here + ' / ' + o.arrival.total, T('Angekommen'), go('ankunft'))] : []),
     ...(o.tables ? [num(o.tables.today, o.tables.today === 1 ? T('Partie heute') : T('Partien heute'), () => { location.href = '/c/' + SLUG; }), num(o.tables.players + ' / ' + o.tables.seats, T('Plätze an Tischen belegt'), () => { location.href = '/c/' + SLUG; })] : []),
     ...(o.polls ? [num(o.polls.active, o.polls.active === 1 ? T('Aktive Essensabfrage') : T('Aktive Essensabfragen'), go(mods().pinnwand ? 'essensabfragen' : 'essensplan'))] : []),
   ];
@@ -1408,7 +1409,7 @@ function trashView() {
     el('p', { class: 'help', style: 'margin:0', text: tf('Gelöschte Anmeldungen bleiben {*} Tage hier. Wer die eigene Anmeldung selbst löscht, ist sofort ganz weg.', trash.days) }),
     trash.items.map(x => el('div', { class: 'card sys-row trash-row' },
       el('div', { class: 'sys-top' }, el('b', { text: x.label, translate: 'no' }), el('span', { class: 'help', text: pers(x.persons) + ' · ' + tf('gelöscht am {*}', new Date(x.atMs).toLocaleDateString(window.CV?.locale || 'de-DE')) + (x.byName ? ' (' + T(x.byName) + ')' : '') })),
-      el('div', { class: 'actions' }, el('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: () => go(x, 'zurueck', r => T('Wieder da – mit Zahlung, Zimmer und Link wie vorher.') + (r.newRef ? ' ' + tf('Die Nummer war inzwischen vergeben, neu ist {*}.', r.newRef) : '')) }, T('Zurückholen')),
+      el('div', { class: 'actions' }, el('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: () => go(x, 'zurueck', r => T(r.roomsFull ? 'Wieder da – mit Zahlung und Link wie vorher.' : 'Wieder da – mit Zahlung, Zimmer und Link wie vorher.') + (r.newRef ? ' ' + tf('Die Nummer war inzwischen vergeben, neu ist {*}.', r.newRef) : '')) }, T('Zurückholen')),
         el('button', { class: 'btn btn-ghost btn-sm danger-link', type: 'button', onclick: () => { if (confirm(tf('{*} jetzt endgültig löschen? Das lässt sich nicht rückgängig machen.', x.label))) go(x, 'loeschen', T('Endgültig gelöscht.')); } }, T('Endgültig löschen'))))),
     trash.items.length ? null : el('p', { class: 'help', text: T('Der Papierkorb ist leer.') }));
 }
@@ -1674,7 +1675,7 @@ function regCard(r, sortable) {
             act('orga/anmeldung/reg/' + r.id, { amountOverride: c }, c === null ? T('Wieder berechneter Betrag.') : T('Betrag festgesetzt.')); });
           return w; })(), T('Leer = berechneter Betrag. Für Helfer oben den Haken setzen.')),
         (!r.helper || r.paidMs) && payOn() && (r.status === 'confirmed' || r.paidMs) ? el('label', { class: 'switch' }, el('span', null, el('b', { text: T('Bezahlt') }), el('small', { text: r.paidMs ? tf('seit {*}', new Date(r.paidMs).toLocaleDateString(window.CV?.locale || 'de-DE', { weekday: 'short', day: 'numeric', month: 'numeric', year: 'numeric' })) + (r.paidAmount !== null && r.paidAmount !== undefined ? ' · ' + euroTxt(r.paidAmount) : '') : tf('Verwendungszweck {*}', r.ref) })),
-          el('input', { type: 'checkbox', role: 'switch', 'aria-label': T('Bezahlt'), checked: !!r.paidMs, onchange: e => act('orga/anmeldung/reg/' + r.id, { paid: e.target.checked }, e.target.checked ? T('Als bezahlt markiert.') : T('Nicht mehr bezahlt.')) })) : null,
+          el('input', { type: 'checkbox', role: 'switch', 'aria-label': T('Bezahlt'), checked: !!r.paidMs, onchange: e => act('orga/anmeldung/reg/' + r.id, { paid: e.target.checked }, e.target.checked ? T('Als bezahlt markiert.') : T('Nicht mehr bezahlt.')).then(ok => { if (!ok) e.target.checked = !!r.paidMs; }) })) : null,
         (!r.helper || r.paidMs) && payOn() && r.status === 'confirmed' ? partialPayment(r) : null,
         payOn() && r.status === 'confirmed' && r.paidMs && r.open ? el('div', { class: 'warn' }, el('p', { style: 'margin:0 0 8px', text: tf('Noch offen: {*}.', euroTxt(r.open)) }),
           el('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: () => act('orga/anmeldung/reg/' + r.id, { paid: true, settle: true }, T('Nachzahlung vermerkt.')) }, T('Nachzahlung erhalten'))) : null,
@@ -1978,25 +1979,34 @@ function secArrival() {
   const all = list.registrations.filter(r => r.status === 'confirmed').flatMap(r => r.persons.map(p => ({ ...p, reg: r }))).sort(sortName);
   const nAll = list.nights.length, q = arrQuery.trim().toLowerCase();
   const shown = all.filter(p => (!q || fold(fullName(p) + ' ' + (p.nickname || '') + ' ' + (p.roomLabel || '')).includes(fold(q))));
+  // Tag in der Zeitzone der Con: Wer erst später kommt oder schon wieder weg ist, fehlt nicht
+  const today = new Date().toLocaleDateString('sv-SE', { timeZone: list.timeZone });
+  const state = p => (p.checkedInMs ? 'here' : arrivalState(p, today));
   const row = p => {
     const night = p.stay === 'night';
     const cb = el('input', { type: 'checkbox', checked: !!p.checkedInMs, 'aria-label': tf('{*} ist angekommen', fullName(p)), onchange: e => act('orga/anmeldung/person/' + p.id + '/checkin', { in: e.target.checked }, e.target.checked ? tf('{*} ist da.', fullName(p)) : T('Ankunft zurückgenommen.')) });
     return el('label', { class: 'arr-row' + (p.checkedInMs ? ' here' : '') }, cb,
       el('span', { class: 'arr-name' }, el('b', { text: lastFirst(p) }),
         hasAllergy(p) ? el('span', { class: 'allergy-tag', title: p.allergies, text: T('🌾 Allergie!') }) : null,
-        el('small', { class: 'arr-sub', text: (night ? (nAll > 1 && p.days.length === nAll ? tf('alle {*} Nächte', nAll) : nightsTxt(p.days)) : tf('Tagesgast · {*}', p.days.map(d => fmtDate(d).split(',')[0]).join(', '))) + (p.helper ? T(' · Helfer') : !p.reg.paidMs && p.reg.amount > 0 ? T(' · noch nicht bezahlt') : '') })),
+        el('small', { class: 'arr-sub', text: (state(p) === 'later' ? tf('kommt {*}', fmtDate(p.days.slice().sort()[0])) + ' · ' : '') + (night ? (nAll > 1 && p.days.length === nAll ? tf('alle {*} Nächte', nAll) : nightsTxt(p.days)) : tf('Tagesgast · {*}', p.days.map(d => fmtDate(d).split(',')[0]).join(', '))) + (p.helper ? T(' · Helfer') : !p.reg.paidMs && p.reg.amount > 0 ? T(' · noch nicht bezahlt') : '') })),
       el('span', { class: 'arr-room' + (night && !p.roomLabel ? ' missing' : ''), text: night ? (p.roomLabel || T('kein Zimmer')) : '–' }));
   };
-  // Wer noch fehlt, steht oben; wer da ist, ruhiger darunter
-  const group = (id, title, rows, none) => arrFilter !== 'all' && arrFilter !== id ? [] : [el('h3', { class: 'list-h', text: title }), rows.length ? el('div', { class: 'arr-list' }, rows.map(row)) : el('p', { class: 'help', text: none })];
-  const open = shown.filter(p => !p.checkedInMs), here = shown.filter(p => p.checkedInMs), nHere = all.filter(p => p.checkedInMs).length, miss = q ? T('Niemand passt zur Suche.') : '';
+  // Wer heute fehlt, steht oben; darunter Spätere und Vorbeie, dann wer da ist. Leere Gruppen fallen weg.
+  const of = (rows, id) => rows.filter(p => state(p) === id);
+  const groups = [['due', n => tf('Fehlen noch ({*})', n)], ['later', n => tf('Kommen später ({*})', n)], ['past', n => tf('Zeitraum schon vorbei ({*})', n)], ['here', n => tf('Angekommen ({*} von {*})', n, all.length)]]
+    .filter(([id]) => arrFilter === 'all' || (arrFilter === 'here') === (id === 'here'))
+    .flatMap(([id, title]) => { const rows = of(shown, id); return rows.length ? [el('h3', { class: 'list-h', text: title(rows.length) }), el('div', { class: 'arr-list' }, rows.map(row))] : []; });
+  const nHere = of(all, 'here').length, nDue = of(all, 'due').length, nLater = of(all, 'later').length;
+  const none = q ? T('Niemand passt zur Suche.') : arrFilter === 'here' ? T('Noch niemand angekommen.') : T('Alle sind da.');
   return el('div', { class: 'vw-sec' },
     el('div', { class: 'reg-tools' },
       el('input', { type: 'search', id: 'arr-q', placeholder: T('Name oder Zimmer'), value: arrQuery, 'aria-label': T('Ankunft durchsuchen'), oninput: e => { arrQuery = e.target.value; render(); } }),
       el('select', { id: 'arr-f', 'aria-label': T('Filter'), onchange: e => { arrFilter = e.target.value; render(); } },
         [['all', T('Alle')], ['open', T('Noch nicht da')], ['here', T('Angekommen')]].map(([k, t]) => el('option', { value: k, selected: k === arrFilter ? true : null }, t))),
       el('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => loadList(true).catch(e => toast(e.message, 6000)) }, T('Neu laden'))),
-    ...(all.length ? [...group('open', tf('Fehlen noch ({*})', open.length), open, miss || T('Alle sind da.')), ...group('here', tf('Angekommen ({*} von {*})', nHere, all.length), here, miss || T('Noch niemand angekommen.'))]
+    ...(all.length ? [el('div', { class: 'stat', id: 'arr-count' }, el('span', { text: tf('{*} angekommen', nHere) }),
+        el('span', { text: nDue === 1 ? T('1 fehlt noch') : tf('{*} fehlen noch', nDue) }), el('span', { text: nLater === 1 ? T('1 kommt später') : tf('{*} kommen später', nLater) })),
+      ...(groups.length ? groups : [el('p', { class: 'help', text: none })])]
       : [el('p', { class: 'help', text: T('Noch keine bestätigten Anmeldungen.') })]),
     el('details', { class: 'mini' }, el('summary', { text: T('So geht’s') }),
       help(T('Beim Eintreffen den Namen antippen – der Haken wird sofort gespeichert. Rechts steht das zugewiesene Zimmer (Zimmer ändern unter „Zimmerplan“). Zum Ausdrucken: „Export & Druck“ › Teilnehmerliste.'))));
@@ -2079,7 +2089,7 @@ function loadInv(force) {
   if (invLoading) return invLoading;
   if ((inv || invErr) && !force) return Promise.resolve(inv);
   const from = current()?.id;
-  invLoading = api('orga/einladungen').then(d => { inv = d; invErr = null; if (!invFrom || !invSources().some(x => x.slug === invFrom)) invFrom = (invSources()[0] || {}).slug || ''; if (!invScope) invScope = d.last ? 'last' : 'all'; })
+  invLoading = api('orga/einladungen').then(d => { inv = d; invErr = null; if (!invFrom || !invSources().some(x => x.slug === invFrom)) invFrom = (invSources()[0] || {}).slug || ''; if (!invScope) invScope = d.last ? 'last' : d.all ? 'all' : 'one'; })
     .catch(e => { invErr = e; }).finally(() => { invLoading = null; if (current()?.id === from) render(); else renderQuiet(); });
   return invLoading;
 }
@@ -2097,6 +2107,7 @@ function secInvites() {
   if (!inv) { loadInv(); return el('p', { class: 'help', text: T('Lädt …') }); }
   const c = inv.counts, sources = invSources(), lastSrc = inv.sources.find(x => x.slug === inv.last);
   if (invScope === 'last' && !lastSrc) invScope = 'all';
+  if (invScope === 'all' && !inv.all) invScope = 'one'; // keine frühere Con: nur eine bestimmte wählen
   const fromSlug = () => invScope === 'all' ? '_alle' : invScope === 'last' ? inv.last : invFrom;
   const openOf = () => invScope === 'all' ? (inv.all ? inv.all.open : 0) : (inv.sources.find(x => x.slug === fromSlug()) || { open: 0 }).open;
   const src = invScope === 'all' ? { name: T('allen früheren Cons') } : inv.sources.find(x => x.slug === fromSlug()), n = src ? openOf() : 0;
@@ -2124,7 +2135,7 @@ function secInvites() {
       inv.sources.length ? [
         el('div', { class: 'f' }, el('label', { id: 'inv-scope-l', text: T('Wen einladen?') }),
           el('div', { class: 'seg', role: 'radiogroup', 'aria-labelledby': 'inv-scope-l' }, [
-            lastSrc ? ['last', tf('Letzte Con: {*}', lastSrc.name)] : null, ['all', T('Alle früheren Cons')], ['one', T('Bestimmte Con')]].filter(Boolean).map(([v, t]) =>
+            lastSrc ? ['last', tf('Letzte Con: {*}', lastSrc.name)] : null, inv.all ? ['all', T('Alle früheren Cons')] : null, ['one', T('Bestimmte Con')]].filter(Boolean).map(([v, t]) =>
             el('label', null, el('input', { type: 'radio', name: 'inv-scope', value: v, checked: invScope === v, onchange: () => { invScope = v; render(); } }), t)))),
         invScope === 'one' ? field(T('Teilnehmende von'), el('select', { onchange: e => { invFrom = e.target.value; render(); } }, sources.map(x =>
           el('option', { value: x.slug, selected: x.slug === invFrom ? true : null }, tf('{*} – {*} von {*} noch nicht eingeladen', x.name + (x.firstDay ? ' (' + monthYear(x.firstDay) + ')' : ''), x.open, x.consented))))) : null,

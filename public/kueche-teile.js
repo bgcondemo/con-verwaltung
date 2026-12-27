@@ -94,7 +94,9 @@ export function kitchenKit(C) {
   const gName = g => g.text || AL_NAMES[g.key];
   const pers = n => pluralT(n, 'Person', 'Personen');
   /** „1 davon auch: Ei, Milch & Laktose“ – dieselbe Person steht dann in mehreren Zeilen. */
-  const alsoTxt = (g, cs) => cs.filter(c => c.groups.includes(g)).map(c => tf('{*} davon auch: {*}', c.n, c.groups.filter(x => x !== g).map(gName).join(', ')));
+  const shorten = (l, max) => (l.length > max + 1 ? l.slice(0, max).join(', ') + ' ' + tf('und {*} weitere', l.length - max) : l.join(', '));
+  /** max: am Bildschirm höchstens drei nennen – der ganze Wortlaut steht direkt darunter bzw. unter „Mehr“; auf dem Ausdruck alle. */
+  const alsoTxt = (g, cs, max = 3) => cs.filter(c => c.groups.includes(g)).map(c => tf('{*} davon auch: {*}', c.n, shorten(c.groups.filter(x => x !== g).map(gName), max)));
   /* ---------- Je Tag statt über die ganze Con: Zusammengezählt wirkt es, als säßen alle gleichzeitig am Tisch ---------- */
   const dayShort = d => new Date(d + 'T12:00:00Z').toLocaleDateString((window.CV?.locale || 'de-DE'), { weekday: 'short', timeZone: 'UTC', ...(C().kitchen.days.length > 7 ? { day: 'numeric' } : {}) }).replace(',', '');
   /** Die meisten bei einer Mahlzeit; at(Mahlzeit) → Anzahl. */
@@ -177,7 +179,7 @@ export function kitchenKit(C) {
     const a = nameless(), ds = C().kitchen.diets || [], gs = groupAllergies(a), cs = combos(gs), sick = new Set(a.map(x => x.who)), cnt = (n, at) => [howMany(n, at), whenTxt(n, at)];
     const tab = (head, color, bg, rows) => '<h2 style="font-size:14pt;margin:16px 0 6px;color:' + color + '">' + esc(head) + '</h2><table style="width:auto;min-width:55%"><tbody>' +
       rows.map(([t, c, also, more]) => '<tr><td style="background:' + bg + '"><b>' + esc(t) + '</b>' + (more ? '<br><small>' + esc(T('Angegeben: ')) + esc(more) + '</small>' : '') + '</td><td><span style="white-space:nowrap">' + esc(c[0]) + '</span><br><small>' + esc(c[1]) + '</small></td>' + (rows.some(r => r[2].length) ? '<td><small>' + also.map(esc).join('<br>') + '</small></td>' : '') + '</tr>').join('') + '</tbody></table>';
-    return (a.length ? tab(alTitle(a), '#7a3e00', '#fff3e0', gs.map(g => [gName(g), cnt(g.n, among(g.items)), alsoTxt(g, cs), wording(g)])) +
+    return (a.length ? tab(alTitle(a), '#7a3e00', '#fff3e0', gs.map(g => [gName(g), cnt(g.n, among(g.items)), alsoTxt(g, cs, Infinity), wording(g)])) +
         (cs.length ? '<p style="margin-top:6px;color:#111"><b>' + esc(T('Mehrere Allergien zugleich:')) + '</b> ' + cs.map(c => esc(pers(c.n) + ': ' + c.groups.map(gName).join(' + '))).join(' · ') + '. ' + esc(T('Diese Personen stehen oben in mehreren Zeilen.')) + '</p>' : '') +
         '<p style="margin-top:6px">' + esc(T('Zusammengefasst nach Stichworten. Entscheidend ist der Wortlaut unter „Angegeben“.') + (C().names === false ? '' : ' ' + T('Wer es ist, steht auf dem Ausdruck mit Namen.'))) + '</p>' : tH('<p>Keine Allergien angegeben.</p>')) +
       (ds.length ? tab(T('🌱 Vegan und 🥕 vegetarisch'), '#2e6b1f', '#eaf5e4', ['vegan', 'veg'].map(d => { const l = ds.filter(x => x.diet === d), s = persons(l.filter(x => sick.has(x.who))); return [d === 'vegan' ? T('vegan') : T('vegetarisch'), persons(l) ? cnt(persons(l), DIET[d]) : null, s ? [tf('{*} davon mit Allergie', s)] : []]; }).filter(x => x[1])) : ''); /* i18n-ok: Datenwert */
