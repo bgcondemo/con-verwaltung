@@ -45,7 +45,8 @@
   .ls-b[aria-current]{background:var(--ls-hi);color:#14181e}
   .leiste :is(a,button):focus-visible{outline:2px solid #fff;outline-offset:-3px}.leiste .ls-b[aria-current]:focus-visible{outline-color:#14181e}
   .ls-i{width:19px;height:19px;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-  .ls-con{display:flex;align-items:center;gap:2px;min-width:0;margin-left:6px;padding:2px;border-radius:12px;background:#ffffff14}
+  .ls-con{display:flex;align-items:center;gap:2px;min-width:0;padding:2px;border-radius:12px;background:#ffffff14}
+  .ls-sep{flex:none;width:1px;height:28px;margin:0 9px 0 11px;background:linear-gradient(transparent,#ffffff8c 28%,#ffffff8c 72%,transparent)} /* links alles für alle Cons, rechts die gewählte Con */
   .ls-logo{width:22px;height:22px;flex:none;border-radius:50%;background:#fff;object-fit:contain}
   .ls-pick{--ls-c:var(--mark,#8fa3b8);color:#fff;font-weight:750;max-width:230px;background:color-mix(in srgb,var(--ls-c) 30%,var(--ls-bg));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ls-c) 62%,transparent)}
   .ls-pick:hover,.ls-pick[aria-expanded=true]{background:color-mix(in srgb,var(--ls-c) 42%,var(--ls-bg))}.ls-pick .ls-t{min-width:0;overflow:hidden;text-overflow:ellipsis}
@@ -81,7 +82,7 @@
     .ls-in{height:54px;gap:2px;padding:0;max-width:620px;justify-content:space-between}
     .ls-b{flex:1 1 auto;flex-direction:column;gap:3px;height:46px;min-width:42px;padding:0 5px;letter-spacing:-.005em}
     .ls-i,.ls-logo{width:20px;height:20px}
-    .ls-con{flex:1 1 auto;margin-left:2px;justify-content:space-between;padding:2px 1px}
+    .ls-con{flex:1 1 auto;justify-content:space-between;padding:2px 1px}.ls-sep{height:32px;margin:0 clamp(1px,1vw,8px)}
     .ls-con .ls-b{height:44px}
     .ls-pick{flex:0 1 74px;max-width:96px;position:relative}.ls-pick .ls-t{max-width:100%}.ls-pick .ls-auf{position:absolute;top:5px;left:calc(50% + 9px);margin:0}
     .ls-end{margin-left:0}[data-leiste=admin] .ls-in .ls-end{display:none}.ls-menu .ls-out{display:flex}
@@ -93,11 +94,12 @@
     html[data-leiste]{--leiste-h:calc(40px + env(safe-area-inset-top))}
     .leiste{font-size:12.5px}.ls-in{height:40px;max-width:none;justify-content:center;gap:4px}
     .ls-b,.ls-con .ls-b{flex:0 1 auto;flex-direction:row;gap:6px;height:34px;padding:0 9px}.ls-i,.ls-logo{width:17px;height:17px}
-    .ls-con{flex:0 1 auto;padding:1px 2px}.ls-pick{max-width:170px}.ls-pick .ls-auf{position:static;margin:0 -4px 0 -3px}
+    .ls-con{flex:0 1 auto;padding:1px 2px}.ls-sep{height:24px;margin:0 6px}.ls-pick{max-width:170px}.ls-pick .ls-auf{position:static;margin:0 -4px 0 -3px}
   }
   @media (max-width:740px) and (max-height:540px) and (orientation:landscape){.ls-l{display:none}.ls-k{display:inline}}
   @media (max-width:479px){.ls-l{display:none}.ls-k{display:inline}}
-  @media (max-width:379px){.ls-up{gap:4px 8px;font-size:12.5px}.ls-up .ls-v{display:none}.leiste{font-size:10.5px}.ls-b{padding:0 3px}.ls-pick{flex-basis:56px}}
+  @media (max-width:379px){.ls-up{gap:4px 8px;font-size:12.5px}.ls-up .ls-v{display:none}.leiste{font-size:10.5px}.ls-in{gap:0}.ls-con{gap:1px}.ls-sep{margin:0 2px}.ls-b{padding:0 3px}.ls-pick{flex-basis:52px}}
+  @media (max-width:309px){.ls-in .ls-b{flex:1 1 0;min-width:0}.ls-con{flex:4 1 0}.ls-in .ls-t{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}} /* Klapphandy außen, stark vergrößert: nur Symbole, vorgelesen wird der Text weiter */
   @media (prefers-reduced-motion:reduce){.leiste,.ls-pick .ls-auf{transition:none}}
   @media print{.leiste,.ls-up{display:none!important}}
   html[data-leiste=admin] :is(#admin-btn,#settings-btn:not(.up),.vw-all,.con-set-btn){display:none!important}
@@ -148,7 +150,7 @@
       el('div', { class: 'ls-in' },
         role === 'admin' ? [link('cons', '/#/', 'haus', T('Cons'), null, T('Alle Cons')), link('einstellungen', '/#/einstellungen', 'zahnrad', T('Einstellungen'), T('Einstell.'), T('Einstellungen für alle Cons'))]
           : el('span', { class: 'ls-b ls-role' }, ico('schild'), label(T('Orga'))),
-        c ? el('div', { class: 'ls-con' }, pick, conLinks(c)) : null,
+        c ? [el('span', { class: 'ls-sep', 'aria-hidden': 'true' }), el('div', { class: 'ls-con' }, pick, conLinks(c))] : null,
         el('button', { class: 'ls-b ls-end', type: 'button', onclick: leave, title: role === 'admin' && store.get('cv.adminUser') ? tf('Angemeldet als {*}', store.get('cv.adminUser')) : null }, ico('raus'), label(out))),
       pick ? el('div', { class: 'ls-menu', id: 'ls-menu', hidden: true }, el('h2', { text: T('Con wechseln') }),
         sorted().map(x => el('a', { href: switchHref(x, x.slug === c.slug), 'aria-current': x.slug === c.slug ? 'true' : null, onclick: e => { store.set(LAST, x.slug); menu(false); if (x.slug === HERE) toStart(e); } }, logo(x),

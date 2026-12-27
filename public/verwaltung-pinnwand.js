@@ -1,4 +1,4 @@
-// Verwaltungsseite, Teil Pinnwand (Phase 9e): die bisherigen Einstellungsfenster der Pinnwand
+// Verwaltungsseite, Teil Pinnwand: die bisherigen Einstellungsfenster der Pinnwand
 // – Zeitraum, Name & Aussehen, Essensplan, Spielräume & Tische, Personen & PINs, Mitteilungen, Essensabfragen, Aushang,
 // für den Admin Orga-Links und „Daten nach der Con“. Helfer kommen von verwaltung.js (k).
 import { csvSafe } from './verwaltung-tabelle.js';
@@ -180,7 +180,7 @@ export function pinSections(k) {
     };
     return el('div', { class: 'vw-sec' },
       el('div', { class: 'card vw-sec' },
-        field(T('Name der Con'), k.text(() => d.name, v => { d.name = v; }, { max: 60, rule: 'name', ph: T('z. B. VPS Con 2027') })),
+        field(T('Name der Con'), k.text(() => d.name, v => { d.name = v; }, { max: 60, rule: 'name', ph: T('z. B. Spiele-Con 2027') })),
         field(T('Untertitel'), k.text(() => d.subtitle, v => { d.subtitle = v; }, { multi: true, max: 200, ph: T('z. B. Vier Tage, viele Spiele.') }), null, 'optional')),
       el('div', { class: 'card vw-sec' },
         el('h3', { text: T('Farbschema') }), box,

@@ -1,4 +1,4 @@
--- Phase 9d: Einladungen an Teilnehmende früherer Cons (rein additiv)
+-- Einladungen an Teilnehmende früherer Cons (rein additiv)
 
 -- Eine Einladung je Con und E-Mail. Versand über eine Warteschlange (Tagesgrenze des Mail-Relays).
 CREATE TABLE invites (

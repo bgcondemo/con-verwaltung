@@ -70,7 +70,7 @@ export function conProblems(d) {
   if (d.slug !== undefined) {
     const v = String(d.slug).trim();
     if (!v) out.push(missing('slug', 'Bitte ein Kürzel für die Adresse eingeben.'));
-    else if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(v) || v.length < 3 || v.length > 40) out.push(p('slug', 'Das Kürzel braucht 3–40 Zeichen: Kleinbuchstaben, Ziffern und einzelne Bindestriche, z. B. „vps-2027“.'));
+    else if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(v) || v.length < 3 || v.length > 40) out.push(p('slug', 'Das Kürzel braucht 3–40 Zeichen: Kleinbuchstaben, Ziffern und einzelne Bindestriche, z. B. „spiele-2027“.'));
   }
   if (d.firstDay !== undefined && !d.firstDay) out.push(missing('firstDay', 'Bitte den ersten Con-Tag wählen.'));
   if (d.lastDay !== undefined && !d.lastDay) out.push(missing('lastDay', 'Bitte den letzten Con-Tag wählen.'));

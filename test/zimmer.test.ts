@@ -198,36 +198,36 @@ it('Zimmervorschlag: Familie (eine Anmeldung mit Kind) zusammen in ein Zimmer ü
   await call(C + 'orga/anmeldung/zimmerarten', { name: 'Haupthaus', short: 'HH', beds: 2, count: 4 }, T);
   await call(C + 'orga/anmeldung/zimmerarten', { name: 'Altes Haus', short: 'AH', beds: 2, maxBeds: 5, count: 1 }, T);
   const n = (first: string, last: string, gender: string, x: Record<string, unknown> = {}) => ({ firstName: first, lastName: last, stay: 'night', days: [day(80)], gender, smoker: 'nein', ...x });
-  // Familie in einer Anmeldung: Eva, Felix und Kind Greta (unter 18)
-  expect((await signup(C, 'fam@example.org', [n('Eva', 'Pohl', 'w'), n('Felix', 'Nowak', 'm'), n('Greta', 'Pohl', 'w', { minor: true, guardian: 'Eva Pohl' })])).status).toBe(201);
-  expect((await signup(C, 'wq@example.org', [n('Wolfgang', 'Quast', 'm', { roommateWish: 'Frank Kühn' })])).status).toBe(201);
-  expect((await signup(C, 'fk@example.org', [n('Frank', 'Kühn', 'm')])).status).toBe(201);
-  expect((await signup(C, 'jp@example.org', [n('Joachim', 'Pfaffl', 'm')])).status).toBe(201);
-  // Kniffliger Fall: vier Personen, Kind mit Aufsichtsperson (Katrin + Niklas) gehören auf jeden Fall zusammen
-  expect((await signup(C, 'ka@example.org', [n('Katrin', 'Albers', 'w'), n('Lukas', 'Möller', 'm'), n('Mara', 'Dietz', 'w'), n('Niklas', 'Albers', 'm', { minor: true, guardian: 'Katrin Albers' })])).status).toBe(201);
+  // Familie in einer Anmeldung: Elsa, Fiete und Kind Gesa (unter 18)
+  expect((await signup(C, 'fam@example.org', [n('Elsa', 'Eiche', 'w'), n('Fiete', 'Fichte', 'm'), n('Gesa', 'Eiche', 'w', { minor: true, guardian: 'Elsa Eiche' })])).status).toBe(201);
+  expect((await signup(C, 'ww@example.org', [n('Willem', 'Weide', 'm', { roommateWish: 'Fridolin Föhre' })])).status).toBe(201);
+  expect((await signup(C, 'ff@example.org', [n('Fridolin', 'Föhre', 'm')])).status).toBe(201);
+  expect((await signup(C, 'jj@example.org', [n('Jost', 'Jasmin', 'm')])).status).toBe(201);
+  // Kniffliger Fall: vier Personen, Kind mit Aufsichtsperson (Kira + Nils) gehören auf jeden Fall zusammen
+  expect((await signup(C, 'kk@example.org', [n('Kira', 'Kiefer', 'w'), n('Linus', 'Linde', 'm'), n('Mona', 'Mohn', 'w'), n('Nils', 'Kiefer', 'm', { minor: true, guardian: 'Kira Kiefer' })])).status).toBe(201);
   const L0 = (await call(C + 'orga/anmeldung/liste', undefined, T)).data.registrations as any[];
   const reg = (mail: string) => L0.find(r => r.email === mail);
-  await call(C + 'orga/anmeldung/reg/' + reg('fk@example.org').id, { status: 'waitlist', notify: false }, T); // Frank steht auf der Warteliste
+  await call(C + 'orga/anmeldung/reg/' + reg('ff@example.org').id, { status: 'waitlist', notify: false }, T); // Fridolin steht auf der Warteliste
   const per = (await call(C + 'orga/anmeldung/liste', undefined, T)).data.registrations.flatMap((r: any) => r.persons), by = (f: string) => per.find((p: any) => p.firstName === f);
-  // Joachim ist schon im ersten Haupthaus-Zimmer
+  // Jost ist schon im ersten Haupthaus-Zimmer
   const rooms = (await call(C + 'orga/anmeldung/liste', undefined, T)).data;
   const hh = (rooms.lodgingTypes || []).find((t: any) => t.short === 'HH');
-  if (hh) await call(C + 'orga/anmeldung/person/' + by('Joachim').id + '/zimmer', { lodgingId: hh.rooms[0].id }, T);
+  if (hh) await call(C + 'orga/anmeldung/person/' + by('Jost').id + '/zimmer', { lodgingId: hh.rooms[0].id }, T);
   const v = (await call(C + 'orga/anmeldung/zimmer-vorschlag', undefined, T)).data;
   const of = (f: string) => v.proposal.find((x: any) => x.personId === by(f).id);
   // Familie: alle drei zusammen im 5-Bett-Zimmer, mit Hinweis „3/2 belegt, 5 Betten“
-  expect(new Set(['Eva', 'Felix', 'Greta'].map(f => of(f).lodgingId)).size).toBe(1);
-  expect(of('Eva').reason).toMatch(/Familienzimmer: 3\/2 belegt, 5 Betten im Zimmer/);
-  expect(of('Eva').reason).not.toMatch(/hier allein/);
-  // Wolfgang: Frank (Warteliste) wird genannt, und Wolfgang kommt nicht ins halbvolle Zimmer von Joachim
-  expect(of('Wolfgang').reason).toMatch(/Frank Kühn steht noch auf der Warteliste/);
-  expect(of('Wolfgang').lodgingId).not.toBe(hh?.rooms[0].id);
-  expect(of('Katrin').lodgingId).toBe(of('Niklas').lodgingId); // Aufsichtsperson und Kind nie getrennt
-  expect(of('Katrin').reason).toMatch(/Aufsichtsperson und Kind bleiben zusammen/);
+  expect(new Set(['Elsa', 'Fiete', 'Gesa'].map(f => of(f).lodgingId)).size).toBe(1);
+  expect(of('Elsa').reason).toMatch(/Familienzimmer: 3\/2 belegt, 5 Betten im Zimmer/);
+  expect(of('Elsa').reason).not.toMatch(/hier allein/);
+  // Willem: Fridolin (Warteliste) wird genannt, und Willem kommt nicht ins halbvolle Zimmer von Jost
+  expect(of('Willem').reason).toMatch(/Fridolin Föhre steht noch auf der Warteliste/);
+  expect(of('Willem').lodgingId).not.toBe(hh?.rooms[0].id);
+  expect(of('Kira').lodgingId).toBe(of('Nils').lodgingId); // Aufsichtsperson und Kind nie getrennt
+  expect(of('Kira').reason).toMatch(/Aufsichtsperson und Kind bleiben zusammen/);
   // Englische Oberfläche: Gründe und Hinweise englisch, Namen bleiben
   const en = (await call(C + 'orga/anmeldung/zimmer-vorschlag', undefined, { token: T.token, lang: 'en' })).data;
   const ofEn = (f: string) => en.proposal.find((x: any) => x.personId === by(f).id).reason as string;
-  expect(ofEn('Eva')).toMatch(/same registration ZI-\d+ with .*Family room: 3\/2 occupied, 5 beds in the room/);
-  expect(ofEn('Wolfgang')).toMatch(/Wish Frank Kühn is still on the waiting list – their bed stays free/);
+  expect(ofEn('Elsa')).toMatch(/same registration ZI-\d+ with .*Family room: 3\/2 occupied, 5 beds in the room/);
+  expect(ofEn('Willem')).toMatch(/Wish Fridolin Föhre is still on the waiting list – their bed stays free/);
   expect(JSON.stringify(en)).not.toMatch(/Anmeldung|Familienzimmer|Warteliste/);
 });

@@ -1,4 +1,4 @@
--- Raumplan (0.56, Plan 7 Stufe 2): Bild je Raum und Position je Tisch (Anteil 0–1 von Breite/Höhe; NULL = nicht platziert).
+-- Raumplan (0.56): Bild je Raum und Position je Tisch (Anteil 0–1 von Breite/Höhe; NULL = nicht platziert).
 -- Ohne Fremdschlüssel auf rooms: die Raumliste wird beim Speichern neu geschrieben (gleiche ids); verwaiste Bilder löscht die App.
 ALTER TABLE table_spots ADD COLUMN x REAL;
 ALTER TABLE table_spots ADD COLUMN y REAL;

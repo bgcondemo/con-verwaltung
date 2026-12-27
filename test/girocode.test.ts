@@ -28,7 +28,7 @@ describe('IBAN', () => {
 });
 
 describe('Doppeltes im Zahlungstext', () => {
-  const acc = { iban: ibanText(DE), holder: 'Spieleverein Musterstadt e. V.', bic: 'COBADEFFXXX' }, ref = 'VPS27-0042 Anna Beispiel';
+  const acc = { iban: ibanText(DE), holder: 'Spieleverein Musterstadt e. V.', bic: 'COBADEFFXXX' }, ref = 'SPIEL27-0042 Anna Beispiel';
   const text = 'Bitte überweise den Betrag auf folgendes Konto.\n\nName: Spieleverein Musterstadt e. V.\n**IBAN:** ' + DE + '\nBIC: COBADEFFXXX\nVerwendungszweck: ' + ref + '\n\nFrist: 14 Tage.';
   it('nur ganze Zeilen mit denselben Angaben fallen weg, alles andere bleibt', () => {
     expect(web.withoutPayLines(text, acc, [ref])).toBe('Bitte überweise den Betrag auf folgendes Konto.\n\nFrist: 14 Tage.');

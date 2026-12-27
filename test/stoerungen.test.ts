@@ -11,7 +11,7 @@ it('Meldungen verlieren alles Persönliche, die Codestelle bleibt', () => {
   expect(c('Unexpected token \'A\', "Anna Beispi"... is not valid JSON')).not.toMatch(/Anna/);
   expect(c('Name „Anna Beispiel“ fehlt')).toBe('Name „…“ fehlt');
   expect(c('550 user anna.b+x@example.org unknown')).toBe('550 user … unknown');
-  expect(c('bei https://con.example/c/vps/verwaltung?x=1#orga=GEHEIM123 passiert')).toBe('bei … passiert');
+  expect(c('bei https://con.example/c/spiele/verwaltung?x=1#orga=GEHEIM123 passiert')).toBe('bei … passiert');
   expect(c('at https://con.example/app.js?v=3:12:5')).toBe('at app.js:12:5');
   expect(c('Token abcdefghijklmnopqrstuvwx1234 falsch')).toBe('Token … falsch');
   expect(c('Tel. +49 171 1234567 und IBAN DE00 1234 5678 9012')).not.toMatch(/1234/);

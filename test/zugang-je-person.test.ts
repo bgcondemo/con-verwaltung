@@ -1,4 +1,4 @@
-// Zugangs-Mail je Person: abgelehnte Adresse, knappes Tageskontingent, Änderung während des Versands, Grenze für neue Adressen (QA-Funde 68–71)
+// Zugangs-Mail je Person: abgelehnte Adresse, knappes Tageskontingent, Änderung während des Versands, Grenze für neue Adressen
 import { env } from 'cloudflare:workers';
 import { expect, it, beforeAll, afterAll, beforeEach } from 'vitest';
 import { bis } from './hilfen-warten';

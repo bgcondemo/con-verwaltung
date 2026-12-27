@@ -1,4 +1,4 @@
-// Raumplan (Plan 7 Stufe 2): Bild je Raum, Tische platzieren, Plätze bleiben beim Speichern der Listen, Kopieren einer Con.
+// Raumplan: Bild je Raum, Tische platzieren, Plätze bleiben beim Speichern der Listen, Kopieren einer Con.
 import { env, exports } from 'cloudflare:workers';
 import { expect, it } from 'vitest';
 

@@ -1,4 +1,4 @@
--- Phase 2a: Räume, Personen (je Con), Tische, Plätze/Warteliste, Protokoll, Orga-Zugänge.
+-- Räume, Personen (je Con), Tische, Plätze/Warteliste, Protokoll, Orga-Zugänge.
 -- Nur hinzufügend (die Live-Datenbank enthält echte Daten). Längenbegrenzungen nur bei der Eingabe prüfen,
 -- nicht hier – sonst scheitert später der Import alter Namen.
 

@@ -104,7 +104,9 @@ You need a [GitHub account](https://github.com/signup) and a [Cloudflare account
 
 [Contributing and reporting issues](CONTRIBUTING.md#english) · [Reporting a vulnerability privately](SECURITY.md#english)
 
-Further reading in German: [Updates](docs/Update.md) · [Changelog](CHANGELOG.md) · [Demo mode](docs/Demo.md) · [Development](docs/Entwicklung.md)
+[Changelog](CHANGELOG.en.md)
+
+Further reading in German: [Updates](docs/Update.md) · [Demo mode](docs/Demo.md) · [Development](docs/Entwicklung.md)
 
 ### Commercial licence
 

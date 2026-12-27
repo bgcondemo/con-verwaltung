@@ -22,7 +22,6 @@ Deine Con-Verwaltung ist eine **eigene Kopie** des Projekts in deinem GitHub-Kon
   - eigene Dateien, die es im Original nicht gibt (z. B. `public/eigenes-logo.png`);
   - der Ordner `.github/workflows` (den darf die Aktion aus Sicherheitsgründen nicht ändern).
 - Die Datenbank wird nur **erweitert**, nie geleert: Neue Tabellen und Spalten kommen dazu, bestehende Daten bleiben.
-- Eine bestimmte Version statt der neuesten: bei „Run workflow“ im Feld **Version** z. B. `v0.10.0` eintragen.
 
 ## Gleich nach dem Einrichten
 

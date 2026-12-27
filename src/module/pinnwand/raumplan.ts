@@ -3,7 +3,7 @@ import { type ConRow, bump, runBump, requireOrga } from '../../con';
 import { ApiError, json, readBody } from '../../http';
 
 /**
- * Raumplan (Plan 7 Stufe 2, für Fortgeschrittene): je Raum ein Bild, darauf die Tische des Raums platziert (x/y als Anteil 0–1).
+ * Raumplan (für Fortgeschrittene): je Raum ein Bild, darauf die Tische des Raums platziert (x/y als Anteil 0–1).
  * Die Pinnwand zeigt in der Raumübersicht dann wahlweise den Plan statt der Kacheln. Eingeschaltet über tableFields.roomPlan.
  * Das Bild verkleinert der Browser vorher (höchstens 1600 Pixel, JPEG/WebP – dabei fallen auch Ortsangaben aus Fotos weg);
  * es kommt nie mit den Pinnwand-Daten, sondern einzeln über GET raumplan/<raum-id>?v=<stand> (lange zwischengespeichert).

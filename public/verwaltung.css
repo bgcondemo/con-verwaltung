@@ -951,3 +951,66 @@ details.mini ul{margin:8px 0 0;padding-left:20px;display:grid;gap:4px;color:var(
 .vb-steps{margin:0;padding-left:22px;display:grid;gap:8px;line-height:1.5}
 @media (max-width:420px){.vb-n{font-size:12px;padding:0 1px}.vb-day{font-size:12px}.vb-day small{font-size:11px;letter-spacing:-.02em}}
 .vb-pc{display:none}@media (max-width:374px){.vb-n{font-size:11.5px;padding:0}.vb-u{display:none}.vb-pc{display:inline}}
+
+/* Statistiken (statistik.js): eine Datenfarbe (--mark), Text immer in Textfarben */
+.st-pick{gap:10px}
+.st-head{display:flex;flex-wrap:wrap;gap:10px}.st-head .f{flex:1 1 100%;min-width:0}
+.st-head .btn{flex:1 1 auto;min-height:44px}
+@media (min-width:900px){.st-head{flex-wrap:nowrap;align-items:end}.st-head .f{flex:1}.st-head .btn{flex:none}}
+.st-checks{border:0;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:2px 12px;max-height:280px;overflow:auto}
+.st-checks label{display:flex;gap:10px;align-items:center;min-height:44px;min-width:0;overflow-wrap:anywhere;cursor:pointer}
+.st-checks input{flex:none;width:22px;height:22px;margin:0 0 0 2px;accent-color:var(--mark)}
+.st-checks span{min-width:0}
+.st-tabs{display:flex;gap:4px;padding:4px;border-radius:14px;background:var(--surface-2)}
+.st-tab{flex:1 1 auto;min-width:0;min-height:44px;padding:0 6px;border:0;border-radius:10px;background:transparent;font-weight:700;font-size:14px;white-space:nowrap;cursor:pointer}
+.st-tab[aria-selected=true]{background:var(--surface);box-shadow:inset 0 -3px 0 var(--mark),var(--shadow)}
+.st-tab:focus-visible,.st-col:focus-visible{outline:3px solid color-mix(in srgb,var(--mark) 55%,transparent);outline-offset:-2px}
+.st-plain,.st-row{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.st .card{align-content:start}
+.st h3,.st-h{overflow-wrap:anywhere}.st-h{margin:4px 0 -6px;font-size:14px;color:var(--muted);font-weight:700}
+.st-say{margin:0;font-size:16px;line-height:1.45}
+.st-tiles{list-style:none;margin:0;padding:0;display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.st-tiles li{container-type:inline-size;display:grid;align-content:start;gap:2px;min-width:0;padding:12px;border:1px solid var(--border);border-radius:14px;background:var(--surface);overflow-wrap:break-word;font-size:14px;line-height:1.3}
+.st-tiles li>*{min-width:0}
+.st-num{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 5px}
+.st-big{font-size:min(28px,22cqi);line-height:1.15;font-variant-numeric:tabular-nums;white-space:nowrap}
+.st-big.long{font-size:min(22px,12cqi);line-height:1.4}.st-big.huge{white-space:normal}
+.st-unit{color:var(--muted);font-size:12.5px}:lang(en) .st-unit{text-transform:lowercase}
+.st-tiles small{color:var(--muted);font-size:12.5px;overflow-wrap:anywhere}
+@media (min-width:700px){.st-tiles{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}.st-tiles.three{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:374px){.st .card{padding:14px}.st-tiles li{padding:10px 8px;font-size:13px}}
+.st-bars{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.st-bars li{display:grid;grid-template-columns:minmax(0,1fr);gap:3px;font-size:14px}
+.st-l{min-width:0;overflow-wrap:anywhere;line-height:1.3}.st-l small{display:block;color:var(--muted);font-size:12px}
+.st-track{display:flex;align-items:center;gap:8px;min-width:0;border-left:1px solid var(--border-strong);min-height:20px;font-variant-numeric:tabular-nums}
+.st-track b{white-space:nowrap}
+.st-hfill{flex:none;width:calc((100% - var(--r)) * var(--p));height:12px;border-radius:0 4px 4px 0;background:var(--mark)}
+@media (min-width:900px){.st-bars li{grid-template-columns:minmax(0,14em) minmax(0,1fr);gap:10px;align-items:center}}
+@media (min-width:1100px){.st-row{grid-template-columns:repeat(2,minmax(0,1fr))}.st-row .st-bars li{grid-template-columns:minmax(0,7.5em) minmax(0,1fr)}.st-row .st-tiles{grid-template-columns:repeat(auto-fit,minmax(105px,1fr))}}
+.st-facts{margin:0;display:grid;font-size:14px}
+.st-facts div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px;padding:8px 0;border-top:1px solid var(--border)}
+.st-facts div:first-child{border-top:0;padding-top:0}
+.st-facts dt{min-width:0}.st-facts dd{margin:0 0 0 auto;text-align:right;min-width:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.st-facts small{color:var(--muted)}
+.st-chart{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;min-width:0;align-content:start}
+.st-read{margin:0 0 -8px;min-height:18px;font-size:13px;line-height:18px;color:var(--muted);text-align:center}
+.st-cols{display:grid}
+.st-col{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;gap:4px;min-width:0;padding:0;border:0;background:transparent;cursor:pointer;touch-action:manipulation}
+.st-col:hover .st-box{background:var(--surface-2)}
+/* Die Zeichenfläche (.st-plot) ist fest hoch: Säule = Wert / Höchstwert davon; die Zahl liegt darüber und nimmt ihr nichts weg */
+.st-box{display:block;padding-top:18px;border-bottom:1px solid var(--border-strong)}
+.st-plot{display:block;position:relative;height:120px}
+.st-fill{position:absolute;bottom:0;height:calc(var(--p) * 100%);left:max(1px,calc(50% - 12px));right:max(1px,calc(50% - 12px));min-height:1px;border-radius:4px 4px 0 0;background:var(--mark)}
+.st-n{position:absolute;bottom:calc(var(--p) * 100%);left:50%;transform:translateX(-50%);font-size:12px;font-weight:700;line-height:18px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.st-n.l{left:0;transform:none}.st-n.r{left:auto;right:0;transform:none}
+.st-tick{display:block;height:18px;font-size:12px;line-height:18px;white-space:nowrap;text-align:center}
+.st-tick.free{justify-self:start;font-size:11px;color:var(--muted)}
+.st-axis{display:flex;justify-content:space-between;gap:12px;font-size:12px;color:var(--muted)}
+.st-axis span:last-child{text-align:right}
+@media (prefers-reduced-motion:no-preference){.st-hfill,.st-fill{animation:st-in .35s ease-out}@keyframes st-in{from{opacity:0}}}
+/* „Aktualisieren“ mit Rückmeldung (neu-laden.js): Zeichen und Stand im Knopf */
+.btn.nl-btn{white-space:nowrap;font-variant-numeric:tabular-nums}
+.nl-btn .ico{flex:none;width:17px;height:17px}
+.nl-btn[aria-disabled=true]{opacity:.55;cursor:default}
+.nl-msg{margin:0;font-size:13px;line-height:1.45}
+.nl-msg:not(.warn){color:var(--muted)}
+@media (prefers-reduced-motion:no-preference){.nl-btn .spin{animation:nl-spin .8s linear infinite}@keyframes nl-spin{to{transform:rotate(360deg)}}}

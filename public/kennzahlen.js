@@ -1,4 +1,4 @@
-// Kennzahlen einer Con (Plan 12a): Anzeige der gesicherten Zahlen – in „Daten nach der Con“ und unter Startseite › Einstellungen › Kennzahlen.
+// Kennzahlen einer Con: Anzeige der gesicherten Zahlen – in „Daten nach der Con“ und unter Einstellungen › Statistiken › Gesichert (statistik.js).
 // Nur Zahlen, keine Personen. „<3“ = eine oder zwei (könnte auf einzelne Personen schließen lassen).
 
 import { csvBlob } from './verwaltung-tabelle.js';
@@ -40,7 +40,7 @@ export function statsView(el, s) {
   return el('div', { class: 'kz' }, ...out);
 }
 
-/** Kennzahlen für den Vergleich (Plan 12b): Bezeichnung und Wert je Con (null = nicht gesichert). */
+/** Kennzahlen für den Vergleich: Bezeichnung und Wert je Con (null = nicht gesichert). */
 const sumRooms = B => Math.round(Object.values(B.rooms).reduce((a, h) => a + h, 0) * 10) / 10;
 export const COMPARE = [
   [T('Teilnehmende'), s => s.regs?.persons], [T('Übernachtung'), s => s.regs?.overnight], [T('Tagesgäste'), s => s.regs?.dayGuests], [T('Anmeldungen'), s => s.regs?.registrations],
@@ -85,7 +85,7 @@ export function compareView(el, list) {
     el('div', { class: 'kz-scroll' }, el('table', { class: 'kz-games kz-cmp' }, el('thead', null, head), el('tbody', null, ...rows))));
 }
 
-/** Startseite › Einstellungen › Kennzahlen: alle gesicherten Kennzahlen (auch gelöschter Cons), einzeln löschen. */
+/** Einstellungen › Statistiken › Reiter „Gesichert“: alle gesicherten Kennzahlen (auch gelöschter Cons), einzeln löschen. */
 export function statsSection(k) {
   const { el, rootApi, toast, help } = k;
   let list = null, err = '', open = '';
@@ -110,5 +110,5 @@ export function statsSection(k) {
             try { list = (await rootApi('/api/admin/kennzahlen/loeschen', { conId: s.conId })).stats; toast(T('Kennzahlen gelöscht.')); k.render(); } catch (e) { toast(e.message, 6000); }
           } }, T('Löschen'))))));
   }
-  return { id: 'kennzahlen', ic: '📊', title: T('Kennzahlen'), sub: T('Gesicherte Zahlen vergangener Cons'), render };
+  return { render, refresh: () => { list = null; err = ''; open = ''; } };
 }

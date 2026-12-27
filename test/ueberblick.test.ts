@@ -2,7 +2,7 @@ import { env, exports } from 'cloudflare:workers';
 import { expect, it } from 'vitest';
 import { t } from '../src/i18n/i18n';
 
-/* Orga-Cockpit (Plan 1): Zahlen je Modul, „Zu erledigen“ aus Prüfregeln und Betrieb, Löschschritte nur für Admins nach der Con. */
+/* Orga-Cockpit: Zahlen je Modul, „Zu erledigen“ aus Prüfregeln und Betrieb, Löschschritte nur für Admins nach der Con. */
 const call = async (path: string, body?: unknown, o: { token?: string } = {}) => {
   const headers: Record<string, string> = { 'content-type': 'application/json', 'cf-connecting-ip': '203.0.113.244' };
   if (o.token) headers.authorization = 'Bearer ' + o.token;

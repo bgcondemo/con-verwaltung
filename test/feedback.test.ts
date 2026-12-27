@@ -13,7 +13,7 @@ it('Bug melden / Feature-Wunsch: nur Admin, ohne Mailversand Hinweis, sonst Mail
     con: { name: 'M', slug: 'meldung', firstDay: '2027-11-25', lastDay: '2027-11-26', startTime: '14:00', endTime: '12:00' } })).data.token;
   expect((await call('admin/feedback', { kind: 'bug', text: 'Etwas geht nicht richtig.' })).status).toBe(401);
   expect((await call('admin/feedback', { kind: 'bug', text: 'kurz' }, admin)).data.error).toMatch(/genauer/);
-  const no = await call('admin/feedback', { kind: 'bug', text: 'Zimmerplan springt nach oben.', sender: 'Anna, VPS Con' }, admin);
+  const no = await call('admin/feedback', { kind: 'bug', text: 'Zimmerplan springt nach oben.', sender: 'Anna, Spiele-Con' }, admin);
   expect(no.status).toBe(409);
   expect(no.data.noMail).toBe(true);
   await call('admin/mail', { url: 'https://script.google.com/macros/s/ABC_def-123/exec', secret: 'geheim-geheim-geheim' }, admin);
@@ -25,7 +25,7 @@ it('Bug melden / Feature-Wunsch: nur Admin, ohne Mailversand Hinweis, sonst Mail
   }) as typeof fetch;
   try {
     expect((await call('admin/feedback', { kind: 'bug', text: 'Zimmerplan springt nach oben.', device: 'iPhone 13, Safari' }, admin)).data.error).toMatch(/Absender/); // Absender Pflicht
-    expect((await call('admin/feedback', { kind: 'bug', text: 'Zimmerplan springt nach oben.', device: 'iPhone 13, Safari', sender: 'Anna, VPS Con 2027' }, admin)).status).toBe(200);
+    expect((await call('admin/feedback', { kind: 'bug', text: 'Zimmerplan springt nach oben.', device: 'iPhone 13, Safari', sender: 'Anna, Spiele-Con 2027' }, admin)).status).toBe(200);
     expect((await call('admin/feedback', { kind: 'feature', text: 'Bitte einen Dunkelmodus für den Druck.', sender: 'Spieleverein X', email: 'anna@example.org' }, admin)).status).toBe(200);
     expect((await call('admin/feedback', { kind: 'bug', text: 'Zimmerplan springt nach oben.', sender: 'Anna', email: 'anna@' }, admin)).data.error).toMatch(/gültige E-Mail/);
     // Antwortadresse: freiwillig, steht in der Mail und als Antwort-an
@@ -33,8 +33,8 @@ it('Bug melden / Feature-Wunsch: nur Admin, ohne Mailversand Hinweis, sonst Mail
     expect([mails[0].replyTo || '', mails[1].replyTo]).toEqual(['', 'anna@example.org']);
     expect(mails[0].body).toMatch(/E-Mail für Antworten: nicht angegeben/);
     expect(mails[1].body).toMatch(/E-Mail für Antworten: anna@example\.org/);
-    expect(mails.map(m => [m.to, m.subject])).toEqual([['jp@jpfa.eu', 'Con-Verwaltung: Bug – Anna, VPS Con 2027'], ['jp@jpfa.eu', 'Con-Verwaltung: Feature – Spieleverein X']]);
-    expect(mails[0].body).toMatch(/Absender \/ Con: Anna, VPS Con 2027/);
+    expect(mails.map(m => [m.to, m.subject])).toEqual([['jp@jpfa.eu', 'Con-Verwaltung: Bug – Anna, Spiele-Con 2027'], ['jp@jpfa.eu', 'Con-Verwaltung: Feature – Spieleverein X']]);
+    expect(mails[0].body).toMatch(/Absender \/ Con: Anna, Spiele-Con 2027/);
     expect(mails[0].body).toMatch(/Gerät \/ Browser: iPhone 13, Safari/);
     expect(mails[0].body).toMatch(/Testbrowser\/1\.0/);
     expect(mails[0].body).toMatch(/Admin: admin/);

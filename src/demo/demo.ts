@@ -36,7 +36,7 @@ export const DEMO_API_ALLOWED = new Set([
   'POST /api/admin/theme', // Farbschema der Startseite: harmlos, das des echten Admins kommt beim Zurücksetzen wieder (demo-basis.ts)
   'POST /api/stoerung', 'GET /api/sprache.js', 'GET /api/i18n-en.js', // eigene Sprache wählt jeder per Cookie
   'GET /api/admin/vorlagen', 'POST /api/admin/vorlagen/loeschen', // Con-Vorlagen: der Demo-Reset räumt sie auf
-  'GET /api/admin/kennzahlen', 'POST /api/admin/kennzahlen/loeschen', // Kennzahlen: der Demo-Reset legt sie neu an
+  'GET /api/admin/statistik', 'GET /api/admin/kennzahlen', 'POST /api/admin/kennzahlen/loeschen', // Kennzahlen: der Demo-Reset legt sie neu an
   'GET /api/admin/guv', 'GET /api/admin/euer', 'GET /api/admin/euer/buchungsliste', 'GET /api/admin/finanzamt', 'POST /api/admin/finanzamt', 'POST /api/admin/finanzamt/rechnung', // Daten fürs Finanzamt: in der Demo nur Muster (Demo-Daten, ausdrücklich gekennzeichnet)
   'POST /api/admin/finanzamt/beleg',
   'GET /api/admin/verbrauch', // ohne Schlüssel Beispielwerte, mit Schlüssel der echte Verbrauch der Demo-Instanz (verbrauch.ts)

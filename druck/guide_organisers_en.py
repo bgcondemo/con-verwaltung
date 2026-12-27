@@ -29,7 +29,7 @@ def build():
     c.setTitle('Con-Verwaltung – Guide for organisers'); c.setAuthor('Con-Verwaltung'); c.setSubject('Version ' + VERSION)
     BOTTOM = 22 * mm
     page = [1]
-    logo = logo_image('', {}, str(ROOT / 'public' / 'logo-512.png'))  # Con-Verwaltung logo
+    logo = logo_image(ROOT / 'public' / 'logo-512.png')  # Con-Verwaltung logo
 
     def finish_page():
         c.setStrokeColor(BORDER); c.setLineWidth(0.8); c.line(M, 17 * mm, W - M, 17 * mm)
@@ -289,7 +289,7 @@ def build():
 
     # ---------- Updates ----------
     y = updates(y, B, heading, text, step, box)
-    y = text(y, 'What changes in each version: ' + link(REPO + '/blob/main/CHANGELOG.md', 'CHANGELOG.md') + ' · detailed update instructions: ' + link(REPO + '/blob/main/docs/Update.md', 'docs/Update.md') + '.')
+    y = text(y, 'What changes in each version: ' + link(REPO + '/blob/main/CHANGELOG.en.md', 'CHANGELOG.en.md') + ' · detailed update instructions: ' + link(REPO + '/blob/main/docs/Update.md', 'docs/Update.md') + '.')
 
     finish_page(); c.showPage(); c.save()
     print('Guide for organisers: %d pages, unten %.1f mm -> %s' % (page[0], y / mm, OUT))

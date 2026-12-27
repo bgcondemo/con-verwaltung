@@ -19,7 +19,7 @@ function detailLine(line: string, lang: Lang): string {
 }
 
 /**
- * Änderungshistorie mit „Wiederherstellen“ (Plan 10). Für Einstellungen – nie für Anmeldungen oder Personen – merkt sich das
+ * Änderungshistorie mit „Wiederherstellen“. Für Einstellungen – nie für Anmeldungen oder Personen – merkt sich das
  * Protokoll den Stand vor und nach einer Änderung, aber nur die Teile, die sich geändert haben (z. B. nur der Essensplan).
  * „Wiederherstellen“ schreibt genau diese Teile zurück. Hat sie seitdem jemand anders geändert, fragt die App erst nach.
  * Sehen und nutzen: Admins und Orga-Links der Con (Verwaltung › Admin › Änderungshistorie).

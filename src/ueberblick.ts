@@ -13,7 +13,7 @@ import { openCount } from './module/pinnwand/meldungen';
 import { arrivalState } from '../public/anwesenheit.js';
 
 /**
- * Orga-Cockpit (Plan 1): Zahlen für die Kacheln oben in der Verwaltung und „Zu erledigen“.
+ * Orga-Cockpit: Zahlen für die Kacheln oben in der Verwaltung und „Zu erledigen“.
  * Nur, was die eingeschalteten Module liefern; Löschschritte (Admin-Sache) nur für Admins.
  * Die Kacheltexte setzt die Verwaltung zusammen (übersetzt dort); „Zu erledigen“ sind Prüfpunkte wie in der Vorabprüfung.
  */

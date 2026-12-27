@@ -1,4 +1,4 @@
--- Phase 9: Con-Anmeldung (rein additiv)
+-- Con-Anmeldung (rein additiv)
 
 -- Einstellungen der Anmeldung je Con (JSON: offen von/bis, Höchstzahl, Texte, Tagesgäste/Übernachtung, Verpflegung, Preise)
 CREATE TABLE reg_settings (

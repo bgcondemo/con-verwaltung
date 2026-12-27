@@ -69,7 +69,7 @@ export async function sendContact(req: Request, env: Env) {
   if (!isTestAddress(to) && (await mailBudget(env)) <= 0) { await giveUp(); fail(429, busy); }
   const origin = new URL(req.url).origin;
   try {
-  await sendMail(env, to, 'Kontaktformular: ' + keep(name),
+  await sendMail(env, { kind: 'sonstige' }, to, 'Kontaktformular: ' + keep(name),
     'Über das Kontaktformular unter dem Impressum (' + keep(origin + '/impressum') + ') kam diese Nachricht:\n\n' +
     'Name: ' + keep(name) + '\nE-Mail: ' + keep(email) + '\n\n' + keep(message) + '\n\n' +
     '— \nAntworten geht direkt an die Absenderin bzw. den Absender (Antwort-an). Die Con-Verwaltung speichert die Nachricht nicht.',

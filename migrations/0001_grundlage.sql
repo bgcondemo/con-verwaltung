@@ -1,4 +1,4 @@
--- Phase 1: Einrichtung, Super-Admin, Sitzungen, Sperren, Cons.
+-- Einrichtung, Super-Admin, Sitzungen, Sperren, Cons.
 -- Weitere Tabellen (Räume, Tische, Personen, Nachrichten, Essen, Push) folgen mit eigenen Migrationen.
 
 -- Einstellungen der Instanz (Schlüssel/Wert, Werte als JSON-Text)
@@ -37,7 +37,7 @@ CREATE TABLE lockouts (
 -- Cons. Zeiten als lokale Uhrzeit der Con (time_zone), Tage als JJJJ-MM-TT.
 CREATE TABLE cons (
   id          TEXT PRIMARY KEY,
-  slug        TEXT NOT NULL UNIQUE,         -- Adresse, z. B. vps-2027
+  slug        TEXT NOT NULL UNIQUE,         -- Adresse, z. B. spiele-2027
   name        TEXT NOT NULL,
   subtitle    TEXT NOT NULL DEFAULT '',
   first_day   TEXT NOT NULL,

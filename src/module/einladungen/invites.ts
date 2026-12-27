@@ -18,7 +18,7 @@ import { type Lang, defaultLang, keep, langOf, mailT } from '../../i18n/i18n';
 import { addressMissing, dateLocale, postalAddress } from '../../land';
 
 /**
- * Phase 9d: Einladungen an Teilnehmende früherer Cons.
+ * Einladungen an Teilnehmende früherer Cons.
  * - Nur der Admin der Instanz (ein Orga-Link gilt nur für eine Con und darf keine fremden Adressen sehen).
  * - Nur Hauptanmeldende, die „zu künftigen Cons einladen“ angehakt haben; nie Begleitpersonen, nie Pinnwand-Adressen.
  * - Versand über eine Warteschlange in kleinen Portionen (Mail-Relay ca. 100/Tag, Free-Plan: wenige Unteranfragen
@@ -191,7 +191,7 @@ export async function processInvites(env: Env, max = INVITE_BATCH): Promise<{ se
     try {
       const L = await defaultLang(env); // Einladungen: Sprache der Instanz (Texte der Orga bleiben)
       const m = inv.subject ? await letterText(env, con, inv, token) : { subject: 'Einladung: ' + keep(con.name), text: await inviteText(env, con, inv, token, L) };
-      await sendMail(env, inv.email, m.subject, m.text, L);
+      await sendMail(env, { kind: 'einladung', con: con.id }, inv.email, m.subject, m.text, L);
       await done('sent', ', token_hash = ?, sent_ms = ?, tries = tries + 1', await sha256Hex(token), Date.now()); res.sent++;
     } catch (e) {
       console.error('invite', e);
@@ -256,7 +256,7 @@ export async function processReminders(env: Env, max = INVITE_BATCH, now = Date.
       await env.DB.prepare("UPDATE invites SET remind_hash = TRIM(COALESCE(remind_hash, '') || ' ' || ?) WHERE id = ?").bind(await sha256Hex(token), inv.id).run();
       try {
         const L = await defaultLang(env);
-        await sendMail(env, inv.email, 'Erinnerung: Anmeldung für ' + keep(con.name), reminderText(con, inv, token, whenText(pub, con.time_zone, L), last, L) + await addressFoot(env), L);
+        await sendMail(env, { kind: 'erinnerung', con: con.id }, inv.email, 'Erinnerung: Anmeldung für ' + keep(con.name), reminderText(con, inv, token, whenText(pub, con.time_zone, L), last, L) + await addressFoot(env), L);
         res.sent++; room--;
       } catch (e) {
         console.error('Erinnerung', e);
@@ -425,7 +425,7 @@ export async function inviteResend(req: Request, env: Env, con: ConRow) {
   await env.DB.prepare("UPDATE invites SET token_hash = ?, remind_hash = ?, status = CASE WHEN status = 'failed' THEN 'sent' ELSE status END, sent_ms = COALESCE(sent_ms, ?) WHERE id = ?")
     .bind(hash, oldHashes(inv) || null, Date.now(), inv.id).run();
   // Geht keine Mail raus, gelten die bisherigen Links (Einladung und Erinnerungen) weiter
-  const job = sendMail(env, email, 'Dein Einladungslink: ' + keep(con.name), text, L).catch(async e => {
+  const job = sendMail(env, { kind: 'einladung', con: con.id }, email, 'Dein Einladungslink: ' + keep(con.name), text, L).catch(async e => {
     console.error('Einladung neu', e);
     await env.DB.prepare('UPDATE invites SET token_hash = ?, remind_hash = ?, status = ?, sent_ms = ? WHERE id = ? AND token_hash = ?')
       .bind(inv.token_hash, inv.remind_hash, inv.status, inv.sent_ms, inv.id, hash).run();

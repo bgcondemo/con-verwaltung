@@ -28,18 +28,19 @@ const KEEP_SETTINGS = "('mail', 'vapid', 'public_origin', 'currency', 'currency_
 const q = (n: string) => '"' + n.replace(/"/g, '""') + '"';
 const fail = (status: number, msg: string): never => { throw new ApiError(status, msg); };
 
-interface Tab { name: string; cols: string[]; pk: string[] }
+interface Tab { name: string; cols: string[]; pk: string[]; order: string } // order: Reihenfolge beim Sichern
 /** Tabellen mit ihren Spalten, wie sie jetzt sind (ohne Spalten mit Dateien). */
 async function schema(env: Env): Promise<Map<string, Tab>> {
-  const { results } = await env.DB.prepare(`SELECT m.name AS t, p.name AS c, p.type AS ty, p.pk AS pk FROM sqlite_master m JOIN pragma_table_info(m.name) p
-    WHERE m.type = 'table' AND m.name NOT LIKE 'sqlite_%' AND m.name NOT LIKE '_cf_%' ORDER BY m.rowid, p.cid`).all<{ t: string; c: string; ty: string; pk: number }>();
+  const { results } = await env.DB.prepare(`SELECT m.name AS t, p.name AS c, p.type AS ty, p.pk AS pk, m.sql LIKE '%WITHOUT ROWID%' AS norowid FROM sqlite_master m JOIN pragma_table_info(m.name) p
+    WHERE m.type = 'table' AND m.name NOT LIKE 'sqlite_%' AND m.name NOT LIKE '_cf_%' ORDER BY m.rowid, p.cid`).all<{ t: string; c: string; ty: string; pk: number; norowid: number }>();
   const out = new Map<string, Tab>();
   for (const r of results) {
     if (SKIP.has(r.t)) continue;
-    const t = out.get(r.t) || { name: r.t, cols: [], pk: [] }; out.set(r.t, t);
+    const t = out.get(r.t) || { name: r.t, cols: [], pk: [], order: r.norowid ? '' : 'rowid' }; out.set(r.t, t);
     if (!/BLOB/i.test(r.ty)) t.cols.push(r.c);
     if (r.pk) t.pk[r.pk - 1] = r.c;
   }
+  for (const t of out.values()) t.order ||= t.pk.map(q).join(', '); // Tabellen ohne rowid
   return out;
 }
 
@@ -50,7 +51,7 @@ export async function createBackup(env: Env, kind: 'auto' | 'hand' | 'vorher' = 
   await env.DB.batch([
     env.DB.prepare('INSERT INTO backups (id, created_ms, kind, version, row_count) VALUES (?, ?, ?, ?, ?)').bind(id, now, kind, VERSION, rows),
     ...tabs.flatMap((t, i) => Array.from({ length: Math.ceil((counts?.['n' + i] || 0) / CHUNK) }, (_, n) => env.DB.prepare(
-      `INSERT INTO backup_parts (backup_id, tbl, n, cols, data) SELECT ?1, ?2, ?3, ?4, json_group_array(json(x)) FROM (SELECT json_array(${t.cols.map(q).join(', ')}) AS x FROM ${q(t.name)} ORDER BY rowid LIMIT ${CHUNK} OFFSET ?5)`)
+      `INSERT INTO backup_parts (backup_id, tbl, n, cols, data) SELECT ?1, ?2, ?3, ?4, json_group_array(json(x)) FROM (SELECT json_array(${t.cols.map(q).join(', ')}) AS x FROM ${q(t.name)} ORDER BY ${t.order} LIMIT ${CHUNK} OFFSET ?5)`)
       .bind(id, t.name, n, JSON.stringify(t.cols), n * CHUNK))),
     env.DB.prepare('UPDATE backups SET bytes = (SELECT COALESCE(SUM(length(CAST(data AS BLOB))), 0) FROM backup_parts WHERE backup_id = ?1) WHERE id = ?1').bind(id),
   ]);

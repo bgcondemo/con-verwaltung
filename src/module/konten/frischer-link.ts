@@ -76,7 +76,7 @@ export async function processFreshLinks(env: Env, now = Date.now()): Promise<{ s
       const people = [...new Map(all.map(d => [d.id, d])).values()];
       try {
         const rows = await linkRows(env, con, people, base, 'Du hast ein Passwort: auf der Pinnwand einloggen. Vergessen? Dort „Anmelde-Link per Mail schicken“ wählen.');
-        await sendMail(env, all[0].email, 'Bald geht es los: Dein Zugang zur Pinnwand ' + keep(con.name), 'Hallo ' + keep(people[0].first_name) + ',\n\n' +
+        await sendMail(env, { kind: 'zugang', con: con.id }, all[0].email, 'Bald geht es los: Dein Zugang zur Pinnwand ' + keep(con.name), 'Hallo ' + keep(people[0].first_name) + ',\n\n' +
           'in wenigen Tagen beginnt ' + keep(con.name) + ' (' + keep(conDate(con, L)) + '). Auf der Pinnwand findest du die Spieltische und alle Infos.\n\n' + rows + '\n\n' +
           'Pinnwand: ' + keep(base + '/c/' + con.slug) + '\n\n—\nDiese Mail kommt nur einmal, weil du länger nicht auf der Pinnwand warst. Gib den Link nicht weiter: Wer ihn hat, ist als du angemeldet.', L);
         await env.DB.prepare('UPDATE access_mails SET fresh_ms = ?2 WHERE registrant_id IN (SELECT value FROM json_each(?1))').bind(ids, now).run();

@@ -2,7 +2,7 @@ import { exports } from 'cloudflare:workers';
 import { expect, it } from 'vitest';
 import { datePlus } from '../src/tz';
 
-// Zusammenspiel der Module und Einstellungen (QA-Lauf 0.38.1): Kalender, Entwurf/Archiv vor der Zugangsseite,
+// Zusammenspiel der Module und Einstellungen: Kalender, Entwurf/Archiv vor der Zugangsseite,
 // Vorlage ohne Stornofrist, mit Modulen, Essen aus, wirksamer Stand der Anmeldung, Preiswarnung, Zimmer aus mit bestehenden Übernachtungen.
 const call = async (path: string, body?: unknown, o: { token?: string; reg?: string; person?: string } = {}) => {
   const headers: Record<string, string> = { 'content-type': 'application/json', 'cf-connecting-ip': '203.0.113.' + Math.floor(Math.random() * 200) };

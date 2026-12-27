@@ -17,7 +17,7 @@ import { payWays, transferOn } from './zahlwege';
 import { boardRules } from './module/pinnwand/meldungen';
 
 /**
- * Vorabprüfung (Plan 11): Was vor dem Veröffentlichen oder dem Öffnen der Anmeldung noch fehlt oder nicht zusammenpasst.
+ * Vorabprüfung: Was vor dem Veröffentlichen oder dem Öffnen der Anmeldung noch fehlt oder nicht zusammenpasst.
  * kritisch = Teilnehmende merken es sofort (keine Mails, leere Stellen im Text, niemand kommt auf die Pinnwand) – muss man bewusst bestätigen.
  * empfehlung = besser vorher ansehen. Texte deutsch; die Oberfläche übersetzt sie (Einträge in src/i18n/en.json, siehe test/pruefung.test.ts).
  * link: Abschnitt der Verwaltung (#texte …) oder eine Adresse der Startseite; label: wie der Abschnitt heißt.

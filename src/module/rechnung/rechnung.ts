@@ -404,7 +404,7 @@ export async function sendInvoice(env: Env, r: InvRow, to: string, origin: strin
   if ((await mailBudget(env)) <= 0) throw new ApiError(429, 'Die Tagesgrenze für E-Mails ist heute erreicht. Bitte morgen noch einmal senden.');
   const snap = JSON.parse(r.data) as Snapshot, file = await archivedPdf(env,r,origin), code = file.code, host = new URL(origin).host;
   const m = invoiceMail(snap, { host, code });
-  await sendMail(env, to, m.subject, m.body, 'de', snap.issuer.email || undefined, [{ name: pdfName(r), type: 'application/pdf', data: file.pdf }]);
+  await sendMail(env, { kind: 'rechnung', con: r.con_id }, to, m.subject, m.body, 'de', snap.issuer.email || undefined, [{ name: pdfName(r), type: 'application/pdf', data: file.pdf }]);
   await env.DB.prepare('UPDATE invoices SET sent_ms = ?, sent_to = ? WHERE id = ?').bind(Date.now(), to, r.id).run();
 }
 export async function rechnungSend(req: Request, env: Env, con: ConRow, id: string) {

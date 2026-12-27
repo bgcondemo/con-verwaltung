@@ -66,7 +66,7 @@ async function ask(req: Request, env: Env, con: ConRow, ref: string) {
   }
   if (cfg.mode === 'ask' && mail) {
     const to = cfg.notify || await contactAddress(env);
-    if (to && (await mailBudget(env)) > 0) await tellAdmin(env, to, origin, s, await defaultLang(env)).catch(e => taskFailed(env, 'Datenauskunft', e));
+    if (to && (await mailBudget(env)) > 0) await tellAdmin(env, con.id, to, origin, s, await defaultLang(env)).catch(e => taskFailed(env, 'Datenauskunft', e));
   }
   return json({ ok: true, sent: false, message: mailMsg(env, 'Deine Anfrage ist bei der Orga. Du bekommst die Auskunft per Mail an ' + s.to + '.') });
 }
@@ -74,7 +74,7 @@ async function ask(req: Request, env: Env, con: ConRow, ref: string) {
 async function sendAuto(env: Env, con: ConRow, origin: string, ref: string, s: Subject, L: Lang): Promise<'sent' | 'down' | 'failed'> {
   try {
     const r = await report(env, con, origin, s, L);
-    await sendMail(env, s.to, r.subject, r.text, L);
+    await sendMail(env, { kind: 'auskunft', con: con.id }, s.to, r.subject, r.text, L);
     await env.DB.prepare("UPDATE data_requests SET done_ms = ?, how = 'auto' WHERE ref = ?").bind(Date.now(), ref).run();
     return 'sent';
   } catch (e) {
@@ -102,7 +102,7 @@ export async function processReports(env: Env) {
 }
 /** Datenschutzhinweis der Con, aus der die Anfrage kam; gibt es sie nicht mehr, der neuesten. */
 const conOf = (env: Env, r: Row) => env.DB.prepare('SELECT * FROM cons ORDER BY id = ? DESC, first_day DESC LIMIT 1').bind(r.con_id).first<ConRow>();
-const tellAdmin = (env: Env, to: string, origin: string, s: Subject, lang: Lang) => sendMail(env, to, 'Datenauskunft angefordert', [
+const tellAdmin = (env: Env, conId: string, to: string, origin: string, s: Subject, lang: Lang) => sendMail(env, { kind: 'auskunft', con: conId }, to, 'Datenauskunft angefordert', [
   'Hallo,', '',
   keep(s.who.first + ' ' + s.who.last) + ' möchte wissen, welche Daten gespeichert sind.', '',
   'Ansehen und verschicken: ' + origin + '/#/einstellungen/auskunft', '',
@@ -159,7 +159,7 @@ export async function reportSend(req: Request, env: Env) {
   if (!(await mailCfg(env))) fail(409, 'Der E-Mail-Versand ist noch nicht eingerichtet.');
   if ((await mailBudget(env)) <= 0) fail(429, 'Das Tageskontingent für Mails ist aufgebraucht. Bitte morgen noch einmal.');
   const L = await defaultLang(env), x = await report(env, con, new URL(req.url).origin, s, L);
-  await sendMail(env, s.to, x.subject, x.text, L);
+  await sendMail(env, { kind: 'auskunft', con: con.id }, s.to, x.subject, x.text, L);
   await env.DB.prepare("UPDATE data_requests SET done_ms = ?, how = 'admin' WHERE ref = ?").bind(Date.now(), r.ref).run();
   return json({ ok: true, to: s.to });
 }

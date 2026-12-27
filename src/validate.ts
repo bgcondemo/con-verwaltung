@@ -29,7 +29,7 @@ const RESERVED = new Set(['api', 'admin', 'setup', 'einrichtung', 'static', 'ass
 export function slug(value: unknown): string {
   const v = String(value ?? '').trim().toLowerCase();
   if (!/^[a-z0-9](?:[a-z0-9-]{1,38})[a-z0-9]$/.test(v) || v.includes('--'))
-    bad('Das Kürzel braucht 3–40 Zeichen: Kleinbuchstaben, Ziffern und einzelne Bindestriche, z. B. „vps-2027“.');
+    bad('Das Kürzel braucht 3–40 Zeichen: Kleinbuchstaben, Ziffern und einzelne Bindestriche, z. B. „spiele-2027“.');
   if (RESERVED.has(v)) bad('Das Kürzel „' + v + '“ ist reserviert. Bitte ein anderes wählen.');
   return v;
 }

@@ -39,7 +39,7 @@ it('Alte Einstellung (Apps Script ohne „kind“) gilt weiter – mit 90 Mails 
 it('Google-Skript mit neu kopiertem Code: Der vorgemerkte Schlüssel gilt, sobald das Skript ihn verlangt; der alte wird nie angezeigt', async () => {
   let imSkript = 'alt-geheim-alt-geheim'; const raus: any[] = [];
   const skript = (_: string, i: RequestInit) => { const d = JSON.parse(String(i.body)); if (d.secret !== imSkript) return new Response('{"ok":false,"error":"secret"}'); if (d.caps) return new Response('{"ok":true,"att":true}'); raus.push(d); return new Response('{"ok":true}'); };
-  const cfg = async () => JSON.parse((await DB.prepare("SELECT value FROM settings WHERE key = 'mail'").first<{ value: string }>())!.value), senden = () => sendMail(env as any, 'wer@example.org', 'Hallo', 'Text');
+  const cfg = async () => JSON.parse((await DB.prepare("SELECT value FROM settings WHERE key = 'mail'").first<{ value: string }>())!.value), senden = () => sendMail(env as any, { kind: 'sonstige' }, 'wer@example.org', 'Hallo', 'Text');
   for (const p of ['admin/mail/schluessel', 'admin/mail/pruefen']) expect((await call(p, { secret: 'x'.repeat(32) })).status).toBe(401);
   expect((await call('admin/mail/schluessel', { secret: 'kurz' }, T)).status).toBe(400);
   await withFetch(skript, async () => {

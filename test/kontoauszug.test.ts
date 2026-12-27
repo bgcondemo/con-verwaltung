@@ -82,7 +82,7 @@ describe('Zuordnen', () => {
     for (const t of ['DEMO-0042', 'demo 0042 Anna', 'DEMO0042', 'Con: DEMO–0042.', 'SVWZ+DEMO-0042', 'DEMO-42', 'DE MO-0042', 'DEMO-00 42', 'DEMO- 0042', 'EREF 9 DEMO/0042/ANNA']) expect([...refsIn(t, 'DEMO', known)], t).toEqual([42]);
     for (const t of ['', '0042', 'XDEMO-0042', 'DEMO-9999', 'DEMO', 'DEMOKRATIE 0042', 'DEM-0042', 'DEMO-00421']) expect([...refsIn(t, 'DEMO', known)], t).toEqual([]);
     expect([...refsIn('DEMO-0042 und DEMO-0043', 'DEMO', known)].sort()).toEqual([42, 43]); expect([...refsIn('DEMO-0042 2027', 'DEMO', known)]).toEqual([42]);
-    expect([...refsIn('VPSCON270042', 'VPSCON27', known)]).toEqual([42]); expect([...refsIn('DEMO-0042', '', known)]).toEqual([]);
+    expect([...refsIn('SPIELE270042', 'SPIELE27', known)]).toEqual([42]); expect([...refsIn('DEMO-0042', '', known)]).toEqual([]);
   });
   it('vorausgewählt wird nur Nummer + genauer Betrag + noch nichts gezahlt', async () => {
     expect(await lauf([zeile('DEMO-0042', 2500)], [reg(42, 2500)])).toEqual([['exact', '', 42]]);

@@ -1,6 +1,6 @@
-// Verwaltungsseite einer Con (/c/<kürzel>/verwaltung) – Phase 9a: Anmeldung, Texte, Übernachtung & Zimmer, Verpflegung & Preise.
+// Verwaltungsseite einer Con (/c/<kürzel>/verwaltung) – Anmeldung, Texte, Übernachtung & Zimmer, Verpflegung & Preise.
 // Anmeldung über die Pinnwand: Admin-Anmeldung oder Orga-Link (gleiche Sitzung, gleicher Browser-Speicher).
-// Phase 9e: die Pinnwand-Einstellungen stehen hier mit (verwaltung-pinnwand.js).
+// Die Pinnwand-Einstellungen stehen hier mit (verwaltung-pinnwand.js).
 import { pinSections } from './verwaltung-pinnwand.js';
 import { guvDruck, nameBadges, themeColors } from './verwaltung-druck.js';
 import { protokollSection } from './verwaltung-protokoll.js';
@@ -434,7 +434,8 @@ function secOverview() {
       !todo.length && !jobs.length ? el('p', { class: 'help', text: T('Nichts offen.') }) : null,
       crit.length || jobs.length ? el('ul', { class: 'todos' }, crit.map(check), jobs.map(([i, t, fn]) => row(i, t, null, { onclick: fn }))) : null,
       rest.length ? [el('h4', { class: 'sub-h', text: T('Empfehlungen') }), el('ul', { class: 'todos' }, rest.map(check))] : null),
-    nums.length ? el('div', { class: 'card vw-sec' }, el('h3', { text: o.during ? T('Während der Con') : o.over ? T('Nach der Con') : T('Stand jetzt') }), el('div', { class: 'nums' }, nums)) : null);
+    nums.length ? el('div', { class: 'card vw-sec' }, el('h3', { text: o.during ? T('Während der Con') : o.over ? T('Nach der Con') : T('Stand jetzt') }), el('div', { class: 'nums' }, nums)) : null,
+    isAdmin ? el('div', { class: 'actions' }, el('a', { class: 'btn btn-ghost btn-sm', id: 'ovw-stats', href: '/#/einstellungen/statistik/' + SLUG }, ico('diagramm'), ' ', T('Statistiken dieser Con'))) : null);
 }
 
 /* ---------- Bereiche ---------- */
@@ -1002,7 +1003,7 @@ function refBox() {
   const out = el('b', { translate: 'no' }), old = el('p', { class: 'note warn', role: 'status', text: tf('In schon verschickten E-Mails steht noch „{*}“. Zahlungen damit erkennt der Kontoabgleich nicht mehr an der Nummer.', was) });
   const draw = () => { const no = (draft.refPrefix ? draft.refPrefix + '-' : '') + '0042', full = no + (draft.refName === true ? ' Anna ' + T('Beispiel') : ''); // i18n-ok: Beispielname
     out.textContent = uk && full.length > 18 ? no : full; old.hidden = !(was && sent && was !== draft.refPrefix); };
-  const i = text(() => draft.refPrefix, v => { draft.refPrefix = clean(v); draw(); }, { max: 10, ph: T('z. B. VPS27'), rule: 'refPrefix' }); i.addEventListener('blur', () => { i.value = draft.refPrefix; });
+  const i = text(() => draft.refPrefix, v => { draft.refPrefix = clean(v); draw(); }, { max: 10, ph: T('z. B. SPIEL27'), rule: 'refPrefix' }); i.addEventListener('blur', () => { i.value = draft.refPrefix; });
   draw();
   return el('div', { class: 'vw-sec pay-ref' }, el('h3', { text: T('Verwendungszweck') }),
     help(T('Die Nummer der Anmeldung setzt die App immer von selbst dazu. Du musst sie nirgends eintragen.')),
@@ -2460,14 +2461,15 @@ $('save').addEventListener('click', async () => {
   tried = true; saveErr = '';
   const open = openProblems()[0];
   if (open) { syncSave(); showProblem(open); return; } // Meldung steht am Feld und in der Leiste
-  const b = $('save'); b.disabled = true;
+  // Bis die Antwort da ist, nimmt der Bereich nichts an: Sie ersetzt den Entwurf, Getipptes ginge sonst unbemerkt verloren
+  const b = $('save'), no = $('discard'), main = $('main'); b.disabled = no.disabled = main.inert = true; $('save-state').textContent = T('Wird gespeichert …');
   try {
     for (const f of forms.filter(x => x.dirty() || (x === forms[0] && bad.size))) await f.save();
     inv = null; // Einladungen zeigen den Stand der Anmeldung – nach dem Speichern neu laden
     const notes = saveNotes.splice(0); syncSave(); render(); toast([T('Gespeichert.'), ...notes].join(' '), notes.length ? 15000 : undefined);
   }
   catch (e) { saveErr = e.message; syncSave(); render(); } // steht in der Leiste, bis etwas geändert wird
-  finally { b.disabled = false; }
+  finally { b.disabled = no.disabled = main.inert = false; }
 });
 liveNumbers(document, say);
 $('discard').addEventListener('click', () => { forms.forEach(f => { if (f.dirty() || (f === forms[0] && bad.size)) f.discard(); }); syncSave(); render(); });

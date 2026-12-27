@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { t } from '../src/i18n/i18n';
 import { zonedMs } from '../src/tz';
 
-/* Kennzahlen (Plan 12a): vor dem Löschen gesichert, nur Zahlen, kleine Zahlen als „<3“, bleiben nach dem Löschen der Con. */
+/* Kennzahlen: vor dem Löschen gesichert, nur Zahlen, kleine Zahlen als „<3“, bleiben nach dem Löschen der Con. */
 const call = async (path: string, body?: unknown, o: { token?: string } = {}) => {
   const headers: Record<string, string> = { 'content-type': 'application/json', 'cf-connecting-ip': '203.0.113.246' };
   if (o.token) headers.authorization = 'Bearer ' + o.token;

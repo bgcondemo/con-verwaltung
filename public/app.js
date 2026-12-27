@@ -1,4 +1,4 @@
-// Con-Verwaltung – Oberfläche (Phase 1: Einrichtung, Admin-Anmeldung, Cons anlegen und auflisten)
+// Con-Verwaltung – Startseite und Einstellungen (Einrichtung, Admin-Anmeldung, Cons anlegen und auflisten)
 const $ = id => document.getElementById(id);
 import { backupBeforeUpdate, backupSection, incidentSection, reportSection } from './system.js';
 import { usageSection } from './verbrauch.js';
@@ -9,7 +9,7 @@ import { landOf } from './laender.js';
 import { draftNote, landFacts, landRechtSection, landSelect } from './land-recht.js';
 import { instanceSections } from './verwaltung-instanz.js';
 import { protokollSection } from './verwaltung-protokoll.js';
-import { statsSection } from './kennzahlen.js';
+import { statistikSection } from './statistik.js';
 import { finanzamtSection } from './verwaltung-finanzamt.js';
 import { guvSection } from './guv.js';
 import { setupWizard, newConWizard, startWizard, wizBackLink } from './assistent.js';
@@ -81,8 +81,8 @@ const say = p => { const C = window.CV; return !C?.T ? p.text : p.args && p.args
 liveNumbers(document, say);
 function conFields(prefix, tz) {
   const f = (id, label, input, help) => el('div', { class: 'f' }, el('label', { for: prefix + id }, ...label), input, help ? el('p', { class: 'help', text: help }) : null);
-  const name = el('input', { type: 'text', id: prefix + 'name', maxlength: 60, placeholder: 'z. B. VPS Con 2027', autocomplete: 'off', required: true });
-  const slug = el('input', { type: 'text', id: prefix + 'slug', maxlength: 40, placeholder: 'z. B. vps-2027', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', required: true });
+  const name = el('input', { type: 'text', id: prefix + 'name', maxlength: 60, placeholder: 'z. B. Spiele-Con 2027', autocomplete: 'off', required: true });
+  const slug = el('input', { type: 'text', id: prefix + 'slug', maxlength: 40, placeholder: 'z. B. spiele-2027', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', required: true });
   let slugTouched = false, timesTouched = false;
   slug.addEventListener('input', () => { slugTouched = true; });
   name.addEventListener('input', () => { if (!slugTouched) slug.value = slugify(name.value); });
@@ -97,7 +97,7 @@ function conFields(prefix, tz) {
   const zone = zoneSelect(tz || deviceZone(), null, { id: prefix + 'zone', class: 'wiz-select' });
   const nodes = [
     f('name', ['Name der Con'], name),
-    f('slug', ['Kürzel für die Adresse'], slug, 'Erscheint in der Adresse, z. B. …/c/vps-2027. Kleinbuchstaben, Ziffern, Bindestriche.'),
+    f('slug', ['Kürzel für die Adresse'], slug, 'Erscheint in der Adresse, z. B. …/c/spiele-2027. Kleinbuchstaben, Ziffern, Bindestriche.'),
     f('sub', ['Untertitel ', el('span', { class: 'opt', text: '(optional)' })], sub),
     f('place', ['Ort ', el('span', { class: 'opt', text: '(optional)' })], place, 'Wird in Texten und E-Mails für {Con-Ort} eingesetzt. Mit Enter beginnt eine neue Zeile.'),
     el('div', { class: 'grid2' }, f('from', ['Erster Tag'], from), f('start', ['Beginn'], start)),
@@ -137,7 +137,7 @@ function renderSetup(main) {
   const err = el('div', { class: 'err', role: 'alert' });
   const bar = el('div', { class: 'steps', 'aria-hidden': 'true' }, el('span'), el('span'));
   const code = el('input', { type: 'password', id: 's-code', autocomplete: 'off', required: true });
-  const inst = el('input', { type: 'text', id: 's-inst', maxlength: 60, placeholder: 'z. B. VPS Spieletreffen', autocomplete: 'off', required: true });
+  const inst = el('input', { type: 'text', id: 's-inst', maxlength: 60, placeholder: 'z. B. Spieletreffen Musterstadt', autocomplete: 'off', required: true });
   const user = el('input', { type: 'text', id: 's-user', maxlength: 32, autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', placeholder: 'z. B. flo', required: true });
   const pw = el('input', { type: 'password', id: 's-pw', autocomplete: 'new-password', required: true });
   const pw2 = el('input', { type: 'password', id: 's-pw2', autocomplete: 'new-password', required: true });
@@ -319,7 +319,7 @@ function updateCard(quiet, full) {
     if (quiet && !repo && !isNew) return; // fragt der Einrichtungsassistent
     // Ohne neue Version nur zeigen, solange die Update-Funktion noch nicht eingerichtet ist (Projekt unbekannt oder Workflow fehlt)
     hide(!isNew && !!repo);
-    const news = () => a('https://github.com/' + UPSTREAM + '/blob/main/CHANGELOG.md', 'Was neu ist');
+    const news = () => a('https://github.com/' + UPSTREAM + '/blob/main/CHANGELOG' + (window.CV?.lang === 'en' ? '.en' : '') + '.md', 'Was neu ist');
     const head = full
       ? el('div', { style: 'display:grid;gap:8px' }, el('h2', { style: 'margin:0;font-size:18px', text: isNew ? 'Neue Version ' + p.version + ' verfügbar' : p ? '✓ Du hast die neueste Version' : 'Neueste Version unbekannt' }),
           el('div', null, 'Installiert: ' + status.version + ' · ', news()),
@@ -432,7 +432,7 @@ const LAW = landOf(window.CV_LAND);
 const SETTINGS_GROUPS = [
   ['Auftritt', ['allgemein', 'sprache', 'land', 'impressum'], '🎨'],
   ['Zugang & Konten', ['zugang', 'admins', 'konten', 'auskunft'], '🔒'],
-  ['Finanzen & Zahlen', ['guv', 'finanzamt', 'zahlungen', 'kennzahlen'], '💶'],
+  ['Finanzen & Zahlen', ['guv', 'finanzamt', 'zahlungen', 'statistik'], '💶'],
   ['System', ['mail', 'sicherung', 'stoerungen', 'updates', 'verbrauch', 'leistung', 'archiv', 'protokoll'], '⚙️'],
 ];
 /** Demo-Admin: Karte nur ansehen – Eingaben gesperrt, ein Hinweis sagt es dazu. Links bleiben benutzbar. Für alle anderen unverändert. */
@@ -445,7 +445,7 @@ function viewOnly(card) {
 }
 function settingsSections() {
   if (SETTINGS) return SETTINGS;
-  const kit = { el, rootApi, toast, help, field, viewOnly, render: rerenderSettings, token: () => adminToken, isOwner: () => !!(status && status.owner), instanceName: () => (status && status.instanceName) || '', theme: () => (status && status.theme) || '' };
+  const kit = { el, rootApi, toast, help, field, viewOnly, render: rerenderSettings, token: () => adminToken, isOwner: () => !!(status && status.owner), instanceName: () => (status && status.instanceName) || '', theme: () => (status && status.theme) || '', cons: () => cons };
   const proto = protokollSection({ ...kit, SLUG: '' });
   const byId = Object.fromEntries([
     { id: 'allgemein', ic: '🏷️', title: 'Name & Farbschema', sub: 'Name der Seite, Währung, Farben der Startseite', render: () => el('div', { class: 'vw-sec' }, viewOnly(nameCard()), viewOnly(currencyCard()), themeCard()) },
@@ -453,7 +453,7 @@ function settingsSections() {
     landRechtSection(kit),
     { id: 'impressum', ic: '📄', title: LAW.page, sub: LAW.pageMust ? 'Pflichtangaben für Startseite, Pinnwand und Anmeldung' : 'Wer hinter den Seiten steht und wie man euch erreicht', render: () => viewOnly(impressumCard()) },
     ...instanceSections(kit),
-    guvSection(kit), finanzamtSection(kit), statsSection(kit), backupSection(kit), incidentSection(kit), reportSection(kit), usageSection(kit),
+    guvSection(kit), finanzamtSection(kit), statistikSection(kit), backupSection(kit), incidentSection(kit), reportSection(kit), usageSection(kit),
     { id: 'zahlungen', ic: '🧾', title: 'Zahlungsunterlagen', sub: 'Zahlungen aus gelöschten Anmeldungen', render: paymentsCard, real: true },
     { id: 'mail', ic: '✉️', title: 'E-Mail-Versand', sub: 'Postfach oder Versanddienst für alle Mails', render: mailCard },
     { id: 'updates', ic: '🔄', title: 'Updates', sub: 'Installierte Version und wie neue Versionen zu dir kommen', render: () => updateCard(false, true), real: true },
@@ -488,6 +488,10 @@ function settingsNav(nav, list, cur) {
 /** Einstellungen: Bereiche links in Gruppen, Inhalt rechts – wie in der Verwaltung einer Con. Am Handy erst die Liste, dann der Bereich. */
 function renderSettings(main, id) {
   if (!adminToken) { location.hash = '#/'; return; }
+  // Alte Adresse „kennzahlen“ → Reiter „Gesichert“; „statistik/<Kürzel>“ → Statistiken mit dieser Con
+  if (id === 'kennzahlen' || id.startsWith('statistik/')) {
+    const st = settingsSections().find(x => x.id === 'statistik'); st.open(id); history.replaceState(null, '', st.home); id = 'statistik';
+  }
   const list = settingsSections().filter(x => !(x.real && demoAdmin) && !(x.cloud && window.CV_SELF)); // Demo: Updates, Leistung, Archiv und Zahlungsunterlagen nur für den echten Admin
   const cur = list.find(x => x.id === id) || (id === 'system' && list.find(x => x.area === 'System')) || list[0];
   const onList = !id && small.matches; // Handy: nur die Liste, noch kein Bereich gewählt
@@ -1068,7 +1072,7 @@ const KIT = () => ({ el, api, toast, conFields, landCard, langCard, themeCard, t
 let wizard = null;
 const WIZARD = () => wizard || (wizard = setupWizard(KIT()));
 
-/* ---------- Seite einer Con (Pinnwand folgt in Phase 2) ---------- */
+/* ---------- Seite einer Con ---------- */
 function renderCon(main, slug) {
   const c = cons.find(x => x.slug === slug);
   if (!c) { main.replaceChildren(el('div', { class: 'card empty' }, el('div', { class: 'big', text: '🔍' }), el('p', { text: 'Diese Con gibt es nicht (oder sie ist noch ein Entwurf).' }), el('a', { class: 'btn btn-soft', href: '#/', text: 'Zur Übersicht' }))); return; }
@@ -1214,7 +1218,7 @@ async function renderFeedback(main) {
   const field = (label, input, help) => el('div', { class: 'f' }, el('label', { text: label }), input, help ? el('p', { class: 'help', text: help }) : null);
   const style = 'width:100%;border-radius:12px;border:1px solid var(--border-strong);background:var(--field);color:var(--text);padding:10px 12px;font-size:16px;font-family:inherit';
   const text = el('textarea', { rows: 8, maxlength: 5000, style: style + ';min-height:180px;line-height:1.45', 'aria-label': 'Beschreibung' });
-  const sender = el('input', { type: 'text', maxlength: 120, value: store.get(KEY_SENDER) || (status && status.instanceName) || '', placeholder: 'z. B. Anna Schmidt, Spieleverein Musterstadt – VPS Con 2027', style: style + ';min-height:44px', 'aria-label': 'Absender und Con', autocomplete: 'off' });
+  const sender = el('input', { type: 'text', maxlength: 120, value: store.get(KEY_SENDER) || (status && status.instanceName) || '', placeholder: 'z. B. Anna Schmidt, Spieleverein Musterstadt – Spiele-Con 2027', style: style + ';min-height:44px', 'aria-label': 'Absender und Con', autocomplete: 'off' });
   const email = el('input', { type: 'email', maxlength: 200, value: store.get(KEY_FBMAIL) || '', placeholder: 'z. B. anna@example.org', style: style + ';min-height:44px', 'aria-label': 'E-Mail für Antworten (freiwillig)', autocomplete: 'email' });
   const device = el('input', { type: 'text', maxlength: 300, value: deviceGuess(), style: style + ';min-height:44px', 'aria-label': 'Gerät und Browser' });
   const hint = el('p', { class: 'help', style: 'margin:0' });

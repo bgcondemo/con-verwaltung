@@ -29,7 +29,7 @@ import { amountLinks, payWays, transferOn } from '../../zahlwege';
 import { dateLocale } from '../../land';
 
 /**
- * Phase 9b: Anmeldung für Teilnehmende – Formulardaten, anmelden, „Meine Anmeldung“ (ansehen, ändern, stornieren),
+ * Anmeldung für Teilnehmende – Formulardaten, anmelden, „Meine Anmeldung“ (ansehen, ändern, stornieren),
  * Link neu anfordern. „Meine Anmeldung“ läuft über einen Schlüssel im Link (Kopfzeile x-reg), kein Passwort.
  * Wer wann angemeldet ist und wer auf der Warteliste steht, sieht nur die Orga; Geghostete sehen „Warteliste“.
  */
@@ -438,14 +438,14 @@ async function confirmMail(env: Env, con: ConRow, reg: RegRow, token: string, or
   if (kind === 'storniert') {
     const body = 'Hallo ' + keep(v.persons[0].firstName) + ',\n\ndeine Anmeldung ' + v.ref + ' für ' + cn + ' ist storniert. Dein Platz ist wieder frei.' +
       (v.refund ? '\n\n' + v.refund.text : '') + '\n\nDas warst nicht du? Dann melde dich bitte bei der Orga.';
-    try { await sendMail(env, reg.email, 'Anmeldung storniert – ' + cn, body, L); return true; } catch (e) { console.error('mail', e); return false; }
+    try { await sendMail(env, { kind: 'anmeldung', con: con.id }, reg.email, 'Anmeldung storniert – ' + cn, body, L); return true; } catch (e) { console.error('mail', e); return false; }
   }
   const head = kind === 'link' ? 'hier ist dein Link zu deiner Anmeldung.' : kind === 'geaendert' ? 'deine Anmeldung wurde geändert.' : 'danke für deine Anmeldung!';
   // Neu und noch nicht entschieden: reine Eingangsbestätigung – ohne Link und ohne Zahlungsinfos
   const plain = kind === 'neu' && v.status === 'pending';
   const body = (qr: boolean) => 'Hallo ' + keep(v.persons[0].firstName) + ',\n\n' + head + (changes.length ? '\n\nDas ist neu:\n' + changes.map(x => '• ' + keep(x)).join('\n') : '') + '\n\n' + st + '\n\nAnmeldung ' + v.ref + ':\n' + people + (plain ? '' : pay(qr) +
     '\n\nAnsehen, ändern oder stornieren (bis ' + v.editUntilText + '):\n' + link + '\n\nDiesen Link bitte nicht weitergeben – wer ihn hat, kann die Anmeldung ändern.');
-  try { await sendWithImage(env, reg.email, (kind === 'link' ? 'Deine Anmeldung – ' : plain ? 'Anmeldung eingegangen – ' : 'Anmeldung ' + v.ref + (kind === 'geaendert' ? ' geändert – ' : ' – ')) + cn, body, L, plain ? null : image); return true; }
+  try { await sendWithImage(env, { kind: 'anmeldung', con: con.id }, reg.email, (kind === 'link' ? 'Deine Anmeldung – ' : plain ? 'Anmeldung eingegangen – ' : 'Anmeldung ' + v.ref + (kind === 'geaendert' ? ' geändert – ' : ' – ')) + cn, body, L, plain ? null : image); return true; }
   catch (e) { console.error('mail', e); return false; }
 }
 const later = (env: Env, job: Promise<unknown>) => { if (env.CTX) env.CTX.waitUntil(job); else return job; };

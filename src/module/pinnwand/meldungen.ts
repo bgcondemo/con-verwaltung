@@ -103,14 +103,14 @@ export async function report(req: Request, env: Env, con: ConRow) {
   let mailed = false;
   if (ready && email && (await mailBudget(env)) > 0) {
     // Kein Text aus der Meldung in dieser Mail: Sonst ließe sich darüber Beliebiges an fremde Adressen schicken
-    mailed = await sendMail(env, email, (privacy ? 'Deine Beschwerde ist eingegangen – ' : 'Deine Meldung ist eingegangen – ') + keep(con.name),
+    mailed = await sendMail(env, { kind: 'sonstige', con: con.id }, email, (privacy ? 'Deine Beschwerde ist eingegangen – ' : 'Deine Meldung ist eingegangen – ') + keep(con.name),
       'Hallo,\n\n' + (privacy ? 'deine Datenschutz-Beschwerde zu „' : 'deine Meldung zu „') + keep(con.name) + '“ ist am ' + keep(dayOf(now, con, L)) + ' eingegangen (Nummer ' + keep(refOf(id)) + ').\n\n' +
       'Ein Mensch aus der Orga prüft sie. Das Ergebnis bekommst du an diese Adresse.\n\nDu hast nichts gemeldet? Dann kannst du diese Mail ignorieren.', L).then(() => true, e => { console.error('melden', e); return false; });
     if (mailed) await env.DB.prepare('UPDATE reports SET ack_ms = ? WHERE id = ?').bind(Date.now(), id).run();
   }
   const intim = reason === 'intim', admin = ready && (intim || !(before?.n)) ? await contactAddress(env) : '';
   if (admin && (await mailBudget(env)) > 0) {
-    await sendMail(env, admin, (privacy ? 'Neue Datenschutz-Beschwerde – ' : intim ? 'Dringend: Meldung zu intimen Bildern – ' : 'Neue Meldung auf der Pinnwand – ') + keep(con.name),
+    await sendMail(env, { kind: 'sonstige', con: con.id }, admin, (privacy ? 'Neue Datenschutz-Beschwerde – ' : intim ? 'Dringend: Meldung zu intimen Bildern – ' : 'Neue Meldung auf der Pinnwand – ') + keep(con.name),
       'Es gibt eine neue ' + (privacy ? 'Datenschutz-Beschwerde' : 'Meldung zu einem Beitrag') + '. ' + (intim ? 'Es geht um intime Bilder ohne Zustimmung. Bitte sofort ansehen, spätestens nach 48 Stunden müssen sie entfernt sein:\n' : 'Bitte prüfe sie bald:\n') + keep(origin + '/c/' + con.slug + '/verwaltung#meldungen') +
       '\n\nWeitere Meldungen innerhalb der nächsten Stunde kommen ohne eigene Mail.', await defaultLang(env)).catch(e => console.error('melden', e));
   }
@@ -175,7 +175,7 @@ export async function decideReport(req: Request, env: Env, con: ConRow) {
   await logStmt(env, { con: con.id, action: action === 'remove' ? 'meldung-entfernt' : action === 'keep' ? 'meldung-behalten' : 'meldung-beantwortet', person: r!.author_name, actor: by, details: refOf(r!.id) }).run();
   // Bescheid an beide Seiten, jeweils mit Begründung und Hinweis auf den nächsten Schritt
   const ready = !isDemo(env) && !!(await mailCfg(env)), contact = boardRules(con).contact, again = '\n\nBist du damit nicht einverstanden? Dann schreib uns' + (contact ? ': ' + keep(contact) : ' über die Kontaktseite') + '. Der Rechtsweg steht dir außerdem offen.';
-  const send = async (to: string, subject: string, text: string, L: Lang) => ready && to && (await mailBudget(env)) > 0 ? sendMail(env, to, subject, text, L).then(() => true, e => { console.error('melden', e); return false; }) : false;
+  const send = async (to: string, subject: string, text: string, L: Lang) => ready && to && (await mailBudget(env)) > 0 ? sendMail(env, { kind: 'sonstige', con: con.id }, to, subject, text, L).then(() => true, e => { console.error('melden', e); return false; }) : false;
   const quote = r!.excerpt ? '\n\nEs geht um:\n„' + keep(r!.excerpt.slice(0, 600)) + '“' : '';
   const reporter = await send(r!.reporter_email, (free ? 'Antwort auf deine Nachricht – ' : 'Entscheidung zu deiner Meldung – ') + keep(con.name),
     'Hallo,\n\n' + (free ? 'zu deiner Nachricht ' + keep(refOf(r!.id)) + ' vom ' + keep(dayOf(r!.created_ms, con, r!.lang)) + ':' : 'wir haben deine Meldung ' + keep(refOf(r!.id)) + ' geprüft. ' + (action === 'remove' ? 'Der Beitrag ist entfernt.' : 'Der Beitrag bleibt stehen.')) + '\n\n' + keep(statement) + again, r!.lang);

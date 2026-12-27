@@ -1,4 +1,4 @@
--- Phase 2c: Orga-Mitteilungen, „gelesen bis“ je Gerät, mitgebrachte Spiele. Nur hinzufügend.
+-- Orga-Mitteilungen, „gelesen bis“ je Gerät, mitgebrachte Spiele. Nur hinzufügend.
 
 CREATE TABLE messages (
   id          TEXT PRIMARY KEY,

@@ -2,7 +2,7 @@ import { env, exports } from 'cloudflare:workers';
 import { expect, it } from 'vitest';
 import { zonedMs } from '../src/tz';
 
-/* Programmpunkte, „Mein Plan“ und Kalender-Abo (Plan 2). */
+/* Programmpunkte, „Mein Plan“ und Kalender-Abo. */
 const call = async (path: string, body?: unknown, o: { person?: string; token?: string } = {}) => {
   const headers: Record<string, string> = { 'content-type': 'application/json', 'cf-connecting-ip': '203.0.113.247' };
   if (o.person) headers['x-person'] = o.person;

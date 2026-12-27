@@ -1,4 +1,4 @@
-// Änderungshistorie (Plan 10): Einstellungen vorher/nachher, „Wiederherstellen“ mit Rückfrage, auch für Orga-Links.
+// Änderungshistorie: Einstellungen vorher/nachher, „Wiederherstellen“ mit Rückfrage, auch für Orga-Links.
 import { env, exports } from 'cloudflare:workers';
 import { expect, it } from 'vitest';
 

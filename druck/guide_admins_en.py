@@ -24,7 +24,7 @@ def build():
     c.setTitle('Con-Verwaltung – Guide for admins'); c.setAuthor('Con-Verwaltung'); c.setSubject('Version ' + VERSION)
     BOTTOM = 22 * mm
     page = [1]
-    logo = logo_image('', {}, str(ROOT / 'public' / 'logo-512.png'))
+    logo = logo_image(ROOT / 'public' / 'logo-512.png')
 
     def finish_page():
         c.setStrokeColor(BORDER); c.setLineWidth(0.8); c.line(M, 17 * mm, W - M, 17 * mm)
@@ -118,7 +118,7 @@ def build():
     y = table(y, [
         ('Start page', 'The address of your Con-Verwaltung site (e.g. <b>con-verwaltung.…workers.dev</b>). All cons are listed here. As an admin you '
                        'create new cons here and publish and archive them. What applies to all cons (email sending, admins, accounts, language) is under <b>“Settings”</b>. At the very top there, the <b>setup wizard</b> takes you through the basic settings step by step.'),
-        ('Board of a con', 'The address <b>…/c/&lt;short name&gt;</b>, e.g. …/c/vps-con-2027. This is what participants see: game tables, '
+        ('Board of a con', 'The address <b>…/c/&lt;short name&gt;</b>, e.g. …/c/spiele-con-2027. This is what participants see: game tables, '
                            'infos, games &amp; flea market. As an admin you can edit every table there and add people.'),
         ('Management', 'The settings of a con (<b>…/c/&lt;short name&gt;/verwaltung</b>). You get there via the <b>“Management”</b> button '
                        'on the start page or at the top of the board via <b>“Management”</b>.'),
@@ -219,7 +219,7 @@ def build():
         '<b>Registration</b>: <b>day guests per day</b> (separate from overnight stays), <b>“Organisers allocate places”</b> (default) – or off: then registered '
         'automatically while places by occupancy or day places are free, after that the <b>waiting list</b> up to the set number (0 = none); if that is full too, '
         'the registration page shows “fully booked”. If the organisers allocate places, the number is a guide with a warning. <b>Meals &amp; prices</b> (just <b>“Prices”</b> without meals): all prices – overnight stay per room type or one for all; meals “always included” = one price incl., “optional” = without and with, “none” = without (separately for overnight stays and day guests), plus freely named <b>rates</b> (e.g. “Club member” −€5 per night, “Child” −50 %).',
-        '<b>Payment</b>: the <b>payment options</b> (several possible: bank transfer with a QR code for the banking app in euros and Switzerland, PayPal with the amount already in the link, Wero, your own such as “Cash on site”). You enter the <b>account details</b> only under “Bank transfer”; the app shows them by itself in the confirmation and under “My registration”. For the <b>payment reference</b> you only set the start: the app always adds the registration number and, if you like, the name (“VPS27-0042 Anna Fliege”). The <b>payment info</b> is only for extra notes such as a deadline. You record incoming payments yourselves.',
+        '<b>Payment</b>: the <b>payment options</b> (several possible: bank transfer with a QR code for the banking app in euros and Switzerland, PayPal with the amount already in the link, Wero, your own such as “Cash on site”). You enter the <b>account details</b> only under “Bank transfer”; the app shows them by itself in the confirmation and under “My registration”. For the <b>payment reference</b> you only set the start: the app always adds the registration number and, if you like, the name (“SPIEL27-0042 Anna Fliege”). The <b>payment info</b> is only for extra notes such as a deadline. You record incoming payments yourselves.',
     ])
     y = B.breit(y, 'zahlung', 'Set up registration › Payment: account details and payment reference are right under “Bank transfer”.', 112 * mm)
     y = bullets(y, [
@@ -347,6 +347,13 @@ def build():
         '<b>Cash basis (EÜR) and accounting</b>: switch at the top of the same page. Income and expenses are then shown net, with VAT separately. Enter input VAT with the expense under “VAT included”, payments to the tax office as their own category. For your tax adviser there is a <b>list of transactions (CSV)</b> and a <b>DATEV file</b> below. This does not replace a tax return.',
         '<b>Settings › Data for the tax office</b> provides a ZIP with a summary, payments, history, invoices, items, archived PDFs and checksums, even after a convention has been deleted. Setting a retention period in years enables automatic deletion. A hold protects individual conventions. Check the period with your tax adviser.',
     ])
+    y = sub(y, 'Statistics')
+    y = bullets(y, [
+        '<b>Settings › Statistics</b>: choose at the top what counts: all cons, a single one or <b>“Own selection …”</b>, for example without test cons. The link “Statistics for this con” in the overview takes you straight there. These are only numbers, no names.',
+        '<b>Useful</b>: confirmations, waiting list, invitations and what came of them, how early people register, beds, paid registrations, games played and popular games. <b>Nerdy</b>: emails by type and month, times of day, hours at the gaming table, records. '
+        '<b>Saved</b>: figures of past cons that stay even after their data has been deleted, with a comparison. Everything is also available as CSV for Excel.',
+    ])
+    y = B.breit(y, 'statistik', 'Settings › Statistics: the “Useful” tab (sample figures).', 96 * mm)
     y = sub(y, 'Backups and problems')
     y = bullets(y, [
         '<b>Backups</b> (Settings › System): a backup is made every night, the last 7 days are kept. If you like, the main admin can also switch on one <b>backup per month</b>, kept for 6 months. The app updates the privacy notices for you and lists any you wrote yourselves. If you delete data after the con, all older backups are removed. All of them are stored in the same database – so download one now and then, above all before an update and right before the con. Only the main admin can download and restore. Before restoring you see what would be lost. Room plan pictures, invoice PDFs and receipts are not included.',
@@ -382,7 +389,7 @@ def build():
         ('Forgot your own password', 'Another admin or the main admin helps (new invitation link). The main admin uses '
                                      'Start page › Admin › “Forgot password?” with the setup code. Both also lift the block after too many failed attempts.'),
         ('Phone with authenticator gone', 'When signing in, enter the <b>recovery code</b> instead of the app code, then set up two-factor again.'),
-        ('Figures from last year?', 'Start page › Settings › <b>Figures</b> – saved before deleting, numbers only, with comparison and CSV. Income and expenses per year: <b>Profit &amp; loss</b>.'),
+        ('Figures from last year?', 'Start page › Settings › <b>Statistics</b>, tab “Saved” – kept before deleting, numbers only, with comparison and CSV. Income and expenses per year: <b>Profit &amp; loss</b>.'),
         ('Found a bug, have a wish?', '<b>Admin › “Report bug / wish”</b> – describe it as precisely as possible (what, where, which device). Add your email address to get a direct reply.'),
     ], lw=44 * mm)
 

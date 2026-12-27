@@ -3028,7 +3028,7 @@
     return s;
   }
 
-  /* ---------- Offline (Plan 4): eigener Plan und Infos bleiben auf dem Gerät ----------
+  /* ---------- Offline: eigener Plan und Infos bleiben auf dem Gerät ----------
    * Gespeichert wird nur, was die Pinnwand ohnehin zeigt (eigene Partien mit Mitspielenden, Mitteilungen, Essenszeiten, Programm) –
    * und nur, solange hier jemand angemeldet ist. Weg beim Abmelden der letzten Person und spätestens 14 Tage nach dem Ende der Con.
    * Die Seite selbst hält der Service Worker bereit (sw.js); die Verwaltung gibt es nie offline. */

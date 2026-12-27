@@ -262,7 +262,7 @@ export async function processAccess(env: Env, max = ACCESS_BATCH, origin?: strin
       try {
         const people = await prepareAccess(env, con, g, base, who);
         if ((await mailBudget(env)) <= 0) { empty = true; break; }
-        await sendMail(env, to, 'Dein Zugang zur Pinnwand: ' + keep(con.name), mine ? accessText(con, g, people, direct, base, people[0].first, [], '', L, purge, by.first_name + ' ' + by.last_name)
+        await sendMail(env, { kind: 'zugang', con: con.id }, to, 'Dein Zugang zur Pinnwand: ' + keep(con.name), mine ? accessText(con, g, people, direct, base, people[0].first, [], '', L, purge, by.first_name + ' ' + by.last_name)
           : accessText(con, g, people, direct, base, people[0].first, own.map(r => ({ first: r.first_name, email: ownMail(g, r) })), cancelText(await loadRegSettings(env, con), L), L, purge), L);
         ok = true;
       } catch (e) { console.error('zugang', e); if (mailDown(e)) { empty = true; break; } } // Versand gestört: später weiter, zählt nicht
@@ -389,7 +389,7 @@ export async function accessReset(req: Request, env: Env, con: ConRow, registran
   const origin = new URL(req.url).origin, link = await newSetupLink(env, a, origin, con.slug);
   let mailed = false;
   if ((await mailCfg(env)) && (await mailBudget(env)) > 0) {
-    await sendMail(env, a.email, 'Neuer Zugang zur Pinnwand: ' + keep(con.name), 'Hallo ' + keep(a.first_name) + ',\n\ndie Orga hat deinen Pinnwand-Zugang zurückgesetzt.\n\nBenutzername: ' + keep(a.username) +
+    await sendMail(env, { kind: 'zugang', con: con.id }, a.email, 'Neuer Zugang zur Pinnwand: ' + keep(con.name), 'Hallo ' + keep(a.first_name) + ',\n\ndie Orga hat deinen Pinnwand-Zugang zurückgesetzt.\n\nBenutzername: ' + keep(a.username) +
       ((await tfaMode(env)) === 'required' ? '\nNeues Passwort festlegen (einmal, 14 Tage gültig): ' : '\nDirekt anmelden (14 Tage gültig): ') + keep(link) + '\n\n—\nWar das nicht abgesprochen? Bitte bei der Orga melden.', await defaultLang(env));
     mailed = true;
   }
@@ -607,7 +607,7 @@ export async function linkRows(env: Env, con: ConRow, list: AccountRow[], origin
   return rows.join('\n\n');
 }
 const sendLinks = async (req: Request, env: Env, con: ConRow, list: AccountRow[]) =>
-  sendMail(env, list[0].email, 'Dein Anmelde-Link: Pinnwand ' + keep(con.name), 'Hallo ' + keep(list[0].first_name) + ',\n\nhier ist dein Link zur Pinnwand:\n\n' + await linkRows(env, con, list, new URL(req.url).origin) +
+  sendMail(env, { kind: 'zugang', con: con.id }, list[0].email, 'Dein Anmelde-Link: Pinnwand ' + keep(con.name), 'Hallo ' + keep(list[0].first_name) + ',\n\nhier ist dein Link zur Pinnwand:\n\n' + await linkRows(env, con, list, new URL(req.url).origin) +
     '\n\n—\nDas warst du nicht? Dann einfach ignorieren und den Link nicht weitergeben.', await langOf(req, env));
 /** Neue Links je Stunde: je Internetanschluss großzügig (im WLAN der Con teilen sich alle einen), je Mail-Adresse wenige. */
 const LINKS_IP = 30, LINKS_MAIL = 3;
@@ -777,13 +777,13 @@ export async function adminAccountReset(env: Env, id: unknown, origin: string) {
   const a0 = await env.DB.prepare('SELECT id FROM accounts WHERE id = ?').bind(String(id ?? '')).first<{ id: string }>();
   if (!a0) return fail(404, 'Dieses Konto gibt es nicht (mehr).');
   const a = await resetAccount(env, a0.id);
-  const c = await env.DB.prepare('SELECT c.slug, c.name FROM people p JOIN cons c ON c.id = p.con_id WHERE p.account_id = ? ORDER BY c.first_day DESC LIMIT 1').bind(a.id).first<{ slug: string; name: string }>()
-    || await env.DB.prepare("SELECT slug, name FROM cons WHERE status = 'active' ORDER BY first_day DESC LIMIT 1").first<{ slug: string; name: string }>();
+  const c = await env.DB.prepare('SELECT c.id, c.slug, c.name FROM people p JOIN cons c ON c.id = p.con_id WHERE p.account_id = ? ORDER BY c.first_day DESC LIMIT 1').bind(a.id).first<{ id: string; slug: string; name: string }>()
+    || await env.DB.prepare("SELECT id, slug, name FROM cons WHERE status = 'active' ORDER BY first_day DESC LIMIT 1").first<{ id: string; slug: string; name: string }>();
   if (!c) return fail(409, 'Es gibt keine Con, über die der Link laufen kann.');
   const link = await newSetupLink(env, a, origin, c.slug);
   let mailed = false;
   if ((await mailCfg(env)) && (await mailBudget(env)) > 0) {
-    await sendMail(env, a.email, 'Neuer Zugang zur Pinnwand', 'Hallo ' + keep(a.first_name) + ',\n\ndein Pinnwand-Zugang wurde zurückgesetzt.\n\nBenutzername: ' + keep(a.username) + ((await tfaMode(env)) === 'required' ? '\nNeues Passwort festlegen (einmal, 14 Tage gültig): ' : '\nDirekt anmelden (14 Tage gültig): ') + keep(link) + '\n\n—\nWar das nicht abgesprochen? Bitte bei der Orga melden.', await defaultLang(env));
+    await sendMail(env, { kind: 'zugang', con: c.id }, a.email, 'Neuer Zugang zur Pinnwand', 'Hallo ' + keep(a.first_name) + ',\n\ndein Pinnwand-Zugang wurde zurückgesetzt.\n\nBenutzername: ' + keep(a.username) + ((await tfaMode(env)) === 'required' ? '\nNeues Passwort festlegen (einmal, 14 Tage gültig): ' : '\nDirekt anmelden (14 Tage gültig): ') + keep(link) + '\n\n—\nWar das nicht abgesprochen? Bitte bei der Orga melden.', await defaultLang(env));
     mailed = true;
   }
   return json({ ok: true, mailed, link, username: a.username });

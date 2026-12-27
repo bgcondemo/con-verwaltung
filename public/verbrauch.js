@@ -3,13 +3,13 @@
 // Selbst gehostet (d.self) zählt die App selbst: ohne Grenzen nur Zahlen, mit eigenen Grenzen Balken wie bei Cloudflare.
 import { T, tf } from './verwaltung-i18n.js';
 import { flag } from './pflichtfelder.js';
+import { clock, refresher } from './neu-laden.js';
 const loc = () => window.CV?.locale || 'de-DE';
 const num = n => (n >= 1e9 ? tf('{*} Mrd.', (Math.round(n / 1e7) / 100).toLocaleString(loc())) : n >= 1e6 ? tf('{*} Mio.', (Math.round(n / 1e4) / 100).toLocaleString(loc())) : n.toLocaleString(loc()));
 const pct = x => (x > 0 && x < 0.01 ? '< ' : '') + (x > 0 && x < 0.01 ? 0.01 : Math.floor(x * 100 + 1e-9) / 100).toLocaleString(loc(), { style: 'percent' });
 /** Prozentzeichen samt Abstand: Auf schmalen Handys steht es nur einmal über dem Bild, sonst stoßen die Zahlen zusammen. */
 const UNIT = /\s*%$/;
 const mb = b => (b >= 1e9 ? (b / 1e9).toLocaleString(loc(), { maximumFractionDigits: 1 }) + ' GB' : (b / 1e6).toLocaleString(loc(), { maximumFractionDigits: b < 1e8 ? 1 : 0 }) + ' MB');
-const clock = ms => window.CV?.clock ? window.CV.clock(new Date(ms).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })) : new Date(ms).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
 const date = v => new Date(v).toLocaleDateString(loc(), { day: 'numeric', month: 'long', ...(typeof v === 'string' ? { timeZone: 'UTC' } : {}) });
 /** Vorausgefüllte Seite bei Cloudflare: Name und die beiden Leserechte (Statistiken, Abrechnung für den Tarif) stehen schon drin. */
 const TOKEN_URL = 'https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=' + encodeURIComponent('[{"key":"account_analytics","type":"read"},{"key":"billing","type":"read"}]') + '&accountId=*&zoneId=all&name=' + encodeURIComponent('Con-Verwaltung Verbrauch'); // i18n-ok: Adresse
@@ -25,6 +25,8 @@ export function usageSection(k) {
   const METRICS = [['read', T('Gelesene Zeilen'), T('Jede Seite, die Daten zeigt, liest Zeilen aus der Datenbank.')], ['written', T('Geschriebene Zeilen'), T('Alles, was gespeichert, geändert oder gelöscht wird.')],
     ['requests', T('Aufrufe der App'), T('Jede Abfrage und jedes Speichern, auch die automatischen Aufgaben.')], ['live', T('Live-Verbindung'), T('Damit Änderungen sofort auf allen Pinnwänden erscheinen.')]];
   const load = () => rootApi(P).then(r => { d = r; err = ''; }).catch(e => { err = e.message; }).finally(() => k.render());
+  // Scheitert der Abruf bei Cloudflare, antwortet der Server ohne Zahlen: Dann bleiben die alten stehen
+  const again = refresher({ el, data: () => d, redraw: () => k.render(), load: () => rootApi(P).then(r => { if (r.error && !r.days && d.days) throw new Error(r.error); d = r; err = ''; }) });
   const paid = () => d.plan === 'paid';
   const bar = (label, used, limit, show, note, extra) => {
     const x = limit ? used / limit : 0, [cls, word] = level(x, extra), left = Math.max(0, limit - used);
@@ -126,10 +128,10 @@ export function usageSection(k) {
     };
     const node = el('div', { class: 'vw-sec' },
       el('div', { class: 'card vw-sec' }, el('div', { class: 'vb-head' }, el('h3', { style: 'margin:0', text: monthly ? T('Diesen Monat verbraucht') : T('Heute verbraucht') }), el('span', { class: 'badge vb-plan', text: T('Eigener Server') }),
-        el('button', { class: 'btn btn-ghost btn-sm', type: 'button', id: 'vb-new', onclick: load }, T('Aktualisieren'))),
+        again.button('vb-new')), again.status(),
         Object.values(d.limits).some(Boolean) ? null : help(T('Dein Server hat keine Tarifgrenze. Die Werte dienen nur der Übersicht.')),
         METRICS.map(row),
-        help(tf('Stand {*} Uhr. Die App zählt selbst mit. Nach einem Neustart können die letzten Minuten fehlen.', clock(d.atMs)))),
+        help(T('Die App zählt selbst mit. Nach einem Neustart können die letzten Minuten fehlen.'))),
       week(),
       el('div', { class: 'card vw-sec' }, el('h3', { style: 'margin:0', text: T('Speicherplatz') }), d.sizeLimit
         ? bar(T('Größe der Datenbank'), d.size, d.sizeLimit, mb, SIZE_OWN(), 'self')
@@ -149,13 +151,13 @@ export function usageSection(k) {
       d.example ? el('p', { class: 'note', text: T('Das sind Beispielwerte aus der Demo, keine echten Zahlen.') }) : null,
       d.error ? el('div', { class: 'warn', role: 'alert', text: d.error }) : null,
       now ? el('div', { class: 'card vw-sec' }, el('div', { class: 'vb-head' }, el('h3', { style: 'margin:0', text: pay ? T('Diesen Monat verbraucht') : T('Heute verbraucht') }), el('span', { class: 'badge vb-plan', text: pay ? 'Workers Paid' : T('Kostenloser Tarif') }), // i18n-ok: Name des Tarifs
-        el('button', { class: 'btn btn-ghost btn-sm', type: 'button', id: 'vb-new', onclick: load }, T('Aktualisieren'))),
+        again.button('vb-new')), again.status(),
         d.planFrom === 'unknown' ? el('div', { class: 'warn', role: 'status', text: T('Der Tarif ließ sich nicht feststellen. Angezeigt werden deshalb die Grenzen des kostenlosen Tarifs. Vermutlich fehlt dem Schlüssel das Recht „Billing: Read“.') }) : null,
         help(pay ? tf('Im Tarif „Workers Paid“ sind pro Abrechnungsmonat diese Mengen enthalten. Ist eine aufgebraucht, läuft alles weiter, der Mehrverbrauch kostet extra. Gezählt wird seit {*}, der nächste Monat beginnt am {*}.', date(d.month.from), date(d.resetMs))
           : tf('Im kostenlosen Tarif erlaubt Cloudflare pro Tag nur diese Mengen. Sind Zeilen oder Aufrufe aufgebraucht, geht bis {*} Uhr nichts mehr. Dann beginnt die Zählung neu.', clock(d.resetMs))),
         d.planFrom === 'usage' ? help(T('Den Tarif hat die App am Verbrauch erkannt: Er liegt weit über dem, was kostenlos möglich ist. Als Zeitraum gilt der Kalendermonat.')) : null,
         ...METRICS.map(([id, label, note]) => bar(label, now[id], d.limits[id], num, note, pay)),
-        help(tf('Stand {*} Uhr. Cloudflare zählt mit einigen Minuten Verzögerung, und für das ganze Konto zusammen.', clock(d.atMs))),
+        help(T('Cloudflare zählt mit einigen Minuten Verzögerung, und für das ganze Konto zusammen.')),
         pay ? help(T('Weitere Posten wie Rechenzeit stehen nur bei Cloudflare. Maßgeblich ist die Rechnung dort.')) : null) : null,
       now ? week() : null,
       pay ? null : el('div', { class: 'card vw-sec' }, el('h3', { style: 'margin:0', text: T('Reicht das Tageslimit nicht?') }),
@@ -165,5 +167,5 @@ export function usageSection(k) {
       el('div', { class: 'card vw-sec' }, el('h3', { style: 'margin:0', text: T('Speicherplatz') }), bar(T('Größe der Datenbank'), d.size, d.sizeLimit, mb, T('Hier zählt alles zusammen: Cons, Anmeldungen, Pinnwand und Sicherungen.')), place()),
       d.configured && d.owner ? el('div', { class: 'actions' }, el('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: drop }, T('Schlüssel entfernen'))) : null);
   }
-  return { id: 'verbrauch', ic: '📊', title: T('Verbrauch'), sub: window.CV_SELF ? T('Was die App heute verbraucht hat') : T('Wie viel bei Cloudflare schon verbraucht ist'), render, refresh: () => { d = null; err = ''; open = null; draft = null; } };
+  return { id: 'verbrauch', ic: '📊', title: T('Verbrauch'), sub: window.CV_SELF ? T('Was die App heute verbraucht hat') : T('Wie viel bei Cloudflare schon verbraucht ist'), render, refresh: () => { again.reset(); d = null; err = ''; open = null; draft = null; } };
 }

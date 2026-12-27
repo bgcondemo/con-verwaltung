@@ -1,4 +1,4 @@
-// Anmeldeseite einer Con (/c/<kürzel>/anmeldung) – Phase 9b: Infotext, Formular mit Begleitpersonen, Kosten, „Meine Anmeldung“.
+// Anmeldeseite einer Con (/c/<kürzel>/anmeldung) – Infotext, Formular mit Begleitpersonen, Kosten, „Meine Anmeldung“.
 // Der Schlüssel für „Meine Anmeldung“ kommt aus dem Link (#t=…) und bleibt auf diesem Gerät gespeichert.
 import { plainText, renderRich } from './textformat.js';
 import { rateText, taxOn } from './steuer.js';

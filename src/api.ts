@@ -7,6 +7,7 @@ import { currency, changeCurrency } from './currency';
 import { isDemo, keepThemeForDemo } from './demo/demo-basis';
 import { rechnungPruefen } from './module/rechnung/echtheit';
 import { applyStmts, deleteTemplate, listTemplates, shiftSnapshot, templateSource } from './vorlagen';
+import { statistik } from './statistik';
 import { captureBeforeDelete, conStats, deleteStats, listStats } from './kennzahlen';
 import pkg from '../package.json';
 import type { Env } from './env';
@@ -579,7 +580,7 @@ const routes: Record<string, Handler> = {
     await attempt(env, lk, 20, 864e5, 'Heute wurden schon viele Meldungen geschickt – bitte morgen weiter.');
     if ((await mailBudget(env)) <= 0) throw new ApiError(429, 'Das Tageskontingent für Mails ist aufgebraucht. Bitte morgen noch einmal.');
     const origin = new URL(req.url).origin;
-    await sendMail(env, FEEDBACK_TO, 'Con-Verwaltung: ' + kind + ' – ' + sender, text + '\n\n—\nAbsender / Con: ' + sender + '\nE-Mail für Antworten: ' + (email || 'nicht angegeben') + '\nGerät / Browser: ' + (device || 'nicht angegeben') +
+    await sendMail(env, { kind: 'sonstige' }, FEEDBACK_TO, 'Con-Verwaltung: ' + kind + ' – ' + sender, text + '\n\n—\nAbsender / Con: ' + sender + '\nE-Mail für Antworten: ' + (email || 'nicht angegeben') + '\nGerät / Browser: ' + (device || 'nicht angegeben') +
       '\nTechnisch: ' + (req.headers.get('user-agent') || '').slice(0, 300) + '\nInstanz: ' + ((await instanceName(env)) || '') + ' (' + origin + ') · Version ' + VERSION + ' · Admin: ' + a.username, 'de', email || undefined); // Antwort-an: „Antworten“ im Postfach geht direkt an die meldende Person
     return json({ ok: true });
   },
@@ -730,6 +731,7 @@ const routes: Record<string, Handler> = {
   /** Gesicherte Con-Vorlagen: Einstellungs-Schnappschuss ohne Personen (bleibt, auch wenn die Con gelöscht wird). Sichern: POST c/<kürzel>/orga/vorlage. */
   'GET /api/admin/vorlagen': async (req, env) => { await requireAdmin(req, env); return listTemplates(env); },
   /** Gesicherte Kennzahlen aller Cons (auch gelöschter); einzeln löschen. */
+  'GET /api/admin/statistik': async (req, env, url) => { await requireAdmin(req, env); return json(await statistik(env, url.searchParams.get('cons'))); },
   'GET /api/admin/kennzahlen': async (req, env) => { await requireAdmin(req, env); return listStats(env); },
   'POST /api/admin/kennzahlen/loeschen': async (req, env) => { await requireAdmin(req, env); return deleteStats(req, env); },
   'POST /api/admin/vorlagen/loeschen': async (req, env) => { await requireAdmin(req, env); return deleteTemplate(req, env); },

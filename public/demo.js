@@ -17,11 +17,12 @@
     .demo-bar b{font-weight:800}.demo-bar .demo-txt{flex:1 1 320px}
     .demo-bar button{font:inherit;font-weight:700;border-radius:999px;border:1px solid currentColor;background:transparent;color:inherit;padding:5px 12px;cursor:pointer;min-height:34px}
     .demo-bar button.demo-main{background:var(--brand,#2f7d4f);border-color:var(--brand,#2f7d4f);color:var(--on-brand,#fff)}
-    .demo-bar button.demo-tog{margin-left:auto;padding:3px 10px;min-height:30px;font-weight:600}
+    .demo-bar button.demo-tog{margin:0 10px 0 0;padding:3px 10px;min-height:30px;font-weight:600;vertical-align:middle} /* links, wo eingeklappt der Reiter sitzt */
+    @media (pointer:coarse){.demo-bar button.demo-tog{min-height:36px;margin-bottom:4px}}
     .demo-bar .demo-open{display:none}
     .demo-bar.demo-min{position:fixed;top:var(--leiste-top,0px);transition:top .2s;left:0;z-index:60;padding:1px 10px 2px 8px;font-size:11.5px;line-height:1.45;
       border:0;border-radius:0 0 10px 0;cursor:pointer;box-shadow:0 2px 8px #0004;flex-wrap:nowrap;gap:4px;white-space:nowrap}
-    .demo-bar.demo-min>:not(.demo-txt){display:none}.demo-bar.demo-min .demo-more{display:none}
+    .demo-bar.demo-min>:not(.demo-txt){display:none}.demo-bar.demo-min :is(.demo-more,button.demo-tog){display:none}
     .demo-bar.demo-min .demo-txt{flex:none}.demo-bar.demo-min .demo-open{display:inline}
     .demo-bar.demo-min:focus-visible{outline:2px solid currentColor;outline-offset:2px}
     .demo-bar .demo-short{display:none}
@@ -114,7 +115,7 @@
       bar.append(b);
     }
   }
-  // Einklappen: dann nur ein kleiner Reiter „🧪 Demo ▾“ oben in der Mitte – fest stehend, braucht keinen Platz und
+  // Einklappen: dann nur ein kleiner Reiter „🧪 Demo ▾“ oben links – fest stehend, braucht keinen Platz und
   // bleibt beim Scrollen sichtbar (auch am Handy). Antippen klappt wieder auf. Gemerkt im Browser.
   const KEY_MIN = 'cv.demo.barMin', isMin = () => { try { return localStorage.getItem(KEY_MIN) === '1'; } catch { return false; } };
   const setMin = v => { try { localStorage.setItem(KEY_MIN, v ? '1' : '0'); } catch { /* privat */ } sync(); };
@@ -141,10 +142,11 @@
       if (hit) h.classList.add('demo-dodge');
     }
   }
-  tog.addEventListener('click', e => { e.stopPropagation(); setMin(true); });
-  bar.addEventListener('click', () => { if (isMin()) setMin(false); });
-  bar.addEventListener('keydown', e => { if (isMin() && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setMin(false); } });
-  bar.append(tog); sync();
+  const openUp = () => { setMin(false); tog.focus({ preventScroll: true }); };
+  tog.addEventListener('click', e => { e.stopPropagation(); setMin(true); bar.focus({ preventScroll: true }); });
+  bar.addEventListener('click', () => { if (isMin()) openUp(); });
+  bar.addEventListener('keydown', e => { if (isMin() && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openUp(); } });
+  bar.querySelector('.demo-txt').prepend(tog); sync();
   if (mine !== run) return;
   if (shown && shown.isConnected) shown.replaceWith(bar); else document.body.prepend(bar);
   shown = bar;

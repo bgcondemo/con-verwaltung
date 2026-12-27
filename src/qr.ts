@@ -1,7 +1,7 @@
 /**
  * Kleiner QR-Code-Erzeuger (ISO/IEC 18004), z. B. für Links, die Zwei-Faktor-Anmeldung und Überweisungen:
  * Byte-Modus, Fehlerkorrektur M, Versionen 1–25 (bis 997 Bytes, so viel braucht der Schweizer Code). Ergebnis als SVG.
- * Eigene Umsetzung, damit die App ohne Fremdbibliothek auskommt; geprüft mit zbarimg (test/qr-check.mjs).
+ * Eigene Umsetzung, damit die App ohne Fremdbibliothek auskommt; geprüft mit zbarimg.
  */
 
 // Je Version: Fehlerkorrektur-Bytes je Block, Blöcke [Anzahl, Datenbytes]

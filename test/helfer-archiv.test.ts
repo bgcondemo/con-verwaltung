@@ -137,7 +137,7 @@ it('Admin: Orga-Links wieder anzeigen; Allergie-Angaben löschen (Anmeldung und 
   expect([401, 403]).toContain((await call(C + 'orga/keys/show', { id: k.id }, O)).status);
   // Spaß-Allergie
   await call(C + 'orga/anmeldung/einstellungen', { enabled: true, refPrefix: 'KX', dayGuests: true, overnight: false, meals: { offered: true, dayGuests: 'required' }, prices: { dayGuest: 1000 } }, T());
-  await call(C + 'anmeldung', { email: 'floppi@example.org', inviteOk: false, persons: [{ firstName: 'Jo', lastName: 'Spaß', stay: 'day', days: [day(20)], allergies: 'Arbeit' }] });
+  await call(C + 'anmeldung', { email: 'frieda@example.org', inviteOk: false, persons: [{ firstName: 'Jo', lastName: 'Spaß', stay: 'day', days: [day(20)], allergies: 'Arbeit' }] });
   const reg = (await call(C + 'orga/anmeldung/liste', undefined, T())).data.registrations[0];
   await call(C + 'orga/anmeldung/reg/' + reg.id, { status: 'confirmed', notify: false }, T());
   const a = (await call(C + 'orga/kueche', undefined, T())).data.allergies;

@@ -41,7 +41,7 @@ export async function processAccountPurge(env: Env, now = Date.now()): Promise<{
       // gelöscht frühestens 30 Tage nach dieser Mail (auch wenn die Frist schon früher erreicht wäre)
       const when = Math.max(a.last_active_ms + years * YEAR_MS, now + WARN_DAYS * 864e5);
       try {
-        await sendMail(env, a.email, 'Dein Pinnwand-Konto wird bald gelöscht', 'Hallo ' + keep(a.first_name) + ',\n\n' +
+        await sendMail(env, { kind: 'sonstige' }, a.email, 'Dein Pinnwand-Konto wird bald gelöscht', 'Hallo ' + keep(a.first_name) + ',\n\n' +
           'dein Pinnwand-Konto (Benutzername ' + keep(a.username) + ') wurde lange nicht benutzt. Ab dem ' + keep(dateOf(when, L)) + ' löschen wir es automatisch.\n\n' +
           'Möchtest du es behalten? Dann melde dich vorher einmal an oder öffne die Pinnwand auf einem Gerät, das noch angemeldet ist.\n' +
           (con ? 'Pinnwand: ' + keep(base + '/c/' + con.slug) + '\n' : '') +

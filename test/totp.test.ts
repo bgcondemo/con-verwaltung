@@ -21,5 +21,5 @@ it('TOTP: Base32 hin und zurück, Fenster ±1, verbrauchte Schritte', async () =
   expect(await verifyCode(b32, '081804', now + 61_000)).toBeNull();        // zwei Schritte später nicht mehr
   expect(await verifyCode(b32, '081804', now, step)).toBeNull();           // schon benutzt
   expect(await verifyCode(b32, '12345', now)).toBeNull();
-  expect(otpauthUri(b32, 'VPS: Con')).toBe('otpauth://totp/VPS%20%20Con:Admin?secret=' + b32 + '&issuer=VPS%20%20Con');
+  expect(otpauthUri(b32, 'Spiele: Con')).toBe('otpauth://totp/Spiele%20%20Con:Admin?secret=' + b32 + '&issuer=Spiele%20%20Con');
 });

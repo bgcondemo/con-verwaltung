@@ -6,6 +6,8 @@ import { attempt, checkLock, clearFails, clientIp, dropResets, recordFail, takeT
 import { type ConRow, type PersonRow, bump, logStmt, personOf, reauthLive } from './con';
 import { strongPin, pinHash } from './rules';
 import { clearPinLocks, findPerson, publicPerson } from './module/pinnwand/people';
+import { usageZone } from './zaehler';
+import { zonedParts } from './tz';
 import { DEMO_MAIL, demoOutbox, isDemo, mailMsg } from './demo/demo-basis';
 import { type Attachment, DEFAULT_PER_DAY, MAIL_KINDS, type MailCfg, MailError, type MailKind, deliver, openSecret, parseCfg, probeRelay, RELAY_KEY_MSG, RELAY_OLD_MSG, RELAY_SILENT_MSG, sealSecret } from './mailsend';
 import { type Lang, mailT, timeFormatOf } from './i18n/i18n';
@@ -51,7 +53,7 @@ async function deliverWith(env: Env, c: MailCfg, to: string, subject: string, bo
   const fromName = await instanceTitle(env);
   return withKey(env, c, x => deliver({ ...x, fromName }, secret, mail));
 }
-/** Testadressen (…@irgendwas.invalid, RFC 2606) bekommen nie eine echte Mail – z. B. Testdaten (tools/testdaten). */
+/** Testadressen (…@irgendwas.invalid, RFC 2606) bekommen nie eine echte Mail – z. B. die Personen der Demo-Con. */
 export const isTestAddress = (to: string) => /\.invalid$/i.test(String(to).trim());
 /** Eine gezählte Mail ging gar nicht raus: Platz im Tageskontingent zurückgeben. */
 const giveMailBack = async (env: Env) => env.DB.prepare('UPDATE lockouts SET fails = MAX(0, fails - 1), locked_until = CASE WHEN fails - 1 < ? THEN 0 ELSE locked_until END WHERE key = ?')
@@ -62,8 +64,18 @@ const giveMailBack = async (env: Env) => env.DB.prepare('UPDATE lockouts SET fai
  */
 export class SendError extends ApiError { constructor(public reason: string, public down: boolean) { super(502, 'Der E-Mail-Versand hat nicht geklappt.'); } }
 export const mailDown = (e: unknown) => e instanceof SendError && e.down;
+/** Art einer Mail für die Zählung (Statistiken). */
+export type MailArt = 'anmeldung' | 'zusage' | 'einladung' | 'erinnerung' | 'zugang' | 'rundmail' | 'rechnung' | 'auskunft' | 'sonstige';
+export type MailTag = { kind: MailArt; con?: string };
+/** Eine verschickte Mail zählen (nur Zahlen je Tag, Con und Art). Scheitert das, bleibt die Mail trotzdem verschickt. */
+async function countMail(env: Env, tag: MailTag) {
+  try {
+    const day = zonedParts(Date.now(), await usageZone(env)).date;
+    await env.DB.prepare('INSERT INTO mail_stats (day, con_id, kind, n) VALUES (?, ?, ?, 1) ON CONFLICT(day, con_id, kind) DO UPDATE SET n = n + 1').bind(day, tag.con || '', tag.kind).run();
+  } catch (e) { console.error('Mail-Zähler', e); }
+}
 /** replyTo: Antwort-an (Kontaktformular) */
-export async function sendMail(env: Env, to: string, subject: string, body: string, lang: Lang = 'de', replyTo?: string, attachments?: Attachment[]) {
+export async function sendMail(env: Env, tag: MailTag, to: string, subject: string, body: string, lang: Lang = 'de', replyTo?: string, attachments?: Attachment[]) {
   const time12 = (await timeFormatOf(env)) === '12h'; // Zeitformat der Instanz auch in Mails
   subject = mailT(subject, lang, time12); body = mailT(body, lang, time12); // feste Teile übersetzen, keep(…) bleibt
   if (isTestAddress(to) && !isDemo(env)) { // gilt als verschickt (in der Demo: in den Postausgang); das Tageskontingent (vorher gezählt) bekommt den Platz zurück
@@ -82,13 +94,14 @@ export async function sendMail(env: Env, to: string, subject: string, body: stri
     if (down) await giveMailBack(env);
     throw new SendError(e instanceof MailError ? why : 'Der Mailanbieter hat nicht geantwortet: ' + why, down);
   }
+  if (!isTestAddress(to)) await countMail(env, tag);
 }
 
 /** Mail mit einem Anhang, auf den sie verzichten kann (QR-Code): Kann der Versandweg keine Anhänge, geht sie ohne ihn raus. text(mit Anhang?) */
-export async function sendWithImage(env: Env, to: string, subject: string, text: (image: boolean) => string, lang: Lang, image: Attachment | null) {
-  if (image) try { return await sendMail(env, to, subject, text(true), lang, undefined, [image]); }
+export async function sendWithImage(env: Env, tag: MailTag, to: string, subject: string, text: (image: boolean) => string, lang: Lang, image: Attachment | null) {
+  if (image) try { return await sendMail(env, tag, to, subject, text(true), lang, undefined, [image]); }
   catch (e) { if (!(e instanceof ApiError && e.message === RELAY_OLD_MSG)) throw e; }
-  return sendMail(env, to, subject, text(false), lang);
+  return sendMail(env, tag, to, subject, text(false), lang);
 }
 
 /** Tagesgrenze für alle Mails der Instanz (Apps-Script-Kontingent ca. 100/Tag). Zählt einen Versand; liefert die verbleibende Anzahl (0 = keine Mail mehr heute). */
@@ -142,7 +155,7 @@ export async function requestReset(req: Request, env: Env, con: ConRow, url: URL
   const token = randomToken();
   await env.DB.prepare('INSERT INTO pin_resets (token_hash, person_id, expires_ms) VALUES (?, ?, ?)').bind(await sha256Hex(token), p.id, Date.now() + RESET_MS).run();
   const link = url.origin + '/c/' + con.slug + '#reset=' + token; // im Fragment: landet nicht in Server-Protokollen
-  const job = sendMail(env, p.email, 'PIN zurücksetzen – ' + keep(con.name),
+  const job = sendMail(env, { kind: 'zugang', con: con.id }, p.email, 'PIN zurücksetzen – ' + keep(con.name),
     'Hallo ' + keep(p.name) + ',\n\nfür die Spieltisch-Pinnwand „' + keep(con.name) + '“ wurde eine neue PIN angefordert.\n\nMit diesem Link legst du eine neue PIN fest (30 Minuten gültig, nur einmal):\n' + link +
     '\n\nWarst du das nicht? Dann einfach ignorieren – deine bisherige PIN bleibt gültig.', await langOf(req, env)).catch(e => console.error('mail', e));
   if (env.CTX) env.CTX.waitUntil(job); else await job;

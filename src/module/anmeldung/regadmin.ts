@@ -31,7 +31,7 @@ import { rememberSplit, taxSplitOf } from '../../euer';
 import { dateLocale } from '../../land';
 
 /**
- * Phase 9c: Anmeldungen verwalten (nur Orga) – Liste mit Summen, Status (Nachrücken wählt die Orga, Ghosten),
+ * Anmeldungen verwalten (nur Orga) – Liste mit Summen, Status (Nachrücken wählt die Orga, Ghosten),
  * bezahlt, Betrag festsetzen, Orga-Bemerkung, Zimmer zuweisen, Check-in, löschen, CSV.
  */
 const fail = (status: number, msg: string, data?: Record<string, unknown>): never => { throw new ApiError(status, msg, data); };
@@ -151,7 +151,7 @@ async function promotedMail(env: Env, con: ConRow, reg: Reg, origin: string, pre
     (reg.helper ? '\n\nAls Helfer bist du kostenlos dabei – du musst nichts überweisen.' : '') +
     (amount > 0 && !reg.helper ? '\n\nBetrag: ' + keep(euroL(amount, L)) + (namesRef(s.paymentText, payRef(s, reg.ref_no, name)) ? '' : '\nVerwendungszweck: ' + keep(payRef(s, reg.ref_no, name))) + (s.paymentText ? '\n\n' + keep(plain(s.paymentText)) : '') + (qr ? '\n\n' + PAY_IMAGE_NOTE : '') + (cancelText(s, L) ? '\n\n' + keep(cancelText(s, L)) : '') : '') + (contract ? '\n\n' + contract : '') +
     '\n\nDeine Anmeldung ansehen oder ändern:\n' + origin + '/c/' + con.slug + '/anmeldung#t=' + token + '\n\nDiesen Link bitte nicht weitergeben.';
-  try { await sendWithImage(env, reg.email, 'Du bist dabei – ' + cn, body, L, image); return true; }
+  try { await sendWithImage(env, { kind: 'zusage', con: con.id }, reg.email, 'Du bist dabei – ' + cn, body, L, image); return true; }
   catch (e) {
     console.error('mail', e); // keine Mail: der Link aus der letzten Mail gilt weiter
     await env.DB.prepare('UPDATE registrations SET mail_token_hash = ? WHERE id = ? AND mail_token_hash = ?').bind(before, reg.id, hash).run();

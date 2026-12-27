@@ -1,4 +1,4 @@
-// Vorabprüfung (Plan 11): Liste aus GET/POST /api/c/<kürzel>/orga/pruefung als Dialog.
+// Vorabprüfung: Liste aus GET/POST /api/c/<kürzel>/orga/pruefung als Dialog.
 // Mit Aktion (Veröffentlichen, Anmeldung öffnen): kritische Punkte muss man bewusst bestätigen; ohne Funde geht es gleich weiter.
 // Ohne Aktion („Vorab prüfen“): nur ansehen. Die Texte kommen deutsch vom Server; die Oberfläche übersetzt sie (i18n.js).
 import { T, tf } from './verwaltung-i18n.js';

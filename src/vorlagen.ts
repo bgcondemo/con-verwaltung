@@ -6,7 +6,7 @@ import { defaultRegSettings } from './module/anmeldung/registration';
 import { backupTermText } from './sicherung-texte';
 
 /**
- * Con-Vorlagen (Plan 9): Einstellungen einer Con als Schnappschuss – ohne Personen, Anmeldungen, Mails, Nachrichten.
+ * Con-Vorlagen: Einstellungen einer Con als Schnappschuss – ohne Personen, Anmeldungen, Mails, Nachrichten.
  * Ein Weg für beide Quellen: aus einer bestehenden Con (copyFrom = Kürzel) oder aus einer gesicherten Vorlage (copyFrom = 'tpl:<id>').
  * Schnappschuss ziehen → Termine verschieben (Abstand alter/neuer erster Tag) → in die neue Con schreiben.
  */

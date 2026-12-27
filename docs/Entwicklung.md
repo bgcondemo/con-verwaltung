@@ -10,15 +10,9 @@ Alle Befehle im Projektverzeichnis ausführen.
 | API | `src/` – Worker für `/api/*` und die Con-Seiten unter `/c/…`. Kern direkt in `src/` (Cons, Admins, Mail, Rechte, Modulsystem), je Modul ein Ordner `src/module/<modul>/` (pinnwand, chat, spiele, spielpartner, flohmarkt, statistik, anmeldung, konten, einladungen, rundmail, rechnung, ausgaben, essen, selbstversorger, rezepte, protokoll); Demo-Modus in `src/demo/` |
 | Pinnwand-Skript | Quellen in `client/pinnwand/`: **Kern** (`00-kern.js`, `50-plan.js`, `60-raeume.js`, `90-start.js` → `public/pinnwand.js`) und **Module mit fester Schnittstelle** (`modul-chat.js`, `modul-statistik.js`, `modul-essen.js`, `modul-spiele.js`, `modul-spielpartner.js` → je `public/pinnwand-<modul>.js`). Ein Modul meldet sich mit `PinnwandModul.registrieren(id, ctx => ({…}))` an und sieht nur `ctx` (Werkzeuge, Schnittstelle, lesender Zustand, Aktionen); der Kern ruft es nur über die gemeldeten Funktionen auf. Der Kern lädt Module erst nach bestätigtem Zugang und nur, wenn sie an sind. `npm run build:pinnwand` baut, `npm run check:js` prüft Aktualität, Syntax und unbekannte Namen. |
 | Datenbank | D1, Schema in `migrations/` |
-| Live-Verbindung je Con | Durable Object `ConHub` (`src/module/pinnwand/hub.ts`, ab Phase 4). Merkt sich außerdem die fertig zusammengestellte Pinnwand je Stand (`cons.rev`) im Arbeitsspeicher; jede Änderung daran zählt `rev` mit `bump` oder `runBump` hoch |
+| Live-Verbindung je Con | Durable Object `ConHub` (`src/module/pinnwand/hub.ts`). Merkt sich außerdem die fertig zusammengestellte Pinnwand je Stand (`cons.rev`) im Arbeitsspeicher; jede Änderung daran zählt `rev` mit `bump` oder `runBump` hoch |
 
-## Aushang und Orga-Hinweise drucken
-
-`druck/build_pdfs.py` erzeugt zwei DIN-A4-PDFs für eine Con: den Aushang mit QR-Code zur Pinnwand und die Orga-Hinweise. Name, Untertitel, Zeitraum und Logo kommen von der Pinnwand selbst.
-
-```bash
-python3 druck/build_pdfs.py https://<instanz>/c/<kurz-adresse> --kontakt "Anna, Ben oder Chris"
-```
+## Anleitungen erzeugen
 
 Die vier Anleitungen in `docs/` (Veranstalter und Admins, je Deutsch und Englisch) entstehen mit **einem Befehl**, bei jeder neuen Version:
 
@@ -31,8 +25,9 @@ Er startet die Demo-Con auf Port 8799, nimmt alle Bilder neu auf (rund eine Minu
 - `druck/bilder.pw.mjs`: Liste der Bilder. Einzelne neu aufnehmen: `NUR=zahlung,h-neu`, nur eine Sprache: `SPRACHEN=de`.
 - `druck/anleitung_teile.py`: gemeinsame Abschnitte (Pinnwand, Updates) und die Bild-Hilfe.
 - `druck/rechte.py`: Übersicht „Wer darf was“ in allen vier Anleitungen. Neue Funktion oder geändertes Recht: hier eine Zeile ergänzen.
+- `druck/build_pdfs.py`: gemeinsame Gestaltung (Farben, Schriften, Kopf- und Fußzeile).
 
-Mit `--orga-link "https://<instanz>/c/<kurz-adresse>?admin=…"` kommt ein Orga-Link als QR-Code auf die Orga-Hinweise – das Blatt ist dann ein Schlüssel. Die PDFs landen in `druck/` und werden nicht eingecheckt. Benötigt Python mit `reportlab` und `Pillow` sowie die Noto-Schriften.
+Benötigt Python mit `reportlab` und `Pillow` sowie die Noto-Schriften.
 
 ## Lokal entwickeln
 
@@ -50,19 +45,15 @@ Fehler melden, Ideen vorschlagen und Code beitragen: siehe [CONTRIBUTING.md](../
 
 **Automatische Prüfung auf GitHub:** Der Workflow „Prüfen“ (`.github/workflows/pruefen.yml`) führt bei jedem Push auf `main` und jedem Pull Request diese Schritte aus (TypeScript, Browser-Skripte, Tests, dazu die Browser-Tests in Chrome und in WebKit, der Technik hinter Safari) – nur im Original-Projekt, nicht in Kopien vom Deploy-Knopf. Dependabot (`.github/dependabot.yml`) schlägt wöchentlich Updates der npm-Pakete und monatlich der GitHub Actions als Pull Request vor; „Prüfen“ testet sie, übernommen wird nur, was grün ist.
 
-### Testdaten (vor dem Anmeldestart)
+## Regeln für Änderungen
 
-Füllt eine Con mit erfundenen Anmeldungen bis ca. 80 % der Plätze (Übernachtung laut Belegung, Tagesgäste je Tag) – mit Geschlecht und Raucherangabe bei Übernachtung, Zimmerwünschen, wenigen Allergien, ca. 10 % vegetarisch, einer Familie mit Kind, Helfern, Warteliste, einer Stornierung – sowie Pinnwand-Personen, Tischen mit Mitspielern und Warteliste, Mitbringspielen und Flohmarkt. Und löscht alles wieder restlos:
-
-Nur in einer isolierten Testinstanz verwenden, nie mit echten Anmeldungen.
-
-```bash
-node tools/testdaten/testdaten.mjs erzeugen <con-kürzel> --remote   # oder --local <persist-ordner>
-node tools/testdaten/testdaten.mjs zaehlen  <con-kürzel> --remote   # was ist da? ändert nichts
-node tools/testdaten/testdaten.mjs loeschen <con-kürzel> --remote
-```
-
-Testdaten erkennt man an IDs, die mit `7e57da7e-0000-` beginnen, und an E-Mails `…@testdaten.invalid`. An `.invalid`-Adressen verschickt die App nie eine Mail (zählt auch nicht zum Tageskontingent) – Zusage, Warteliste, Zugang und Einzelmail lassen sich also gefahrlos durchspielen. Beim Löschen verschwinden auch Pinnwand-Konten, die beim Durchspielen entstanden sind, Mailaufträge an Testpersonen, Plätze echter Personen an Testtischen und Reservierungen von Testpersonen im Flohmarkt. `--remote` nutzt `wrangler.local.jsonc` (eigenes Konto).
+- **Zwei Sprachen:** Neue Texte stehen auf Deutsch im Code und auf Englisch in `src/i18n/en.json`. `npm run check:js` meldet fehlende. Änderungen kommen als je ein kurzer Satz in `CHANGELOG.md` und `CHANGELOG.en.md`.
+- **Pinnwand:** Quellen nur in `client/pinnwand/` ändern, danach `npm run build:pinnwand`. Module sehen den Kern nur über `ctx`, der Kern ruft Module nur mit `modCall`.
+- **Stand der Pinnwand (`cons.rev`):** Alles, was auf der Pinnwand erscheint, wird je Stand nur einmal zusammengestellt (`buildPart` in `src/module/pinnwand/board.ts`). Wer etwas daran ändert, zählt `rev` hoch: `bump` im selben `batch` oder `runBump`. Sonst bleibt die Anzeige bis zu 10 Minuten alt. `rev` wird nie kleiner. Was von der Uhrzeit abhängt, gehört nach `boardText`.
+- **Datenbank:** Migrationen fügen nur hinzu. Vorhandene Dateien in `migrations/` nie umbenennen oder inhaltlich ändern. Vor dem Anwenden auf echte Daten sichern und an einer lokalen Kopie ausprobieren.
+- **Kostenloser Tarif:** 10 ms Rechenzeit je Aufruf, 5 Millionen gelesene Zeilen am Tag. Abfragen je Person oder je Tisch vermeiden.
+- **Kleine Bildschirme:** 375 × 667 und 320 Pixel Breite prüfen, Eingabefelder mit mindestens 16 Pixel Schrift.
+- **Öffentlich:** Keine IDs aus einem Cloudflare-Konto in `wrangler.jsonc`, keine Schlüssel, keine echten Namen, Adressen oder Sicherungen. Eigenes gehört in Dateien, die `.gitignore` ausschließt, etwa `wrangler.local.jsonc` und `.dev.vars`.
 
 ## Veröffentlichen (neue Instanz)
 

@@ -11,7 +11,7 @@ import { doneMs } from './purge';
 import { logSystem } from './module/protokoll/protokoll';
 
 /**
- * Kennzahlen einer Con (Plan 12a) – nur Zahlen, keine Personen, Namen oder IDs.
+ * Kennzahlen einer Con – nur Zahlen, keine Personen, Namen oder IDs.
  * Zwei Teile, jeder wird gesichert, solange seine Quelle noch da ist:
  *  - Anmeldung (vor „Anmeldedaten löschen“): Teilnehmende, je Tag, Übernachtung/Tagesgäste, Zimmerauslastung, Anmeldungen je Woche.
  *  - Pinnwand (vor „Pinnwand-Daten löschen“, nur mit Modul Pinnwand und Tischen): Tische, Plätze je Stunde, Räume, Spiele, Wartelisten.
@@ -44,8 +44,19 @@ export async function regsPart(env: Env, con: ConRow) {
   const byType = new Map(types.results.map(t => [t.id, t]));
   const beds = rooms.results.reduce((a, x) => { const t = byType.get(x.type_id); return a + (t ? Math.min(t.beds, x.beds ?? t.max_beds ?? t.beds) : 0); }, 0);
   const inRoom = persons.filter(p => p.lodging_id).length;
+  // Für die Statistiken: Stand je Status, Zahlung und Einladungen (nur Anzahlen)
+  const status = Object.fromEntries(['confirmed', 'pending', 'waitlist', 'cancelled'].map(s => [s, { regs: 0, persons: 0 }]));
+  for (const x of (await env.DB.prepare(`SELECT g.status, COUNT(DISTINCT g.id) AS regs, COUNT(p.id) AS persons FROM registrations g LEFT JOIN registrants p ON p.registration_id = g.id
+    WHERE g.con_id = ? AND g.status NOT IN ('ghost', 'purged') GROUP BY g.status`).bind(con.id).all<{ status: string; regs: number; persons: number }>()).results)
+    if (status[x.status]) status[x.status] = { regs: x.regs, persons: x.persons };
+  const paid = modulesOf(con).zahlung ? await env.DB.prepare("SELECT COUNT(*) AS due, COUNT(paid_ms) AS paid FROM registrations WHERE con_id = ? AND status = 'confirmed' AND COALESCE(amount_override, amount) > 0")
+    .bind(con.id).first<{ due: number; paid: number }>() : null;
+  const registered = (cond: string) => `SUM(EXISTS (SELECT 1 FROM registrations r WHERE r.con_id = i.con_id AND (r.email = i.email OR r.invite_id = i.id) AND ${cond}))`;
+  const inv = await env.DB.prepare(`SELECT COUNT(*) AS sent, COUNT(i.reminded_ms) AS reminded, ${registered("r.status NOT IN ('cancelled', 'purged')")} AS registered, ${registered("r.status = 'confirmed'")} AS confirmed
+    FROM invites i WHERE i.con_id = ? AND i.status IN ('sent', 'link')`).bind(con.id).first<{ sent: number; reminded: number; registered: number; confirmed: number }>();
   return {
-    v: 1,
+    v: 2,
+    status, paid, invites: inv?.sent ? inv : null,
     persons: persons.length,
     overnight: persons.filter(p => p.stay === 'night').length,
     dayGuests: persons.filter(p => p.stay !== 'night').length,
@@ -92,10 +103,19 @@ export async function boardPart(env: Env, con: ConRow) {
   // Wartelisten aus dem Verlauf (nur Anzahlen, keine Namen); „wie lang“ = größte Warteliste an einem Tisch
   const act = (await env.DB.prepare("SELECT action, COUNT(*) AS n FROM activity WHERE con_id = ? AND action IN ('warteliste', 'nachgerueckt') GROUP BY action").bind(con.id)
     .all<{ action: string; n: number }>()).results;
+  // Spielzeit: nur Partien mit Mitspielenden, ohne tagübergreifende
+  const played = tables.filter(t => !t.multi_day && n(t.id) > 0);
+  const longest = [...played].sort((a, b) => b.duration_min - a.duration_min)[0], biggest = [...tables].sort((a, b) => n(b.id) - n(a.id))[0];
   const waits = seats.filter(s => s.kind === 'wait'), perTable = new Map<string, number>();
   for (const s of waits) perTable.set(s.table_id, (perTable.get(s.table_id) || 0) + 1);
   return {
-    v: 1,
+    v: 2,
+    offered: tables.reduce((a, t) => a + t.max_players, 0),
+    minutes: played.reduce((a, t) => a + t.duration_min, 0),
+    personMinutes: played.reduce((a, t) => a + t.duration_min * n(t.id), 0),
+    longest: longest ? { game: longest.game, minutes: longest.duration_min } : null,
+    biggest: n(biggest.id) ? { game: biggest.game, players: n(biggest.id) } : null,
+    gameCount: games.size,
     tables: tables.length,
     withPlayers: tables.filter(t => n(t.id) > 0).length,
     full: tables.filter(t => n(t.id) >= t.max_players).length,

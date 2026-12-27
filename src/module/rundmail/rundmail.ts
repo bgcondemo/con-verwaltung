@@ -103,7 +103,7 @@ export async function mailingTest(req: Request, env: Env, con: ConRow) {
   if ((await mailBudget(env)) <= 0) fail(429, 'Das Tageskontingent für Mails ist aufgebraucht. Bitte morgen noch einmal.');
   const p = await sampleMail(req, env, con, m);
   const note = t('Probemail mit Beispieldaten: Durch diesen Versand wurde niemand angemeldet.', await defaultLang(env));
-  await sendMail(env, to, '[Probe] ' + p.subject, note + '\n\n—\n\n' + p.text);
+  await sendMail(env, { kind: 'sonstige', con: con.id }, to, '[Probe] ' + p.subject, note + '\n\n—\n\n' + p.text);
   return json({ ok: true });
 }
 
@@ -194,7 +194,7 @@ export async function regMail(req: Request, env: Env, con: ConRow, id: string) {
   checkTexts('rundmail', [subject, body], common, [{ who: to, vals: person }]);
   const vals = { ...common, ...person };
   if (preview) return json({ to, subject: fillSubject(subject, vals), text: mailT(keep(fillText(body, vals)) + footer(con, origin), L) });
-  await sendWithImage(env, to, keep(fillSubject(subject, vals)), qr => keep(fillText(body, vals)) + (qr ? '\n\n' + PAY_IMAGE_NOTE : '') + footer(con, origin), L, await imageFor(s, reg, body, fullName(people[0])));
+  await sendWithImage(env, { kind: 'rundmail', con: con.id }, to, keep(fillSubject(subject, vals)), qr => keep(fillText(body, vals)) + (qr ? '\n\n' + PAY_IMAGE_NOTE : '') + footer(con, origin), L, await imageFor(s, reg, body, fullName(people[0])));
   return json({ ok: true, to });
 }
 
@@ -258,7 +258,7 @@ export async function processMailings(env: Env, max = MAILING_BATCH): Promise<{ 
           const contract = kindOf(m.audience) === 'zusage' ? await contractText(env, con, reg.id, m.origin, L) : '';
           foot = '\n\n—\n' + (contract ? contract + '\n\n' : '') + 'Deine Anmeldung ansehen, ändern oder stornieren:\n' + m.origin + '/c/' + con.slug + '/anmeldung#t=' + token + '\nDiesen Link bitte nicht weitergeben.';
         }
-        await sendWithImage(env, reg.email, keep(fillSubject(m.subject, vals)), qr => keep(fillText(m.body, vals)) + (qr ? '\n\n' + PAY_IMAGE_NOTE : '') + foot, L, await imageFor(s, reg, m.body, fullName(first))); // Text der Orga bleibt, Fußzeile in der Sprache der Instanz
+        await sendWithImage(env, { kind: kindOf(m.audience) === 'rundmail' ? 'rundmail' : 'zusage', con: con.id }, reg.email, keep(fillSubject(m.subject, vals)), qr => keep(fillText(m.body, vals)) + (qr ? '\n\n' + PAY_IMAGE_NOTE : '') + foot, L, await imageFor(s, reg, m.body, fullName(first))); // Text der Orga bleibt, Fußzeile in der Sprache der Instanz
         await done('sent', ', sent_ms = ?, tries = tries + 1', Date.now()); res.sent++;
       } catch (e) {
         console.error('rundmail', e);

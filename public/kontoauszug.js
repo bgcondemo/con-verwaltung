@@ -121,7 +121,7 @@ export async function keysOf(entries) {
 }
 
 /* ---------- Zuordnen ---------- */
-/** Nummern der Anmeldungen, die im Text stehen („VPSCON27-0042“, auch „vpscon27 0042“ oder vom Zeilenumbruch der Bank zerteilt). */
+/** Nummern der Anmeldungen, die im Text stehen („SPIELE27-0042“, auch „spiele27 0042“ oder vom Zeilenumbruch der Bank zerteilt). */
 export function refsIn(text, prefix, known) {
   const up = String(text || '').toUpperCase(), out = new Set();
   if (!prefix) return out;

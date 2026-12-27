@@ -164,7 +164,7 @@ it('Testadressen (….invalid) bekommen nie eine Mail und verbrauchen kein Tages
   try {
     const { mailBudget } = await import('../src/mail');
     const before = await mailLeft(env as any);
-    await mailBudget(env as any); await sendMail(env as any, 'anna.albers@testdaten.invalid', 'x', 'y');
+    await mailBudget(env as any); await sendMail(env as any, { kind: 'sonstige' }, 'anna.albers@testdaten.invalid', 'x', 'y');
     expect(calls).toEqual([]);
     expect(await mailLeft(env as any)).toBe(before);
   } finally { globalThis.fetch = orig; }

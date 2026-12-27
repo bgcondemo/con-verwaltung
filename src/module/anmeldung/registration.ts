@@ -18,7 +18,7 @@ import { NO_WAYS, waysIn } from '../../zahlwege';
 import { taxOn, taxRateIn } from '../../../public/steuer.js';
 
 /**
- * Phase 9: Con-Anmeldung – Teil 9a: Einstellungen, Zimmerarten/Zimmer, Kostenberechnung.
+ * Con-Anmeldung – Einstellungen, Zimmerarten/Zimmer, Kostenberechnung.
  * Geldbeträge immer in Cent (ganze Zahlen). Zeiten als „JJJJ-MM-TT HH:MM“ in der Zeitzone der Con.
  */
 const fail = (status: number, msg: string, data?: Record<string, unknown>): never => { throw new ApiError(status, msg, data); };
@@ -50,7 +50,7 @@ export interface RegSettings {
   payTransfer?: boolean; payPaypal?: boolean; paypalTo?: string; payWero?: boolean; weroTo?: string; weroLink?: string; payOther?: boolean; otherWays?: { name: string; info: string }[];
   /** nur beim Ausliefern (withTexts): Zahlungsinfo der Orga ohne die angehängten Kontodaten */
   ownPaymentText?: string;
-  /** Verwendungszweck mit dem Namen der anmeldenden Person („VPS27-0042 Anna Beispiel“), sonst nur die Nummer */
+  /** Verwendungszweck mit dem Namen der anmeldenden Person („SPIEL27-0042 Anna Beispiel“), sonst nur die Nummer */
   refName: boolean;
   /** rein private Veranstaltung: kein Datenschutzhinweis auf der Anmeldeseite, keine Bestätigung */
   privacyOff?: boolean;

@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { t } from '../src/i18n/i18n';
 import { zonedMs, zonedParts } from '../src/tz';
 
-/* Con-Vorlagen (Plan 9): Termine verschoben statt geleert, mehr Einstellungen, gesicherte Vorlagen – und nie Personendaten. */
+/* Con-Vorlagen: Termine verschoben statt geleert, mehr Einstellungen, gesicherte Vorlagen – und nie Personendaten. */
 const call = async (path: string, body?: unknown, o: { token?: string } = {}) => {
   const headers: Record<string, string> = { 'content-type': 'application/json', 'cf-connecting-ip': '203.0.113.245' };
   if (o.token) headers.authorization = 'Bearer ' + o.token;

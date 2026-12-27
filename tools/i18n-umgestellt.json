@@ -16,6 +16,8 @@
   "public/pruefung.js",
   "public/raumskizze.js",
   "public/sitzung.js",
+  "public/neu-laden.js",
+  "public/statistik.js",
   "public/system.js",
   "public/verbrauch.js",
   "public/textbausteine.js",

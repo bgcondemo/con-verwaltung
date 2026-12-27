@@ -16,7 +16,7 @@ import { BUILTINS } from '../module/pinnwand/quickpicks';
  * Demo-Daten: eine laufende Con (gestern bis übermorgen – die Tage wandern mit, die Demo ist also immer „mitten in der Con“)
  * mit Anmeldungen, Zimmern, Spieltischen, Mitbringspielen, Wünschen, Flohmarkt und Mitteilungen, dazu ein Entwurf fürs nächste Mal.
  * Erzeugt nur Anweisungen (eine Batch = eine Abfrage, auch im kostenlosen Tarif); keine PIN-Hashes, damit es schnell geht.
- * Vorbild: tools/testdaten. E-Mails enden auf .invalid – an solche Adressen geht nie eine Mail.
+ * E-Mails enden auf .invalid – an solche Adressen geht nie eine Mail.
  */
 export const DEMO_SLUG = 'demo';
 /** Pinnwand-Person des Demo-Admins: „Als Demo-Admin ausprobieren“ verbindet das Gerät damit (POST /api/demo/person). */
@@ -29,7 +29,7 @@ const TZ = 'Europe/Berlin';
 
 /** Stand der Demo-Daten – erhöhen, wenn neue Funktionen Demo-Daten bekommen: Nach einem Update setzt sich die Demo dann beim
  *  nächsten Zeitplan-Lauf (alle 20 Minuten) von selbst neu auf, statt erst in der nächsten Nacht. */
-export const DEMO_DATA_VERSION = '0.92.0';
+export const DEMO_DATA_VERSION = '0.94.0';
 
 /** Die Helfer zahlen nichts. Die Con zahlt für sie an die Herberge, die Küche und für die Anreise. */
 async function seedExpenses(add: (sql: string, ...args: unknown[]) => void, conId: string, today: string, now: number, team: string[]) {
@@ -507,9 +507,11 @@ export async function demoSeed(env: Env, now = Date.now()): Promise<D1PreparedSt
     pd.slice(0, 3).forEach((d, i) => { for (let h = 10; h < 24; h++) heat[d + ' ' + h] = n((h >= 14 && h <= 21 ? 30 : 12) * (i === 1 ? 1.3 : 1) + (h % 3) * 2); });
     const ms = now - (back - 65) * 864e5;
     add(`INSERT INTO con_kennzahlen (con_id, con_name, slug, first_day, last_day, time_zone, regs, regs_ms, board, board_ms, updated_ms) VALUES (?, ?, ?, ?, ?, 'Europe/Berlin', ?, ?, ?, ?, ?)`,
-      key, name, key, pd[0], pd[3], JSON.stringify({ v: 1, persons: n(64), overnight: n(51), dayGuests: n(13), registrations: n(41), beds: n(56) + 4, roomUse: f < 0.33 ? 82 : 87,
+      key, name, key, pd[0], pd[3], JSON.stringify({ v: 2, persons: n(64), overnight: n(51), dayGuests: n(13), registrations: n(41), beds: n(56) + 4, roomUse: f < 0.33 ? 82 : 87,
+        status: { confirmed: { regs: n(41) - 3, persons: n(64) }, pending: { regs: 0, persons: 0 }, waitlist: { regs: 1, persons: 2 }, cancelled: { regs: 2, persons: 3 } },
+        paid: { due: n(41) - 5, paid: n(41) - 6 }, invites: { sent: n(90), reminded: n(38), registered: n(31), confirmed: n(29) },
         perDay: Object.fromEntries(pd.map((d, i) => [d, n([38, 60, 58, 44][i])])), perWeek: [4, 6, 3, 5, 9, 2, 0, 1, 7, '<3'].map(x => typeof x === 'number' && x >= 3 ? n(x) : x) }), ms,
-      JSON.stringify({ v: 1, tables: n(142), withPlayers: n(137), full: n(96), seats: n(571), people: n(63), heat, rooms: { Saal: n(96.5), Wintergarten: n(61), Kaminzimmer: n(38.5) },
+      JSON.stringify({ v: 2, offered: n(690), minutes: n(14200), personMinutes: n(57400), longest: { game: 'Twilight Imperium', minutes: 420 }, biggest: { game: 'Kneipenquiz', players: n(48) }, gameCount: n(68), tables: n(142), withPlayers: n(137), full: n(96), seats: n(571), people: n(63), heat, rooms: { Saal: n(96.5), Wintergarten: n(61), Kaminzimmer: n(38.5) },
         games: [{ game: 'Kneipenquiz', tables: 4, players: n(48), want: 0 }, { game: 'Azul', tables: n(9), players: n(21), want: 6 }, { game: 'Clocktower', tables: 3, players: n(30), want: 11 },
           { game: 'Cascadia', tables: n(7), players: n(17), want: 4 }, { game: 'Ark Nova', tables: n(5), players: n(12), want: 9 }, { game: 'Splendor', tables: n(6), players: n(14), want: '<3' }],
         waitlist: { joined: n(38), promoted: n(21), longest: 5 } }), ms, ms);
@@ -525,6 +527,16 @@ export async function demoSeed(env: Env, now = Date.now()): Promise<D1PreparedSt
   hist(26, 'admin', 'mia', 'Pinnwand', 'Raumliste gespeichert', '', { rooms: rooms('') }, { rooms: rooms('ruhig') });
   hist(3, 'orga', 'Orga-Link „Küche“', 'Con', 'Con-Einstellungen gespeichert', 'Ansprechpersonen (Aushang): „Mia oder Jonas“ → „Mia, Jonas oder Lea“',
     { 'set.printContact': 'Mia oder Jonas' }, { 'set.printContact': 'Mia, Jonas oder Lea' });
+
+  // Statistiken › Mails: verschickte Mails der letzten Monate je Con und Art (nur Zahlen), davor die Startzeile „ab da gezählt“
+  const mails = (con: string, kind: string, ago: number, n: number) => add('INSERT INTO mail_stats (day, con_id, kind, n) VALUES (?, ?, ?, ?) ON CONFLICT(day, con_id, kind) DO UPDATE SET n = n + excluded.n', datePlus(today, -ago), con, kind, n);
+  mails('', 'start', 830, 0);
+  // [Con, Tage von heute bis zum Con-Beginn zurück, Größe]
+  ([['demo-vor-zwei-jahren', 730, 0.7], ['demo-vorjahr', 365, 0.85], ['demo-spieletag', 180, 0.3], [C, 1, 1]] as [string, number, number][]).forEach(([con, start, f]) => {
+    ([['einladung', 90, 38], ['einladung', 89, 24], ['anmeldung', 75, 14], ['anmeldung', 52, 9], ['zusage', 48, 21], ['erinnerung', 34, 17], ['anmeldung', 27, 8], ['rechnung', 21, 6], ['zugang', 14, 23], ['rundmail', 8, 41], ['rundmail', 2, 39], ['auskunft', -12, 1]] as [string, number, number][])
+      .forEach(([kind, before, n]) => { if (start + before >= 0) mails(con, kind, start + before, Math.max(1, Math.round(n * f))); });
+  });
+  [3, 40, 95, 160, 250, 330].forEach((ago, i) => mails('', 'sonstige', ago, 1 + i % 3));
 
   // passend zur Größe der Demo-Con: langsam gewachsen
   pastCon('demo-vorjahr', 'Demo-Con (Vorjahr)', 365, 0.36);
