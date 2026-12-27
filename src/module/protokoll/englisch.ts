@@ -33,7 +33,7 @@ const EN: Record<string, string> = {
   'Essensabfrage gelöscht': 'Meal poll deleted', 'Essensabfrage geändert': 'Meal poll changed', 'Essensabfrage angelegt': 'Meal poll created', 'Schnellauswahl gespeichert': 'Quick picks saved',
   'Person angelegt': 'Person created', 'PIN gesetzt': 'PIN set', 'PIN entfernt': 'PIN removed', 'Con-Einstellungen gespeichert': 'Con settings saved', 'Module geändert': 'Modules changed', 'Einstellungen der Anmeldung gespeichert': 'Registration settings saved',
   // Kochen
-  'Eintrag gespeichert': 'Entry saved', 'Eintrag gelöscht': 'Entry deleted', 'Rezept gespeichert': 'Recipe saved', 'Rezept gelöscht': 'Recipe deleted', 'Allergie-Angabe gelöscht': 'Allergy information deleted',
+  'Eintrag gespeichert': 'Entry saved', 'Eintrag gelöscht': 'Entry deleted', 'Rezept gespeichert': 'Recipe saved', 'Rezept gelöscht': 'Recipe deleted', 'Allergie-Angabe gelöscht': 'Allergy information deleted', 'Allergie-Angabe geändert': 'Allergy information changed',
   'Rezept gelöscht bzw. ausgeblendet': 'Recipe deleted or hidden', 'Rezept auf das Original zurückgesetzt': 'Recipe reset to the original',
   // Admin-Bereich
   'Orga-Link erstellt': 'Organiser link created', 'Orga-Link gesperrt': 'Organiser link revoked', 'Orga-Link angezeigt': 'Organiser link shown',

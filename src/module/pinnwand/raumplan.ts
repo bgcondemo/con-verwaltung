@@ -1,5 +1,5 @@
 import type { Env } from '../../env';
-import { type ConRow, bump, requireOrga } from '../../con';
+import { type ConRow, bump, runBump, requireOrga } from '../../con';
 import { ApiError, json, readBody } from '../../http';
 
 /**
@@ -109,7 +109,7 @@ export async function saveSketch(req: Request, env: Env, con: ConRow) {
   const b = await readBody(req), room = await roomOf(env, con, b.raum);
   const text = JSON.stringify(cleanSketch(b.sketch));
   if (text.length > SKETCH_MAX_CHARS) fail(413, 'Die Skizze ist zu groß.');
-  const r = await env.DB.prepare('UPDATE room_plans SET sketch = ? WHERE con_id = ? AND room_id = ?').bind(text, con.id, room.id).run();
+  const r = await runBump(env, con.id, env.DB.prepare('UPDATE room_plans SET sketch = ? WHERE con_id = ? AND room_id = ?').bind(text, con.id, room.id));
   if (!r.meta.changes) fail(409, 'Bitte zuerst das Bild der Skizze speichern.');
   return json({ ok: true, room: room.name });
 }

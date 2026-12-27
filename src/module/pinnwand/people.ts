@@ -195,17 +195,20 @@ export async function orgaCreatePerson(req: Request, env: Env, con: ConRow) {
   } catch (e) { if (/UNIQUE/i.test(String((e as Error)?.message))) throw new ApiError(409, 'Den Namen „' + n.name + '“ gibt es schon. Bitte noch einmal versuchen.'); throw e; }
   return json({ ok: true, person: { id, name: n.name, nickname: n.nick, firstName: n.first, lastName: n.last } }, 201);
 }
+/** Personenliste der Verwaltung. Tische, Plätze und Anmeldungen der Con je einmal lesen und hier zuordnen – je Person gezählt läse die Datenbank jedes Mal alle Tische (Tagesgrenze). */
 export async function orgaPeople(req: Request, env: Env, con: ConRow) {
   await requireOrga(req, env, con);
-  const { results } = await env.DB.prepare(
-    `SELECT p.*,
-       (SELECT COUNT(*) FROM seats s JOIN game_tables t ON t.id = s.table_id WHERE s.person_id = p.id AND s.kind = 'player' AND t.status != 'deleted') AS games,
-       (SELECT COUNT(*) FROM seats s JOIN game_tables t ON t.id = s.table_id WHERE s.person_id = p.id AND s.kind = 'wait' AND t.status != 'deleted') AS waiting,
-       (SELECT COUNT(*) FROM game_tables t WHERE t.host_id = p.id AND t.status != 'deleted') AS hosting,
-       EXISTS (SELECT 1 FROM registrants r JOIN registrations g ON g.id = r.registration_id WHERE r.person_id = p.id AND g.status = 'cancelled')
-         AND NOT EXISTS (SELECT 1 FROM registrants r JOIN registrations g ON g.id = r.registration_id WHERE r.person_id = p.id AND g.status NOT IN ('cancelled', 'purged')) AS cancelled
-     FROM people p WHERE p.con_id = ? ORDER BY p.name_key`).bind(con.id).all<PersonRow & { games: number; waiting: number; hosting: number; cancelled: number }>();
-  return json({ people: results.map(p => ({ ...publicPerson(p), games: p.games, waiting: p.waiting, hosting: p.hosting, ...(p.cancelled ? { cancelled: true } : {}) })) });
+  const [people, seats, hosts, regs] = await env.DB.batch<any>([
+    env.DB.prepare('SELECT * FROM people WHERE con_id = ? ORDER BY name_key').bind(con.id),
+    env.DB.prepare("SELECT s.person_id AS id, SUM(s.kind = 'player') AS games, SUM(s.kind = 'wait') AS waiting FROM game_tables t JOIN seats s ON s.table_id = t.id WHERE t.con_id = ? AND t.status != 'deleted' GROUP BY s.person_id").bind(con.id),
+    env.DB.prepare("SELECT host_id AS id, COUNT(*) AS n FROM game_tables WHERE con_id = ? AND status != 'deleted' GROUP BY host_id").bind(con.id),
+    // storniert: nur, wenn keine andere Anmeldung dieser Person mehr gilt
+    env.DB.prepare(`SELECT r.person_id AS id FROM registrants r JOIN registrations g ON g.id = r.registration_id WHERE r.con_id = ? AND r.person_id IS NOT NULL
+      GROUP BY r.person_id HAVING MAX(g.status = 'cancelled') = 1 AND MAX(g.status NOT IN ('cancelled', 'purged')) = 0`).bind(con.id),
+  ]);
+  const by = <T extends { id: string }>(l: T[]) => new Map(l.map(x => [x.id, x]));
+  const seat = by(seats.results as { id: string; games: number; waiting: number }[]), host = by(hosts.results as { id: string; n: number }[]), gone = new Set(regs.results.map((x: { id: string }) => x.id));
+  return json({ people: (people.results as PersonRow[]).map(p => ({ ...publicPerson(p), games: seat.get(p.id)?.games || 0, waiting: seat.get(p.id)?.waiting || 0, hosting: host.get(p.id)?.n || 0, ...(gone.has(p.id) ? { cancelled: true } : {}) })) });
 }
 
 /** Orga setzt eine neue PIN; alle Anmeldungen der Person enden, Sperren werden aufgehoben. */

@@ -1,4 +1,4 @@
-import { exports } from 'cloudflare:workers';
+import { env, exports } from 'cloudflare:workers';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 type Opt = { token?: string; person?: string };
@@ -79,6 +79,22 @@ describe('Statistik, Kalender, Benutzer', () => {
     expect(txt).toMatch(/SUMMARY:🎲 Heat \(X-Con\)/);
     expect(txt).toMatch(/TRIGGER:-PT15M/);
     expect(txt.split('\r\n').every((l: string) => new TextEncoder().encode(l).length <= 75)).toBe(true);
+  });
+
+  it('Person löschen: gelöschte Tische halten den Namen nicht fest, bestehende schon', async () => {
+    const ppl = async () => (await call(C + 'orga/people', undefined, { token: admin })).data.people, token = (await call(C + 'identify', { name: 'Gerda', pin: '7351' })).data.token;
+    const open = async (game: string) => (await call(C + 'tables', { day: day(1), clock: '10:00', game, room: 'Saal', maxPlayers: 3, hostPlays: true }, { person: token })).data.id;
+    const weg = await open('Alt'), da = await open('Neu'), id = (await ppl()).find((p: any) => p.name === 'Gerda').id, del = () => call(C + 'orga/people/' + id + '/delete', {}, { token: admin });
+    const gast = (await call(C + 'identify', { name: 'Gustl', pin: '7352' })).data.token; expect((await call(C + 'tables/' + weg + '/join', {}, { person: gast, token: admin })).status).toBe(200);
+    await call(C + 'tables/' + weg + '/status', { status: 'deleted' }, { person: token });
+    // Ein Tisch besteht noch: Name bleibt als Gastgeber ohne PIN, ausgetragen wird nur aus der Partie, die es noch gibt
+    expect((await del()).data.partien).toBe(1);
+    expect((await ppl()).find((p: any) => p.id === id)).toMatchObject({ name: 'Gerda', hasPin: false, hosting: 1 });
+    // Auch der letzte Tisch gelöscht: Person ganz weg, ihre gelöschten Tische auch, Gustl bleibt
+    await call(C + 'tables/' + da + '/status', { status: 'deleted' }, { token: admin }); expect((await del()).status).toBe(200);
+    const namen = (await ppl()).map((p: any) => p.name); expect([namen.includes('Gerda'), namen.includes('Gustl')]).toEqual([false, true]);
+    expect((await (env as any).DB.prepare('SELECT COUNT(*) AS n FROM game_tables WHERE id IN (?, ?)').bind(weg, da).first()).n).toBe(0);
+    expect((await call(C + 'identify', { name: 'Gerda', pin: '9164' })).status).toBe(200); // Name wieder frei
   });
 
   it('umbenennen, PIN entfernen, löschen (Warteliste rückt nach)', async () => {

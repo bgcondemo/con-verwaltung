@@ -1,6 +1,7 @@
 // Con-Verwaltung – Oberfläche (Phase 1: Einrichtung, Admin-Anmeldung, Cons anlegen und auflisten)
 const $ = id => document.getElementById(id);
 import { backupBeforeUpdate, backupSection, incidentSection, reportSection } from './system.js';
+import { usageSection } from './verbrauch.js';
 import { tfaSetup } from './zwei-faktor.js';
 import { loadChecks, showChecks } from './pruefung.js';
 import { askTemplate, templateFor, templateMark, templateNote } from './vorlagen-hinweis.js';
@@ -49,11 +50,11 @@ async function api(path, body, again) {
   if ((res.status === 401 || res.status === 403) && body !== undefined && !again && t && path !== 'admin/login' && await adminExpired(t)) {
     adminToken = store.get(KEY_ADMIN); syncAdminBtn(); return api(path, body, true);
   }
-  if (!res.ok) { const e = new Error(data.error || 'Keine Verbindung zum Server.'); e.status = res.status; throw e; }
+  if (!res.ok) { const e = new Error(data.error || 'Keine Verbindung zum Server.'); e.status = res.status; e.data = data; throw e; }
   return data;
 }
 async function adminExpired(t) {
-  try { if ((await fetch('/api/admin/me', { headers: { authorization: 'Bearer ' + t } }).then(r => r.json())).admin) return false; } catch { return false; }
+  try { if ((await fetch('/api/admin/me', { headers: { authorization: 'Bearer ' + t } }).then(r => { if (r.status >= 500) throw 0; return r.json(); })).admin) return false; } catch { return false; } // Server überlastet: heißt nicht „abgelaufen“
   return (await import('/sitzung.js')).sessionExpired('admin');
 }
 window.addEventListener('cv-theme-change', e => toast(e.detail, 1800));
@@ -432,7 +433,7 @@ const SETTINGS_GROUPS = [
   ['Auftritt', ['allgemein', 'sprache', 'land', 'impressum'], '🎨'],
   ['Zugang & Konten', ['zugang', 'admins', 'konten', 'auskunft'], '🔒'],
   ['Finanzen & Zahlen', ['guv', 'finanzamt', 'zahlungen', 'kennzahlen'], '💶'],
-  ['System', ['mail', 'sicherung', 'stoerungen', 'updates', 'leistung', 'archiv', 'protokoll'], '⚙️'],
+  ['System', ['mail', 'sicherung', 'stoerungen', 'updates', 'verbrauch', 'leistung', 'archiv', 'protokoll'], '⚙️'],
 ];
 /** Demo-Admin: Karte nur ansehen – Eingaben gesperrt, ein Hinweis sagt es dazu. Links bleiben benutzbar. Für alle anderen unverändert. */
 function viewOnly(card) {
@@ -452,7 +453,7 @@ function settingsSections() {
     landRechtSection(kit),
     { id: 'impressum', ic: '📄', title: LAW.page, sub: LAW.pageMust ? 'Pflichtangaben für Startseite, Pinnwand und Anmeldung' : 'Wer hinter den Seiten steht und wie man euch erreicht', render: () => viewOnly(impressumCard()) },
     ...instanceSections(kit),
-    guvSection(kit), finanzamtSection(kit), statsSection(kit), backupSection(kit), incidentSection(kit), reportSection(kit),
+    guvSection(kit), finanzamtSection(kit), statsSection(kit), backupSection(kit), incidentSection(kit), reportSection(kit), usageSection(kit),
     { id: 'zahlungen', ic: '🧾', title: 'Zahlungsunterlagen', sub: 'Zahlungen aus gelöschten Anmeldungen', render: paymentsCard, real: true },
     { id: 'mail', ic: '✉️', title: 'E-Mail-Versand', sub: 'Postfach oder Versanddienst für alle Mails', render: mailCard },
     { id: 'updates', ic: '🔄', title: 'Updates', sub: 'Installierte Version und wie neue Versionen zu dir kommen', render: () => updateCard(false, true), real: true },
@@ -487,7 +488,7 @@ function settingsNav(nav, list, cur) {
 /** Einstellungen: Bereiche links in Gruppen, Inhalt rechts – wie in der Verwaltung einer Con. Am Handy erst die Liste, dann der Bereich. */
 function renderSettings(main, id) {
   if (!adminToken) { location.hash = '#/'; return; }
-  const list = settingsSections().filter(x => !(x.real && demoAdmin)); // Demo: Updates, Leistung, Archiv und Zahlungsunterlagen nur für den echten Admin
+  const list = settingsSections().filter(x => !(x.real && demoAdmin) && !(x.cloud && window.CV_SELF)); // Demo: Updates, Leistung, Archiv und Zahlungsunterlagen nur für den echten Admin
   const cur = list.find(x => x.id === id) || (id === 'system' && list.find(x => x.area === 'System')) || list[0];
   const onList = !id && small.matches; // Handy: nur die Liste, noch kein Bereich gewählt
   if (cur.id !== lastSettingsId && !onList) setGroup = cur.area;
@@ -1281,7 +1282,7 @@ async function load() {
     applyStartTheme(status.theme);
   } catch (e) {
     if (e instanceof TypeError || e instanceof ReferenceError) throw e; // Dateien passen nicht zusammen (kurz nach einem Update): stoerung.js lädt neu
-    $('main').replaceChildren(el('div', { class: 'err', text: e.offline ? e.message : 'Keine Verbindung: ' + e.message }));
+    $('main').replaceChildren(el('div', { class: 'err', text: e.offline || e.status === 503 ? e.message : 'Keine Verbindung: ' + e.message }));
     return;
   }
   route();

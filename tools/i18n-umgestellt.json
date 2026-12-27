@@ -17,6 +17,7 @@
   "public/raumskizze.js",
   "public/sitzung.js",
   "public/system.js",
+  "public/verbrauch.js",
   "public/textbausteine.js",
   "public/verwaltung-ausgaben.js",
   "public/verwaltung-druck.js",
@@ -39,6 +40,7 @@
   "public/zwei-faktor.js",
   "public/vorlagen-hinweis.js",
   "public/melden.js",
+  "public/pflichtfelder.js",
   "public/verwaltung-meldungen.js",
   "public/verwaltung-rechtliches.js"
 ]

@@ -13,7 +13,7 @@ import { expenseCreate, expenseChange, expenseList, receiptDownload } from './mo
 import { myInvoicePdf, rechnungCancel, rechnungCreate, rechnungOverview, rechnungPdf, rechnungPreview, rechnungSaveCfg, rechnungSaveIssuer, rechnungSend } from './module/rechnung/rechnung';
 import { langOf } from './i18n/i18n';
 import { ARCHIVED_MSG, loadCon, orgaOf, type ConRow } from './con';
-import { board, buildBoard } from './module/pinnwand/board';
+import { board } from './module/pinnwand/board';
 import { changePin, identify, logoutPerson, me, orgaPeople, orgaSetPin, updateMe, peopleList, orgaCreatePerson, resolveName } from './module/pinnwand/people';
 import { decideReport, report, reports, rulesGet, rulesSave } from './module/pinnwand/meldungen';
 import { addPlayer, createTable, drawGroups, editTable, explain, join, joinWaitlist, leave, leaveWaitlist, removeSeat, setStatus, updateComment } from './module/pinnwand/tables';
@@ -31,7 +31,7 @@ import { libraryDelete, libraryList, libraryReset, librarySave } from './module/
 import { cookingAddEntry, cookingDeleteEntry, cookingDeleteRecipe, cookingOverview, cookingSaveRecipe, cookingTeamPeople } from './module/selbstversorger/cooking';
 import { answerMeal, deleteMealPoll, listMeals, mealReport, myMeals, saveMealPoll, signupPollsOverview } from './module/essen/meals';
 import { inviteGuests, inviteManual, inviteOptout, invitePreview, inviteOverview, invitePrefill, inviteQueue, inviteResend, inviteSendNow } from './module/einladungen/invites';
-import { assignRoom, checkIn, kitchen, linkBoard, regCsv, regDelete, regList, regUpdate, roomApply, roomProposal, capacityPreview, waitMove, personFacts, personHelper, deleteAllergy, personMeal, setKitchenCount } from './module/anmeldung/regadmin';
+import { assignRoom, checkIn, kitchen, linkBoard, regCsv, regDelete, regList, regUpdate, roomApply, roomProposal, capacityPreview, waitMove, personFacts, personHelper, changeAllergy, deleteAllergy, personMeal, setKitchenCount } from './module/anmeldung/regadmin';
 import { purgeAuto, purgeBoard, purgeMessages, purgeOverview, purgeRegistrations, purgeSensitive, qrCode } from './purge';
 import { dataReportPreview, dataReportSend } from './module/anmeldung/auskunft';
 import { mailingCreate, mailingOverview, mailingPreview, mailingSendNow, mailingTest, decide, regMail } from './module/rundmail/rundmail';
@@ -146,6 +146,7 @@ const plain: Record<string, H> = {
   'POST orga/kochen/eintrag-loeschen': cookingDeleteEntry,
   'POST orga/kochen/rezept': cookingSaveRecipe,
   'POST orga/kochen/rezept-loeschen': cookingDeleteRecipe,
+  'POST orga/kueche/allergie': changeAllergy,
   'POST orga/kueche/allergie-loeschen': deleteAllergy,
   'POST orga/kueche/zaehlung': setKitchenCount,
   'POST orga/qr': qrCode,
@@ -263,7 +264,7 @@ export async function handleConApi(req: Request, env: Env, url: URL, slug: strin
   const res = await withModules(req, env, { kind: 'con', path: rest, con }, () => route(req, env, url, con, rest));
   if (req.method === 'POST' && res.ok) {
     if (MESSAGE.test(rest)) { const to = res.headers.get('x-notify'); res.headers.delete('x-notify'); if (to) await notifyPersons(env, con.id, to.split(',')); }
-    else if (!QUIET.has(rest) && !/^(orga\/)?(anmeldung|einladung|rundmail|textbausteine|rezeptsammlung|rechnungen|ausgaben)/.test(rest) && !/^konto\//.test(rest)) await notify(env, con.id); // Anmeldung ändert die Pinnwand nicht
+    else if (!QUIET.has(rest) && !/^(orga\/)?(anmeldung|einladung|rundmail|textbausteine|rezeptsammlung|rechnungen|ausgaben)/.test(rest) && !/^konto\//.test(rest)) await notify(env, con.id); // Anmeldung ändert dort höchstens Kocheinträge: kommt beim nächsten Nachfragen (bump), ohne Signal bei jedem Andrang
   }
   return res;
 }
@@ -305,6 +306,8 @@ const ARCHIVE_CLOSED = new Set(['orga/keys', 'orga/people/create', 'orga/message
 
 async function route(req: Request, env: Env, url: URL, con: ConRow, rest: string): Promise<Response> {
   const isOrgaPath = rest.startsWith('orga/');
+  // Fällig, aber noch nicht umgestellt: Ein Admin darf die Con-Einstellungen noch speichern (z. B. das Ende verschieben)
+  if (con.due && req.method === 'POST' && rest === 'orga/settings' && (await orgaOf(req, env, con)).admin) con = { ...con, status: 'active' };
   // Raumplan-Bild: kommt über <img> ohne Zugang mit – auch bei Entwurf und Archiv (nur das Bild, keine Daten)
   const plan = req.method === 'GET' ? rest.match(/^raumplan\/([0-9a-f-]{36})$/) : null;
   if (plan) return planImage(env, con, plan[1], url);

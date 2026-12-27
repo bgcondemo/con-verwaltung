@@ -282,7 +282,7 @@ test('Neu laden ganz oben: Die Seite bleibt oben, die Filterzeile sichtbar', asy
 test('Verwaltung: Fehlendes steht am Feld – neue Con, Programmpunkt, Rezept', async ({ open }) => {
   const p = await open('admin', '/#/neu'), leer = p.locator('input[name=n-mode][value=leer]'); await p.locator('input[name=n-mode][value=leer], #n-from').first().waitFor({ state: 'attached' }); if (await leer.count()) { await leer.check({ force: true }); await p.locator('form.wiz [type=submit]').click(); }
   await p.locator('#n-from').waitFor(); await p.locator('form.wiz [type=submit]').click();
-  await expect(p.locator('.f:has(#n-name) .f-err')).toHaveText('Bitte einen Namen für die Con eingeben.'); await expect(p.locator('#n-name')).toBeFocused(); await clean(p);
+  await expect(p.locator('.f:has(#n-name) .f-err')).toHaveText('Bitte einen Namen für die Con eingeben.'); await expect(p.getByText('Bitte einen Namen für die Con eingeben.').filter({ visible: true })).toHaveCount(1); await expect(p.locator('#n-name')).toBeFocused(); await clean(p);
   await p.fill('#n-name', 'Probe-Con'); await p.locator('#n-name').blur(); await expect(p.locator('.f:has(#n-name) .f-err')).toHaveCount(0);
   await p.goto(V + '#programm'); await p.locator('main button:visible', { hasText: 'Programmpunkt' }).first().click(); await p.locator('main button:visible', { hasText: 'Programmpunkt anlegen' }).click();
   await expect(p.locator('main .f-err')).toHaveText('Bitte einen Titel eingeben.'); await clean(p); await p.keyboard.type('Quiz'); await expect(p.locator('main .f-err')).toHaveCount(0);
@@ -329,7 +329,7 @@ test('Allergien: der Ausdruck ohne Namen verliert keine Angabe und nennt niemand
   const p = await open('admin', '/c/' + essen + '/verwaltung#kueche'); await expect(p.locator('.allergy-list').first()).toContainText('Erdbeeren');
   await p.evaluate(() => { const o = window.open.bind(window); window.open = (...a) => { const w = o(...a); if (w) w.print = () => {}; return w; }; });
   const [w] = await Promise.all([p.waitForEvent('popup'), p.getByRole('button', { name: 'Ohne Namen drucken', exact: true }).click()]); await expect(w.locator('h1')).toBeVisible(); const t = await w.locator('body').innerText(); await w.close();
-  expect(t).toMatch(/Erdbeeren\s+1 Person/); expect(t).toContain('Angegeben: „Nüsse oder Erdbeeren“'); expect(t).toContain('„[Name] verträgt keine Milch (Kiwi)“'); expect(t).not.toMatch(/Olga|Paul|Probe/); await clean(p);
+  expect(t).toMatch(/Erdbeeren\s+Angegeben: „Nüsse oder Erdbeeren“\s+1 Person/); expect(t).toMatch(/Kiwi\s+Angegeben: „.+“\s+1 Person/); expect(t).toContain('„[Name] verträgt keine Milch (Kiwi)“'); expect(t).not.toMatch(/Olga|Paul|Probe/); await clean(p);
   // Meine Anmeldung und Formular: Hinweis genau einmal, auch bei mehreren Personen; ohne Verpflegung keiner
   const m = await open('gast', '/c/' + essen + '/anmeldung#t=' + regs[0].token); await expect(m.locator('.reg-al')).toHaveCount(1); await expect(m.locator('.reg-al')).toContainText('unbedingt direkt mit der Orga'); await clean(m);
   const f = await open('gast', '/c/' + essen + '/anmeldung'); await f.locator('[data-k=email]').fill('neu@example.org'); await expect(f.locator('.reg-al')).toBeHidden();
@@ -667,4 +667,86 @@ test('Ausgebuchte Zimmerart: neu mit Hinweis ohne Umbruch im Wort, beim Ändern 
   const q = await open('neu', '/c/' + slug + '/anmeldung#t=' + reg.token); await q.locator('button', { hasText: 'Anmeldung ändern' }).click(); await next(q); await expect(q.locator('.rooms-pick').first()).toBeVisible(); await expect(q.locator('.rooms-pick .full')).toHaveCount(0); await clean(q);
   const id0 = (await api(orga + 'liste', undefined, admin())).registrations[0].id; for (const b of [{ paid: true }, { status: 'cancelled' }, { refunded: true }]) await api(orga + 'reg/' + id0, b, admin());
   const no = await fetch(new URL('/api/' + orga + 'reg/' + id0, p.url()), { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + admin() }, body: JSON.stringify({ paid: false }) }); expect(no.status).toBe(409);
+});
+
+test('Verbrauch: Balken und Säulen, Einrichten mit Konto-ID, Schlüssel entfernen', async ({ open }) => {
+  const p = await open('admin', '/#/', { allow: [400] }), iso = i => new Date(Date.now() - i * 864e5).toISOString().slice(0, 10), sent = [];
+  const base = { owner: true, configured: false, limits: { read: 5e6, written: 1e5, requests: 1e5, live: 1e5 }, size: 5115904, sizeLimit: 5e8, resetMs: (Math.floor(Date.now() / 864e5) + 1) * 864e5 };
+  const days = [0, 0, 0, 0, 5300000, 4600000, 3969394].map((read, i) => ({ date: iso(6 - i), read, written: i === 6 ? 96989 : 10, requests: 700, live: 0 })), full = { ...base, configured: true, days, plan: 'free', planFrom: 'billing', atMs: Date.now() };
+  let state = base;
+  await p.route('**/api/admin/verbrauch', r => { if (r.request().method() === 'GET') return r.fulfill({ json: state }); const b = r.request().postDataJSON(); sent.push(b); if (b.off) return r.fulfill({ json: state = base }); return b.account ? r.fulfill({ json: state = full }) : r.fulfill({ status: 400, json: { error: 'Bitte trage zusätzlich die Konto-ID ein.', needAccount: true } }); });
+  await p.goto('/#/einstellungen/verbrauch');
+  await expect(p.getByRole('meter')).toHaveCount(1); await expect(p.locator('#vb-acc')).toBeHidden(); await expect(p.locator('.vb-steps a')).toHaveAttribute('href', /^https:\/\/dash\.cloudflare\.com\/profile\/api-tokens\?permissionGroupKeys=.*account_analytics.*read.*billing.*read/);
+  await expect(p.locator('#vb-plan')).toHaveAttribute('href', 'https://dash.cloudflare.com/?to=/:account/workers/plans');
+  await p.locator('#vb-key').fill('k'.repeat(40)); await p.getByRole('button', { name: 'Verbinden' }).click();
+  await expect(p.getByText('Bitte trage zusätzlich die Konto-ID ein.').filter({ visible: true })).toHaveCount(1);
+  await expect(p.locator('#vb-acc')).toBeFocused(); await expect(p.locator('#vb-key')).toHaveValue('k'.repeat(40)); await p.locator('#vb-acc').fill('a'.repeat(32)); await p.getByRole('button', { name: 'Verbinden' }).click();
+  await expect(p.getByRole('meter')).toHaveCount(5); expect(sent[1]).toEqual({ token: 'k'.repeat(40), account: 'a'.repeat(32) }); await expect(p.locator('#vb-key')).toHaveCount(0);
+  await expect(p.getByRole('meter', { name: 'Gelesene Zeilen' })).toHaveAttribute('aria-valuenow', '79'); await expect(p.locator('.vb-row.near')).toContainText('Wird knapp'); await expect(p.locator('.vb-row.full')).toContainText('Fast aufgebraucht');
+  await expect(p.locator('.vb-row.near')).toContainText('3,97 Mio. von 5 Mio.'); await expect(p.locator('.vb-row.near')).toContainText('noch 1,03 Mio.');
+  // Säulen: Höhe = Anteil an der Tagesgrenze, über der Grenze nicht höher als die Linie
+  const h = await p.locator('.vb-col').evaluateAll(l => l.map(x => Math.round(x.getBoundingClientRect().height))), top = h[4]; expect(h[5] / top).toBeCloseTo(0.92, 1); expect(h[6] / top).toBeCloseTo(0.79, 1); expect(h[0]).toBeLessThan(5);
+  // Mit der Tastatur: Safari gibt einem angeklickten Auswahlpunkt keinen Fokus. Er muss nach dem Neuzeichnen auf dem gewählten Punkt bleiben
+  await p.locator('#vb-m-written').focus(); await p.keyboard.press('Space'); await expect(p.locator('#vb-m-written')).toBeChecked(); await expect(p.locator('#vb-m-written')).toBeFocused(); await expect(p.locator('.vb-limit')).toHaveText('Tageslimit: 100.000'); await expect(p.locator('.vb-cols li').last()).toContainText('96 %');
+  expect(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  p.on('dialog', d => d.accept()); await p.getByRole('button', { name: 'Schlüssel entfernen' }).click(); await expect(p.locator('#vb-key')).toBeVisible(); expect(sent[2]).toEqual({ off: true });
+});
+
+test('Fehlermeldung steht nur am Feld, nicht noch einmal im Kasten; ein neuer Text im Kasten ist wieder zu sehen', async ({ open }) => {
+  const p = await open('admin', '/#/', { allow: [400] }), viel = 'Dieser Schlüssel darf mehr als nötig: Er kommt auch an die Datenbank. Bitte lege einen eigenen an, der nur die Rechte „Account Analytics: Read“ und „Billing: Read“ hat.', aus = 'Cloudflare antwortet gerade nicht. Bitte versuche es später noch einmal.';
+  let text = viel; await p.route('**/api/admin/verbrauch', r => r.request().method() === 'GET' ? r.fulfill({ json: { owner: true, configured: false, limits: { read: 5e6, written: 1e5, requests: 1e5, live: 1e5 }, size: 1e6, sizeLimit: 5e8 } }) : r.fulfill({ status: 400, json: { error: text } }));
+  await p.goto('/#/einstellungen/verbrauch'); const key = p.locator('#vb-key'), go = p.getByRole('button', { name: 'Verbinden' }), mal = t => p.getByText(t).filter({ visible: true });
+  await key.fill('k'.repeat(40)); await go.click(); await expect(p.locator('.f:has(#vb-key) .f-err')).toHaveText(viel); await expect(mal(viel)).toHaveCount(1); await expect(key).toBeFocused();
+  await go.click(); await expect(p.locator('.f:has(#vb-key) .f-err')).toHaveText(viel); await expect(mal(viel)).toHaveCount(1); // gleicher Fehler noch einmal
+  text = aus; await go.click(); await expect(mal(aus)).toHaveCount(1); // anderer Fehler
+  text = viel; await key.fill('x'.repeat(40)); await expect(p.locator('.f:has(#vb-key) .f-err')).toHaveCount(0); await go.click(); await expect(mal(viel)).toHaveCount(1); await expect(mal(aus)).toHaveCount(0);
+});
+
+test('Verbrauch: bezahlter Tarif zeigt den Abrechnungsmonat, unbekannter Tarif einen Hinweis', async ({ open }) => {
+  const p = await open('admin', '/#/'), iso = i => new Date(Date.now() - i * 864e5).toISOString().slice(0, 10), days = [900000, 0, 1200000, 3969394, 2400000, 50000, 61000000].map((read, i) => ({ date: iso(6 - i), read, written: 10 * i, requests: 700, live: 0 }));
+  const paid = { owner: true, configured: true, plan: 'paid', planFrom: 'billing', limits: { read: 25e9, written: 5e7, requests: 1e7, live: 1e6 }, size: 2.4e9, sizeLimit: 10e9, days, month: { from: '2026-12-13', read: 20e9, written: 51e6, requests: 1e6, live: 5000 }, resetMs: Date.UTC(2027, 0, 13, 12), atMs: Date.now() };
+  let state = paid; await p.route('**/api/admin/verbrauch', r => r.fulfill({ json: state })); await p.goto('/#/einstellungen/verbrauch');
+  await expect(p.getByRole('heading', { name: 'Diesen Monat verbraucht' })).toBeVisible(); await expect(p.locator('.vb-plan')).toHaveText('Workers Paid'); await expect(p.locator('.set-body')).toContainText('Gezählt wird seit 13. Dezember, der nächste Monat beginnt am 13. Januar.');
+  await expect(p.locator('.vb-row.near')).toContainText('20 Mrd. von 25 Mrd.'); await expect(p.locator('.vb-row.full')).toContainText('Kostet jetzt extra'); await expect(p.locator('.vb-row.full')).toContainText('1 Mio. darüber'); await expect(p.locator('.set-body')).toContainText('2,4 GB von 10 GB');
+  await expect(p.locator('#vb-plan')).toHaveCount(0); await expect(p.locator('.set-body')).not.toContainText('nichts mehr'); // kein Upgrade-Hinweis, kein Stopp
+  await expect(p.locator('.vb-limit')).toHaveText('Angaben in Millionen'); expect(await p.locator('.vb-n').allTextContents()).toEqual(['0,9', '0', '1,2', '4', '2,4', '0,1', '61']); expect(await p.locator('.vb-n').evaluateAll(l => l.every(x => x.scrollWidth <= x.closest('li').clientWidth + 1))).toBe(true);
+  expect(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  state = { ...paid, plan: 'free', planFrom: 'unknown', month: undefined, limits: { read: 5e6, written: 1e5, requests: 1e5, live: 1e5 }, sizeLimit: 5e8, size: 5e6 }; await p.locator('#vb-new').click();
+  await expect(p.locator('.set-body .warn')).toContainText('Der Tarif ließ sich nicht feststellen'); await expect(p.locator('.vb-plan')).toHaveText('Kostenloser Tarif'); await expect(p.locator('#vb-plan')).toBeVisible();
+});
+const missing = p => p.evaluate(() => [...document.querySelectorAll('[aria-invalid=true]')].filter(x => x.getClientRects().length).length);
+test('Pflichtfelder der Anmeldung: Text unter jedem Feld, mit dem Feld verknüpft, beim Tippen weg', async ({ open }) => {
+  const p = await open('gast', '/c/demo/anmeldung'), first = p.locator('[data-k=first]').first(); await p.getByRole('button', { name: 'Weiter', exact: true }).click();
+  await expect(first).toHaveAttribute('aria-invalid', 'true'); expect(await missing(p)).toBe(3);
+  expect(await first.evaluate(i => document.getElementById(i.getAttribute('aria-describedby').split(' ').pop()).textContent)).toBe('Bitte ausfüllen.');
+  await first.fill('Ada'); await expect(first).not.toHaveAttribute('aria-invalid', /./); expect(await missing(p)).toBe(2); await clean(p);
+});
+test('Pflichtfelder der Pinnwand: roter Rand am Feld, der Hinweis steht nur einmal da', async ({ open }) => {
+  const p = await open('person', '/c/demo'), game = p.locator('#spiel'); await expect(p.locator('#status-txt')).toContainText('Aktualisiert'); await p.waitForTimeout(400); await nein(p); await p.locator('#create:visible, #fab:visible').first().click(); await p.locator('#save').click();
+  await expect(game).toHaveAttribute('aria-invalid', 'true'); await expect(game).toBeFocused(); await expect(p.getByText('Bitte gib den Namen des Spiels ein.')).toHaveCount(1); await clean(p);
+  await game.fill('Azul'); await expect(game).not.toHaveAttribute('aria-invalid', /./);
+});
+test('Pflichtfelder der Verwaltung: Das gemeinte Feld wird markiert und angesprungen', async ({ open }) => {
+  const p = await open('admin', V + '#infos'), note = p.locator('main textarea:visible').first(); await p.locator('main button:visible', { hasText: 'Mitteilung veröffentlichen' }).click();
+  await expect(note).toHaveAttribute('aria-invalid', 'true'); await expect(note).toBeFocused(); await expect(p.locator('main .f-err')).toHaveText('Bitte einen Text eingeben.'); await clean(p);
+  await note.fill('x'); await expect(p.locator('main .f-err')).toHaveCount(0);
+  await p.goto(V + '#raeume'); await p.locator('main button', { hasText: 'Raum hinzufügen' }).first().evaluate(b => { for (let x = b; x; x = x.parentElement) if (x.tagName === 'DETAILS') x.open = true; b.click(); });
+  await expect(p.locator('main .f-err')).toHaveText('Bitte einen Namen eingeben.');
+});
+test('Pflichtfelder: Rechnung prüfen meldet Fehlendes in der Sprache der App, nicht des Browsers', async ({ open }) => {
+  const p = await open('gast', '/rechnung-pruefen', { lang: 'en' }); await p.locator('#nr').press('Enter'); await expect(p.locator('.f-err').first()).toHaveText('Please fill this in.'); expect(await missing(p)).toBe(2); await clean(p);
+});
+test('Küche ohne Namen: Kontrollansicht zeigt vor dem Weitergeben, was auf Ausdruck und Link steht', async ({ open }) => {
+  const p = await open('admin', V + '#kueche'), print = p.locator('details#k-print'); await print.locator('summary').click();
+  await expect(print).toContainText('So stehen die Allergie-Angaben ohne Namen da'); await expect(print.locator('li').first()).toBeVisible(); await clean(p);
+});
+test('Allergie-Angabe ändern: in der Küche berichtigen, die Einordnung steht darunter, in der Anmeldung steht danach dasselbe', async ({ open }) => {
+  const p = await open('admin', V + '#kueche'), print = p.locator('details#k-print'), t = p.locator('dialog textarea'), save = p.locator('dialog .btn-primary'); await print.locator('summary').click();
+  await print.locator('li', { hasText: /^Erdnüsse, Laktose/ }).first().getByRole('button').click(); const name = (await p.locator('dialog h3').innerText()).replace(/^Allergie-Angabe von | ändern$/g, '');
+  await t.fill(''); await save.click(); await expect(t).toHaveAttribute('aria-invalid', 'true'); await expect(t).toBeFocused();
+  await t.fill('nein danke'); await expect(p.locator('dialog [role=status]')).toContainText('keine Allergie'); const text = 'Erdnüsse, Drachenfrucht ' + Date.now() % 1e6;
+  await t.fill(text); await expect(p.locator('dialog [role=status] b')).toContainText('Nüsse'); await save.click(); await expect(p.locator('dialog')).toHaveCount(0);
+  await expect(p.locator('details#k-print li', { hasText: text })).toHaveCount(1); await clean(p);
+  await p.goto(V + '#anmeldungen'); await expect(p.locator('.allergy-tag').first()).toBeVisible(); await p.locator('main details').evaluateAll(l => l.forEach(d => { d.open = true; }));
+  await expect(p.locator('.per', { hasText: name }).locator('.allergy-box').first()).toContainText(text); await clean(p);
 });

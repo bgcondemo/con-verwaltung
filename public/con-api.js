@@ -44,7 +44,7 @@ window.createConBackend = function (slug, opts) {
     let res;
     try { res = await fetch(API + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }); }
     catch { throw new Error('Keine Verbindung zum Server. Bitte gleich noch einmal versuchen.'); }
-    const data = await window.CV.json(res);
+    const data = await window.CV.json(res, o.quiet);
     if (res.status === 410 && data.archived) {
       // Archiviert: nur der Admin darf noch hinein. Lag ein Orga-Zugang vorn, mit dem Admin-Zugang noch einmal versuchen.
       if (bearer && adminToken() && bearer !== adminToken() && !o.retried) return req(method, path, body, { ...o, bearer: adminToken(), retried: true });
@@ -68,6 +68,22 @@ window.createConBackend = function (slug, opts) {
     return data;
   }
   const get = (p, o) => req('GET', p, undefined, o), post = (p, b, o) => req('POST', p, b || {}, o);
+  /* Neu anlegen (Tisch, Platz am Tisch, Spiel, Angebot) mit Vorgangsschlüssel: Gleicher Inhalt noch einmal abgeschickt heißt derselbe Vorgang, der Server legt dann nichts doppelt an.
+     Deshalb darf die App bei Überlast oder Abbruch selbst noch einmal senden. Nach Erfolg oder geändertem Inhalt gilt ein neuer Schlüssel. */
+  const pending = new Map(), pause = ms => new Promise(r => setTimeout(r, ms));
+  const newKey = () => { try { return crypto.randomUUID(); } catch (_) { return Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, '0')).join(''); } }; // ohne https fehlt randomUUID
+  async function postOnce(path, body, o) {
+    const what = JSON.stringify([path, body, o && o.person]); if (!pending.has(what)) pending.set(what, newKey());
+    for (let round = 0; ; round++) {
+      try { const r = await post(path, { ...body, once: pending.get(what) }, { ...o, quiet: true }); pending.delete(what); return r; }
+      catch (e) {
+        if (e.status && e.status < 500) { pending.delete(what); throw e; } // abgelehnt (belegt, falsche Angabe …): nichts gespeichert
+        if (round >= 2 || (e.data && e.data.limit) || navigator.onLine === false) throw e;
+        if (opts.onRetry) opts.onRetry(!!(e.data && e.data.busy));
+        await pause((1 + 2 * round) * 1000 + Math.random() * 1500); // versetzt, damit nicht alle zugleich wiederkommen
+      }
+    }
+  }
   /** Archivierte Con (nur noch für Admins): statt der Pinnwand nur ein Hinweis – einmal, ohne Live-Verbindung. */
   let archivedShown = false;
   function showArchived() { showGone('Diese Con ist vorbei', 'Ihre Daten sind nicht mehr einsehbar. Danke fürs Mitspielen!', '🗄️'); }
@@ -172,18 +188,19 @@ window.createConBackend = function (slug, opts) {
       return last;
     })();
     if (!force) inflight = p;
-    try { return await p; } finally { if (inflight === p) inflight = null; }
+    try { return await p; } catch (e) { lastFetch = 0; throw e; } finally { if (inflight === p) inflight = null; } // gescheitert: Der nächste Versuch fragt wirklich nach, statt den alten Stand als neu auszugeben
   }
   let inflight = null;
   let orgaOk = false;
   const tablesOf = b => b.tables.filter(t => !isArchived(t)).map(t => oldTable(t, orgaOk));
-  async function writeThen(fn) { const result = await fn(); const b = await loadBoard(true); return { result, tables: tablesOf(b), mittag: null }; }
+  /** Erst speichern, dann den neuen Stand laden. Scheitert nur das Laden, ist trotzdem gespeichert: kein Fehler, die Pinnwand lädt selbst nach. */
+  async function writeThen(fn) { const result = await fn(); let b; try { b = await loadBoard(true); } catch (_) { return { result, mittag: null }; } return { result, tables: tablesOf(b), mittag: null }; }
   const DAY_WD = window.CV?.lang === 'en' ? ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] : ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
 
   /* ---------- Schreibende Aktionen (wie writeAndList früher) ---------- */
   const W = {
-    async joinTable(id, name, kommentar, _auth, pin, nickname) { const tok = await tokenFor(name, pin, nickname); return post('tables/' + id + '/join', { comment: kommentar }, { person: tok }); },
-    async joinWaitlist(id, name, kommentar, _auth, pin, nickname) { const tok = await tokenFor(name, pin, nickname); const r = await post('tables/' + id + '/wait', { comment: kommentar }, { person: tok }); return { ok: true, platz: r.position }; },
+    async joinTable(id, name, kommentar, _auth, pin, nickname) { const tok = await tokenFor(name, pin, nickname); return postOnce('tables/' + id + '/join', { comment: kommentar }, { person: tok }); },
+    async joinWaitlist(id, name, kommentar, _auth, pin, nickname) { const tok = await tokenFor(name, pin, nickname); const r = await postOnce('tables/' + id + '/wait', { comment: kommentar }, { person: tok }); return { ok: true, platz: r.position }; },
     async explainRules(id, name, _k, _auth, pin, nickname) { const tok = await tokenFor(name, pin, nickname); return post('tables/' + id + '/explain', { on: true }, { person: tok }); },
     stopExplaining(id, personId) { const mine = Object.values(people).find(p => p.id === personId); return post('tables/' + id + '/explain', { on: false }, { person: mine ? mine.token : hostToken(id) }); },
     leaveTable(id, name) { const named = typeof name === 'string' && people[nameKey(name)]; const tok = named ? named.token : seatedToken(id, 'player'); if (!tok) throw new Error('Keine eigene Anmeldung gefunden.'); return post('tables/' + id + '/leave', {}, { person: tok }); },
@@ -191,7 +208,7 @@ window.createConBackend = function (slug, opts) {
     updateMyComment(id, kommentar) { const tok = seatedToken(id); if (!tok) throw new Error('Du bist bei dieser Partie nicht angemeldet.'); return post('tables/' + id + '/comment', { comment: kommentar }, { person: tok }); },
     async createTable(d) {
       const tok = await tokenFor(d.ersteller, d.pin, d.nickname);
-      return post('tables', { day: d.tag, clock: d.uhrzeit, durationMin: d.dauerMin, multiDay: !!d.dauer, untilDay: d.bisTag || undefined, untilClock: d.bisUhrzeit || undefined, game: d.spiel, room: d.raum, spot: d.tisch, extra: d.extra, extra2: d.extra2, extra3: d.extra3, level: d.level, explains: d.erklaert, needExplainer: d.erklaererNoetig, maxPlayers: d.maxSpieler,
+      return postOnce('tables', { day: d.tag, clock: d.uhrzeit, durationMin: d.dauerMin, multiDay: !!d.dauer, untilDay: d.bisTag || undefined, untilClock: d.bisUhrzeit || undefined, game: d.spiel, room: d.raum, spot: d.tisch, extra: d.extra, extra2: d.extra2, extra3: d.extra3, level: d.level, explains: d.erklaert, needExplainer: d.erklaererNoetig, maxPlayers: d.maxSpieler,
         description: d.beschreibung, coLead: d.mitleitung, hostPlays: !!d.mitspielen, comment: d.kommentar, copyFrom: d.copyFrom || undefined }, { person: tok });
     },
     editTable(id, d) { return post('tables/' + id + '/edit', { day: d.tag, clock: d.uhrzeit, durationMin: d.dauerMin, multiDay: !!d.dauer, untilDay: d.bisTag || undefined, untilClock: d.bisUhrzeit || undefined, game: d.spiel, room: d.raum, spot: d.tisch, extra: d.extra, extra2: d.extra2, extra3: d.extra3, level: d.level, explains: d.erklaert, needExplainer: d.erklaererNoetig, maxPlayers: d.maxSpieler, description: d.beschreibung, coLead: d.mitleitung }, { person: hostToken(id) }); },
@@ -437,12 +454,12 @@ window.createConBackend = function (slug, opts) {
       if (!ok) throw err || new Error('Bitte zuerst mit Name und PIN anmelden.');
       return ok;
     },
-    async addGame(name, title, lendable, note) { const p = people[nameKey(name)]; if (!p) throw new Error('Bitte zuerst mit Name und PIN anmelden.'); return post('games', { title, lendable, note }, { person: p.token }); },
+    async addGame(name, title, lendable, note) { const p = people[nameKey(name)]; if (!p) throw new Error('Bitte zuerst mit Name und PIN anmelden.'); return postOnce('games', { title, lendable, note }, { person: p.token }); },
     async updateGame(id, personId, title, lendable, note) { const p = Object.values(people).find(x => x.id === personId); return post('games/' + id + '/update', { title, lendable, note }, { person: p ? p.token : undefined }); },
     async deleteGame(id, personId) { const p = Object.values(people).find(x => x.id === personId); return post('games/' + id + '/delete', {}, { person: p ? p.token : undefined }); },
     /* Flohmarkt */
     async listMarket() { return get('market'); },
-    async addItem(name, x) { const p = people[nameKey(name)]; if (!p) throw new Error('Bitte zuerst mit Name und PIN anmelden.'); return post('market', x, { person: p.token }); },
+    async addItem(name, x) { const p = people[nameKey(name)]; if (!p) throw new Error('Bitte zuerst mit Name und PIN anmelden.'); return postOnce('market', x, { person: p.token }); },
     async updateItem(id, sellerId, x) { const p = Object.values(people).find(q => q.id === sellerId); return post('market/' + id + '/update', x, { person: p ? p.token : undefined }); },
     async deleteItem(id, sellerId) { const p = Object.values(people).find(q => q.id === sellerId); return post('market/' + id + '/delete', {}, { person: p ? p.token : undefined }); },
     async sendMarketMessage(id, personId, text, buyerId) { const p = Object.values(people).find(q => q.id === personId); if (!p) throw new Error('Bitte zuerst mit Name und PIN anmelden.'); return post('market/' + id + '/message', { text, buyerId }, { person: p.token, bearer: '' }); },

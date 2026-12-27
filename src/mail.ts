@@ -3,7 +3,7 @@ import type { Env } from './env';
 import { ApiError, json, readBody } from './http';
 import { randomToken, sha256Hex } from './crypto';
 import { attempt, checkLock, clearFails, clientIp, dropResets, recordFail, takeTry } from './lock';
-import { type ConRow, type PersonRow, logStmt, personOf, reauthLive } from './con';
+import { type ConRow, type PersonRow, bump, logStmt, personOf, reauthLive } from './con';
 import { strongPin, pinHash } from './rules';
 import { clearPinLocks, findPerson, publicPerson } from './module/pinnwand/people';
 import { DEMO_MAIL, demoOutbox, isDemo, mailMsg } from './demo/demo-basis';
@@ -164,7 +164,7 @@ export async function confirmReset(req: Request, env: Env, con: ConRow) {
     env.DB.prepare('DELETE FROM person_sessions WHERE person_id = ?').bind(r!.person_id),
     env.DB.prepare('INSERT INTO person_sessions (token_hash, person_id, con_id, created_ms, last_ms) VALUES (?, ?, ?, ?, ?)').bind(await sha256Hex(session), r!.person_id, con.id, now, now),
     ...clearPinLocks(env, con.id, p!.name_key),
-    logStmt(env, { con: con.id, action: 'pin-per-mail', person: p!.name, actor: p!.name }),
+    logStmt(env, { con: con.id, action: 'pin-per-mail', person: p!.name, actor: p!.name }), bump(env, con.id),
   ]);
   await clearFails(env, lk);
   await reauthLive(env, [con.id]); // andere Geräte sind abgemeldet: offene Live-Verbindungen neu prüfen

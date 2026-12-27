@@ -182,6 +182,7 @@ const CON_RULES: Rule[] = [
   { re: /^orga\/kueche\/links$/, area: 'Küche', action: c => 'Küchen-Link erstellt (' + (c.b.names ? 'mit' : 'ohne') + ' Namen)' + (c.b.label ? ': ' + quote(c.b.label) : '') },
   { re: /^orga\/kueche\/links\/delete$/, area: 'Küche', action: 'Küchen-Link gesperrt' },
   { re: /^orga\/kueche\/zaehlung$/, area: 'Küche', action: c => c.b.full === true ? 'Küche zählt in vollen Tagen' : 'Küche zählt genau nach An- und Abreise' },
+  { re: /^orga\/kueche\/allergie$/, area: 'Küche', action: 'Allergie-Angabe geändert' }, // ohne Inhalt: Gesundheitsangaben gehören nicht ins Protokoll
   { re: /^orga\/kueche\/allergie-loeschen$/, area: 'Küche', action: 'Allergie-Angabe gelöscht' },
   { re: /^orga\/rezeptsammlung\/(speichern|loeschen|zuruecksetzen)$/, area: 'Rezeptsammlung',
     action: c => 'Rezept ' + ({ speichern: 'gespeichert', loeschen: 'gelöscht bzw. ausgeblendet', zuruecksetzen: 'auf das Original zurückgesetzt' } as Record<string, string>)[c.m[1]] + (c.b.title ? ': ' + quote(c.b.title) : '') },
@@ -219,6 +220,7 @@ const API_RULES: Rule[] = [
   { re: /^\/api\/admin\/sprache$/, area: 'Admin', action: c => 'Sprache für alle: ' + (c.b.lang === 'en' ? 'Englisch' : 'Deutsch') },
   { re: /^\/api\/admin\/github$/, area: 'Admin', action: 'GitHub-Verknüpfung (Update holen) geändert' },
   { re: /^\/api\/admin\/update-ausblenden$/, area: 'Admin', action: c => c.b.version ? 'Update-Hinweis für Version ' + c.b.version + ' ausgeblendet' : 'Update-Hinweis wieder eingeblendet' },
+  { re: /^\/api\/admin\/verbrauch$/, area: 'Admin', action: c => c.b.off === true ? 'Schlüssel für die Verbrauchsanzeige entfernt' : 'Schlüssel für die Verbrauchsanzeige hinterlegt' },
   { re: /^\/api\/admin\/sicherung\/monatlich$/, area: 'Admin', action: c => 'Zusätzlich je eine Sicherung pro Monat: ' + (c.b.on === true ? 'an' : 'aus') },
   { re: /^\/api\/admin\/archiv-loeschen$/, area: 'Admin', action: c => 'Archivierte Cons automatisch löschen: ' + (c.b.months ? 'nach ' + c.b.months + ' Monaten' : 'aus') },
   { re: /^\/api\/admin\/protokoll\/einstellungen$/, area: 'Protokoll', action: c => 'Protokoll aufbewahren: ' + (c.b.days ? Math.round(Number(c.b.days) / 30) + ' Monate' : '') },

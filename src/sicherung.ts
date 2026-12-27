@@ -24,7 +24,7 @@ const SKIP = new Set(['d1_migrations', 'backups', 'backup_parts', 'trash', 'eras
 /** In der Sicherung, aber nie zurückgespielt: Rechnungen und Zahlungsverlauf sind unveränderlich und gehen weiter. */
 const LEDGER = new Set(['invoices', 'invoice_counters', 'payment_events', 'payment_records', 'finance_holds']);
 /** Einstellungen, die beim Zurückspielen bleiben, wie sie sind (sonst ginge z. B. der E-Mail-Versand auf einen alten Stand). */
-const KEEP_SETTINGS = "('mail', 'vapid', 'public_origin', 'currency', 'currency_locked', 'cron_ms', 'github_repo', 'update_dismissed', 'turbo_until', 'demo_seeded', 'backup_monthly')";
+const KEEP_SETTINGS = "('mail', 'vapid', 'public_origin', 'currency', 'currency_locked', 'cron_ms', 'github_repo', 'update_dismissed', 'turbo_until', 'demo_seeded', 'backup_monthly', 'cloudflare_usage')";
 const q = (n: string) => '"' + n.replace(/"/g, '""') + '"';
 const fail = (status: number, msg: string): never => { throw new ApiError(status, msg); };
 
@@ -164,6 +164,7 @@ export async function restoreBackup(env: Env, id: string) {
   const saved = new Map(results.map(r => [r.tbl, JSON.parse(r.cols) as string[]]));
   if (!saved.has('cons')) fail(409, 'Diese Sicherung enthält keine Con.');
   const before = await createBackup(env, 'vorher');
+  const top = (await env.DB.prepare('SELECT MAX(rev) AS n FROM cons').first<{ n: number | null }>())?.n || 0;
   const jobs = [...now.values()].filter(t => !LEDGER.has(t.name));
   const at = (cols: string[], c: string) => `json_extract(j.value, '$[${cols.indexOf(c)}]')`;
   const from = `FROM backup_parts p, json_each(p.data) j WHERE p.backup_id = ?1 AND p.tbl = ?2`;
@@ -192,6 +193,8 @@ export async function restoreBackup(env: Env, id: string) {
     env.DB.prepare('DELETE FROM orga_keys WHERE key_hash IN (SELECT id FROM erased)'), // gesperrte Links bleiben gesperrt
     env.DB.prepare('DELETE FROM kitchen_keys WHERE key_hash IN (SELECT id FROM erased)'),
     env.DB.prepare('DELETE FROM trash WHERE id IN (SELECT id FROM registrations)'),
+    // Der Stand jeder Con wird nie kleiner: Offene Seiten und der Zwischenspeicher der Pinnwand erkennen daran, dass sich etwas geändert hat
+    env.DB.prepare('UPDATE cons SET rev = MAX(rev, ?) + 1').bind(top),
   ]);
   return before;
 }

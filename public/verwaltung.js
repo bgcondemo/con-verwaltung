@@ -16,6 +16,7 @@ import { LAND, landCode, landOf } from './laender.js';
 import { taxOn, taxRateIn } from './steuer.js';
 import { csvBlob, inviteRows, readTable, xlsxBlob } from './verwaltung-tabelle.js';
 import { noAllergy } from './allergiegruppen.js';
+import { changeAllergy } from './allergie-aendern.js';
 import { arrivalState } from './anwesenheit.js';
 import { PAPER, T, tf, pluralT, midT, clk, tH, htmlLang, pageFootCss, fold } from './verwaltung-i18n.js';
 import { centsIn } from './betrag.js';
@@ -61,10 +62,8 @@ function el(tag, attrs, ...kids) {
 async function expired(t) {
   const kind = t && t === ls('cv.adminToken') ? 'admin' : 'orga';
   try {
-    const valid = kind === 'admin'
-      ? (await fetch('/api/admin/me', { headers: { authorization: 'Bearer ' + t /* i18n-ok: Kopfzeile */ } }).then(r => r.json())).admin
-      : (await fetch(API + 'orga/module', { headers: { authorization: 'Bearer ' + t /* i18n-ok: Kopfzeile */ } })).ok;
-    if (valid) return false;
+    const r = await fetch(kind === 'admin' ? '/api/admin/me' : API + 'orga/module', { headers: { authorization: 'Bearer ' + t /* i18n-ok: Kopfzeile */ } });
+    if (r.status >= 500 || (kind === 'admin' ? (await r.json()).admin : r.ok)) return false; // Server überlastet: heißt nicht „abgelaufen“
   } catch { return false; } // keine Verbindung: normale Fehlermeldung
   return (await import('/sitzung.js')).sessionExpired(kind);
 }
@@ -538,7 +537,7 @@ function jumpBox(groups) {
       hay: fold([s.title, s.sub, gt, wordsFor(s.id, mods()), trn(s.title), trn(s.sub), trn(gt), ...terms].join(' ')) };
   }));
   if (all.length < JUMP_FROM) return null;
-  const res = el('ul', { class: 'vw-jump-res', id: 'vw-jump-res', role: 'listbox', 'aria-label': T('Treffer') });
+  const res = el('ul', { class: 'vw-jump-res', id: 'vw-jump-res', 'aria-label': T('Treffer') });
   const input = el('input', { type: 'search', id: 'vw-jump', placeholder: T('Springe zu …'), 'aria-label': T('Springe zu Bereich'), 'aria-controls': 'vw-jump-res', autocomplete: 'off', value: jumpQ });
   // Reihenfolge: Titel genau getroffen, Titel beginnt damit, ein Wort beginnt damit, dann der Rest (z. B. „Küche“ vor „Essensabfragen … für die Küche“, „pin“ vor „shopping“)
   const rank = (x, q) => x.title.includes(q) ? 0 : x.title.some(t => t.startsWith(q)) ? 1 : x.hay.startsWith(q) || x.hay.includes(' ' + q) ? 2 : 3;
@@ -577,7 +576,15 @@ function jumpBox(groups) {
   input.addEventListener('input', () => { jumpQ = input.value; fill(); });
   input.addEventListener('keydown', e => {
     if (e.key === 'Enter') { e.preventDefault(); res.querySelector('a')?.click(); }
+    else if (e.key === 'ArrowDown' && res.querySelector('a')) { e.preventDefault(); res.querySelector('a').focus(); } // i18n-ok: Taste
     else if (e.key === 'Escape' && jumpQ) { e.preventDefault(); jumpQ = ''; input.value = ''; fill(); }
+  });
+  // Treffer sind gewöhnliche Links: Pfeile wandern durch, vor dem ersten und mit Escape geht es zurück ins Feld
+  res.addEventListener('keydown', e => {
+    if (!['ArrowDown', 'ArrowUp', 'Escape'].includes(e.key)) return; // i18n-ok: Taste
+    e.preventDefault();
+    const links = [...res.querySelectorAll('a')], i = links.indexOf(document.activeElement);
+    (e.key === 'ArrowDown' ? links[i + 1] : e.key === 'ArrowUp' ? links[i - 1] || input : input)?.focus(); // i18n-ok: Taste
   });
   fill();
   return el('div', { class: 'vw-jump' }, input, res);
@@ -637,14 +644,28 @@ function renderQuiet(always) {
   const cur = current();
   if (cur && cur.id === shownId && (always || typed)) renderFrame(cur); else render();
 }
+/** Fokus in #main übersteht das Neuzeichnen: über die id, bei Knöpfen und Links ohne id über Art und Beschriftung (nur wenn eindeutig). */
+function keepFocus(main) {
+  const a = document.activeElement;
+  if (!a || !main.contains(a)) return () => {};
+  const name = e => (e.getAttribute('aria-label') || e.textContent).trim();
+  const r = a.getBoundingClientRect(), seen = r.bottom > 0 && r.top < innerHeight, { id, tagName } = a, text = name(a);
+  return () => {
+    let to = id ? $(id) : null;
+    if (!id && text && (tagName === 'BUTTON' || tagName === 'A')) {
+      const same = [...main.getElementsByTagName(tagName)].filter(e => name(e) === text);
+      if (same.length === 1) to = same[0];
+    }
+    to?.focus({ preventScroll: seen });
+  };
+}
 function render() {
   if (!data) return;
   const cur = current();
   renderFrame(cur);
   shownId = cur ? cur.id : null; typed = false;
   if (!cur) return;
-  const keep = document.activeElement && document.activeElement.id;
-  const main = $('main');
+  const main = $('main'), refocus = keepFocus(main);
   rareItems = [];
   if (rareSection !== cur.id) { rareSection = cur.id; rareKeep.clear(); rarePanel.clear(); }
   const body = cur.render(), rareBar = placeRare();
@@ -654,7 +675,7 @@ function render() {
     !cur.group && data.warnings.length ? el('div', { class: 'warn', role: 'note' }, el('b', { text: T('Hinweise') }), el('ul', null, data.warnings.map(w => el('li', { text: T(w) })))) : null,
     body].filter(Boolean));
   markProblems(main, openProblems(), say);
-  if (keep && $(keep)) $(keep).focus();
+  refocus();
   // Die Liste kann beim ersten Aufruf noch laden. Erst nach dem Aufbau zum Ziel springen.
   if (jumpTarget && $(jumpTarget.heading)) {
     const id = jumpTarget.heading;
@@ -1342,7 +1363,7 @@ function secRegs() {
   const fchip = (key, label, opts = {}) => {
     const n = opts.n ?? count(key);
     if (!n && !opts.always && regFilter !== key) return null;
-    return el('button', { type: 'button', class: 'fchip' + (regFilter === key ? ' on' : '') + (opts.attention && n ? ' attention' : ''), 'aria-pressed': String(regFilter === key),
+    return el('button', { type: 'button', id: 'fchip-' + key, class: 'fchip' + (regFilter === key ? ' on' : '') + (opts.attention && n ? ' attention' : ''), 'aria-pressed': String(regFilter === key),
       'aria-label': label.replace(/^[^\p{L}\p{N}]+\s*/u, '') + ': ' + n + (n === 1 ? T(' Anmeldung') : T(' Anmeldungen')) + (regFilter === key ? T(' – angetippt: wieder alle zeigen') : ''), onclick: () => { regFilter = regFilter === key ? 'active' : key; render(); } },
       el('span', { text: label }), el('span', { class: 'n', text: String(n) }));
   };
@@ -1755,6 +1776,8 @@ function roomSelect(p, label) {
   sel.addEventListener('change', () => act('orga/anmeldung/person/' + p.id + '/zimmer', { lodgingId: sel.value || null }, sel.value ? T('Zimmer zugewiesen.') : T('Zimmer freigegeben.')));
   return sel;
 }
+/** Admins: Allergie-Angabe berichtigen (public/allergie-aendern.js). */
+const allergyEdit = p => el('button', { class: 'btn btn-ghost btn-sm', type: 'button', 'aria-label': tf('Allergie-Angabe von {*} ändern', fullName(p)), onclick: () => changeAllergy({ el, api, popup, toast, help }, { name: fullName(p), text: p.allergies, ref: { kind: 'reg', id: p.id } }, () => loadList(true)) }, T('Ändern'));
 function personRow(r, p) {
   const bits = [p.stay === 'night' ? (p.typeName || T('Übernachtung')) + ' · ' + nightsTxt(p.days) : tf('Tagesgast · {*}', p.days.map(fmtDate).join(', ')),
     p.meals ? T('Essen') + (DIET[p.diet] ? ' ' + T(DIET[p.diet]) : '') : T('ohne Essen')];
@@ -1764,11 +1787,11 @@ function personRow(r, p) {
   return el('div', { class: 'per' },
     el('div', { class: 'per-h' }, el('b', { text: fullName(p) }), p.email ? el('small', { text: p.email }) : null),
     el('div', { class: 'help', text: bits.filter(Boolean).join(' · ') }),
-    hasAllergy(p) ? el('div', { class: 'allergy-box' }, el('b', { text: T('🌾 Allergie: ') }), p.allergies,
-      isAdmin ? [' ', el('button', { class: 'btn btn-ghost btn-sm danger-link', type: 'button', text: T('Löschen'), onclick: () => {
+    hasAllergy(p) ? el('div', { class: 'allergy-box' }, el('b', { text: T('🌾 Allergie: ') }), el('span', { translate: 'no', text: p.allergies }),
+      isAdmin ? [' ', allergyEdit(p), ' ', el('button', { class: 'btn btn-ghost btn-sm danger-link', type: 'button', text: T('Löschen'), onclick: () => {
         if (!confirm(tf('Allergie-Angabe von {*} löschen?\n\n„{*}“\n\nNur für offensichtlich falsche oder Spaß-Einträge – die Küche sieht sie danach nicht mehr.', fullName(p), p.allergies))) return;
         act('orga/kueche/allergie-loeschen', { kind: 'reg', id: p.id }, T('Allergie-Angabe gelöscht.'));
-      } })] : null) : null,
+      } })] : null) : isAdmin && p.allergies ? el('div', { class: 'help' }, T('Allergien: '), el('span', { translate: 'no', text: '„' + p.allergies + '“' }), ' ' + T('(zählt als keine)') + ' ', allergyEdit(p)) : null,
     p.roommateWish ? el('div', { class: 'help' }, el('b', { text: T('Zimmerwunsch: ') }), p.roommateWish) : null,
     splitLine(r, p),
     p.minor ? el('div', { class: 'help' }, el('span', { class: 'badge draft', text: T('unter 18') }), T(' Aufsicht: '), el('b', { text: p.guardian })) : null,

@@ -1,6 +1,6 @@
 import type { Env } from '../../env';
 import { ApiError, json, readBody } from '../../http';
-import { type ConRow, bump, range, requireOrga, settingsOf } from '../../con';
+import { type ConRow, bump, runBump, range, requireOrga, settingsOf } from '../../con';
 import { mealPlanOf } from '../essen/plan';
 import { boardNameOf, nameModeOf } from '../../names';
 import { line } from '../../rules';
@@ -144,9 +144,8 @@ export async function cookingAddEntry(req: Request, env: Env, con: ConRow) {
 }
 export async function cookingDeleteEntry(req: Request, env: Env, con: ConRow) {
   await requireOrga(req, env, con);
-  const r = await env.DB.prepare('DELETE FROM cook_entries WHERE id = ? AND con_id = ?').bind(String((await readBody(req)).id ?? ''), con.id).run();
+  const r = await runBump(env, con.id, env.DB.prepare('DELETE FROM cook_entries WHERE id = ? AND con_id = ?').bind(String((await readBody(req)).id ?? ''), con.id));
   if (!r.meta.changes) fail(404, 'Diesen Eintrag gibt es nicht mehr.');
-  await bump(env, con.id).run();
   return json({ ok: true });
 }
 /** Orga: Rezept (für eine Mahlzeit) oder allgemeine Einkaufsliste (day leer) speichern. */
@@ -163,18 +162,16 @@ export async function cookingSaveRecipe(req: Request, env: Env, con: ConRow) {
   const steps = general ? [] : parseSteps(b.steps), note = general ? '' : line(b.note, 300, 'den Hinweis', false), source = line(b.source, 64, 'die Herkunft', false);
   const id = b.id ? String(b.id) : crypto.randomUUID();
   if (b.id) {
-    const r = await env.DB.prepare('UPDATE cook_recipes SET day = ?, meal = ?, title = ?, base = ?, target = ?, items = ?, steps = ?, note = ? WHERE id = ? AND con_id = ?')
-      .bind(day, general ? '' : meal, title, base, target, JSON.stringify(items), JSON.stringify(steps), note, id, con.id).run();
+    const r = await runBump(env, con.id, env.DB.prepare('UPDATE cook_recipes SET day = ?, meal = ?, title = ?, base = ?, target = ?, items = ?, steps = ?, note = ? WHERE id = ? AND con_id = ?')
+      .bind(day, general ? '' : meal, title, base, target, JSON.stringify(items), JSON.stringify(steps), note, id, con.id));
     if (!r.meta.changes) fail(404, 'Dieses Rezept gibt es nicht mehr.');
-  } else await env.DB.prepare('INSERT INTO cook_recipes (id, con_id, day, meal, title, base, target, items, steps, note, source, sort, created_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)')
-    .bind(id, con.id, day, general ? '' : meal, title, base, target, JSON.stringify(items), JSON.stringify(steps), note, source, Date.now()).run();
-  await bump(env, con.id).run();
+  } else await runBump(env, con.id, env.DB.prepare('INSERT INTO cook_recipes (id, con_id, day, meal, title, base, target, items, steps, note, source, sort, created_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)')
+    .bind(id, con.id, day, general ? '' : meal, title, base, target, JSON.stringify(items), JSON.stringify(steps), note, source, Date.now()));
   return json({ ok: true, id });
 }
 export async function cookingDeleteRecipe(req: Request, env: Env, con: ConRow) {
   await requireOrga(req, env, con);
-  const r = await env.DB.prepare('DELETE FROM cook_recipes WHERE id = ? AND con_id = ?').bind(String((await readBody(req)).id ?? ''), con.id).run();
+  const r = await runBump(env, con.id, env.DB.prepare('DELETE FROM cook_recipes WHERE id = ? AND con_id = ?').bind(String((await readBody(req)).id ?? ''), con.id));
   if (!r.meta.changes) fail(404, 'Dieses Rezept gibt es nicht mehr.');
-  await bump(env, con.id).run();
   return json({ ok: true });
 }

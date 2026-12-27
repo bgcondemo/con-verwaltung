@@ -3,7 +3,7 @@ import type { Env } from '../../env';
 import { modulesOf } from '../../modulkatalog';
 import { ApiError, json, readBody } from '../../http';
 import { sha256Hex } from '../../crypto';
-import { type ConRow, boardClosed, bump, personOf, range, requireOrga, settingsOf } from '../../con';
+import { type ConRow, boardClosed, runBump, personOf, range, requireOrga, settingsOf } from '../../con';
 import { mealPlanOf } from '../essen/plan';
 import { line } from '../../rules';
 import { datePlus, zonedMs } from '../../tz';
@@ -48,23 +48,21 @@ export async function saveProgramme(req: Request, env: Env, con: ConRow) {
   const room = line(b.room, 60, 'einen Raum', false), note = line(b.note, 200, 'einen Hinweis', false);
   const id = String(b.id ?? '');
   if (id) {
-    const u = await env.DB.prepare('UPDATE programme SET title = ?, day = ?, start_ms = ?, end_ms = ?, room = ?, note = ? WHERE id = ? AND con_id = ?')
-      .bind(title, day, startMs, endMs, room, note, id, con.id).run();
+    const u = await runBump(env, con.id, env.DB.prepare('UPDATE programme SET title = ?, day = ?, start_ms = ?, end_ms = ?, room = ?, note = ? WHERE id = ? AND con_id = ?')
+      .bind(title, day, startMs, endMs, room, note, id, con.id));
     if (!u.meta.changes) fail(404, 'Diesen Programmpunkt gibt es nicht mehr.');
   } else {
     const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM programme WHERE con_id = ?').bind(con.id).first<{ n: number }>();
     if ((n?.n || 0) >= MAX_POINTS) fail(409, 'Es gibt schon ' + MAX_POINTS + ' Programmpunkte. Bitte zuerst alte löschen.');
-    await env.DB.prepare('INSERT INTO programme (id, con_id, title, day, start_ms, end_ms, room, note, created_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .bind(crypto.randomUUID(), con.id, title, day, startMs, endMs, room, note, Date.now()).run();
+    await runBump(env, con.id, env.DB.prepare('INSERT INTO programme (id, con_id, title, day, start_ms, end_ms, room, note, created_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(crypto.randomUUID(), con.id, title, day, startMs, endMs, room, note, Date.now()));
   }
-  await bump(env, con.id).run();
   return json({ programme: await programmeOf(env, con) });
 }
 export async function deleteProgramme(req: Request, env: Env, con: ConRow) {
   await requireOrga(req, env, con);
-  const r = await env.DB.prepare('DELETE FROM programme WHERE id = ? AND con_id = ?').bind(String((await readBody(req)).id ?? ''), con.id).run();
+  const r = await runBump(env, con.id, env.DB.prepare('DELETE FROM programme WHERE id = ? AND con_id = ?').bind(String((await readBody(req)).id ?? ''), con.id));
   if (!r.meta.changes) fail(404, 'Diesen Programmpunkt gibt es nicht mehr.');
-  await bump(env, con.id).run();
   return json({ programme: await programmeOf(env, con) });
 }
 

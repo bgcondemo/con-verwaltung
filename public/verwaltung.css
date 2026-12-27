@@ -892,6 +892,8 @@ details.mini ul{margin:8px 0 0;padding-left:20px;display:grid;gap:4px;color:var(
 .kue-main{display:grid;gap:14px;padding:14px 16px 24px;max-width:900px;margin:0 auto;width:100%;box-sizing:border-box}
 .kue h2{margin:0;font-size:19px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}.kue-top{justify-content:flex-start;align-items:center}
 /* Küche: Übersicht mit festen Spalten (Personen, vegetarisch, vegan, Allergie) */
+.plain-list{margin:8px 0;padding:0;list-style:none;overflow-wrap:anywhere}.plain-list>li{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:6px 0;border-top:1px solid var(--border)}.plain-list>li:first-child{border-top:0}.plain-list>li>span{white-space:pre-line;min-width:0}.plain-list .btn{flex:none}
+.al-tools{display:flex;gap:6px;flex:none}@media (max-width:520px){.al-tools{flex-direction:column;align-items:stretch}}
 .kue-card{padding:6px 14px 12px}.kue-card>.help{margin:10px 0 0}.kue-card>.warn{margin:10px 0 0}
 .ko{display:grid;min-width:0}.ko-r{display:grid;grid-template-columns:minmax(0,1fr) 3.4rem repeat(var(--kc,2),3.2rem) 1rem;align-items:center;gap:0 2px;min-height:44px;padding:4px 0}
 .ko-top{position:sticky;top:0;z-index:1;background:var(--surface);color:var(--muted);font-size:12px;min-height:36px;border-bottom:1px solid var(--border)}.ko-top i{display:block;font-style:normal;font-size:15px;line-height:1.1}.ko-top .ko-n{font-size:12px;font-weight:400}
@@ -922,3 +924,23 @@ details.mini ul{margin:8px 0 0;padding-left:20px;display:grid;gap:4px;color:var(
 /* Zahlungswege (Texte): je Weg ein Schalter, darunter seine Felder */
 .pay-ways .way{border:1px solid var(--border);border-radius:14px;padding:4px 14px}.pay-ways .way.on{border-color:var(--border-strong)}.pay-ways .way-b{padding:4px 0 14px}.pay-ways .way .pay-acc{margin:0}
 .way-o{display:grid;gap:6px;justify-items:end;padding-bottom:12px;border-bottom:1px solid var(--border)}.way-o .cols{width:100%}
+/* Verbrauch (Einstellungen › System): Balken für heute, Säulen für 7 Tage */
+.vb-head,.vb-top,.vb-sub{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;justify-content:space-between}.vb-head{align-items:center}.vb-head .btn{margin-left:auto}
+.vb-plan{margin:0}.vb-cols.free-scale::before{display:none}
+.vb-row{display:grid;gap:6px}.vb-row+.vb-row{border-top:1px solid var(--border);padding-top:14px}.vb-row p{margin:0}
+.vb-pct{margin-left:auto;font-size:20px;font-variant-numeric:tabular-nums}
+.vb-word{font-weight:650;font-size:14px;color:var(--warn)}.vb-row.full .vb-word{color:var(--danger)}
+.vb-bar{height:14px;border-radius:7px;background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--border-strong);overflow:hidden}
+.vb-bar span{display:block;height:100%;min-width:3px;border-radius:7px;background:var(--mark)}
+.vb-row.near .vb-bar span,.vb-cols .near .vb-col{background:var(--warn)}.vb-row.full .vb-bar span,.vb-cols .full .vb-col{background:var(--danger)}
+.vb-sub{color:var(--muted);font-size:14px;font-variant-numeric:tabular-nums}
+.vb-week{display:grid;gap:4px}.vb-limit{color:var(--muted);font-size:13px}
+.vb-cols{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));position:relative}
+.vb-cols::before{content:"";position:absolute;left:0;right:0;top:22px;border-top:2px dashed var(--border-strong)}
+.vb-cols li{display:grid;gap:6px;text-align:center;min-width:0;position:relative}
+.vb-colbox{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:190px;padding-top:22px;border-bottom:1px solid var(--border-strong);position:relative}
+.vb-col{display:block;flex:none;width:min(44px,62%);min-height:3px;border-radius:6px 6px 0 0;background:var(--mark);position:relative}
+.vb-n{flex:none;font-size:13px;font-weight:650;line-height:20px;font-variant-numeric:tabular-nums;white-space:nowrap;position:relative;background:var(--surface);padding:0 3px;margin-bottom:2px}
+.vb-day{display:grid;font-size:13px;line-height:1.3}.vb-day small{color:var(--muted);font-size:12px}.vb-cols .today .vb-day{font-weight:700}
+.vb-steps{margin:0;padding-left:22px;display:grid;gap:8px;line-height:1.5}
+@media (max-width:420px){.vb-n{font-size:12px;padding:0 1px}.vb-day{font-size:12px}.vb-day small{font-size:11px;letter-spacing:-.02em}}

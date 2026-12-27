@@ -1,5 +1,6 @@
 import { askFromAccount, reportDone, reportList, reportPreview, reportSend, reportSettings } from './module/anmeldung/selbstauskunft';
 import { browserReport, doneIncidents, listIncidents } from './stoerungen';
+import { saveUsageKey, usageStatus } from './verbrauch';
 import { backupNow, backupParts, backupPreview, backupUpload, deleteBackup, listBackups, restoreBackup, setMonthly } from './sicherung';
 import { touchAdmin } from './module/konten/aktiv';
 import { currency, changeCurrency } from './currency';
@@ -29,7 +30,7 @@ import { PBKDF2_ITERATIONS, hashPassword, randomToken, safeEqual, sha256Hex, ver
 import { conInput, password, text } from './validate';
 import { attempt, checkLock, clearFails, clearPrefixStmt, clientIp, giveBack, recordFail } from './lock';
 import { handleConApi } from './conapi';
-import { archiveAtMs, archiveDeleteMonths, autoArchive, deleteAtMs, deleteConStmts, dueForArchive, range, reauthAllLive, reauthLive, bump, settingsOf, type ConRow } from './con';
+import { archiveAtMs, archiveDeleteMonths, asArchived, deleteAtMs, deleteConStmts, dueForArchive, range, reauthAllLive, reauthLive, bump, settingsOf, type ConRow } from './con';
 import { inviteOnly, stateOf } from './module/anmeldung/signup';
 import { loadRegSettings } from './module/anmeldung/registration';
 import { pushKey } from './module/pinnwand/push';
@@ -610,6 +611,9 @@ const routes: Record<string, Handler> = {
   'POST /api/admin/auskunft/senden': async (req, env) => { await requireAdmin(req, env); return reportSend(req, env); },
   'POST /api/admin/auskunft/erledigt': async (req, env) => { await requireAdmin(req, env); return reportDone(req, env); },
   // Sicherung (nur Admins; Dateien und Zurückspielen nur der Haupt-Admin): Liste, jetzt sichern, herunterladen, hochladen, zurückspielen
+  /** Verbrauch bei Cloudflare: ansehen dürfen alle Admins, den Schlüssel hinterlegen nur der Haupt-Admin. */
+  'GET /api/admin/verbrauch': async (req, env) => usageStatus(env, !!(await requireAdmin(req, env)).owner, await langOf(req, env)),
+  'POST /api/admin/verbrauch': async (req, env) => { await requireOwner(req, env, 'Den Schlüssel von Cloudflare hinterlegt nur der Haupt-Admin.'); return saveUsageKey(env, await readBody(req), await langOf(req, env)); },
   'GET /api/admin/sicherung': async (req, env) => listBackups(env, !!(await requireAdmin(req, env)).owner),
   'POST /api/admin/sicherung': async (req, env) => backupNow(env, !!(await requireAdmin(req, env)).owner),
   'GET /api/admin/sicherung/vergleich': async (req, env, url) => { await requireAdmin(req, env); return backupPreview(env, url.searchParams.get('id') || ''); },
@@ -664,10 +668,11 @@ const routes: Record<string, Handler> = {
   /** Öffentlich: laufende und archivierte Cons; Admin sieht auch Entwürfe. */
   'GET /api/cons': async (req, env) => {
     const admin = await isAdmin(req, env);
-    await autoArchive(env); // eine Woche nach dem Ende: archiviert
     // Entwürfe und archivierte Cons sieht nur der Admin
-    const { results } = await env.DB.prepare(
+    const rows = await env.DB.prepare(
       `SELECT * FROM cons ${admin ? '' : "WHERE status = 'active'"} ORDER BY first_day DESC, name`).all<ConRow>();
+    // eine Woche nach dem Ende gilt eine Con als archiviert, auch wenn der Wartungslauf sie noch nicht umgestellt hat
+    const results = rows.results.map(c => asArchived(env, c)).filter(c => admin || c.status === 'active');
     const months = admin ? await archiveDeleteMonths(env) : 0;
     // „Anmelden“ auf der Startseite nur, wenn die Anmeldung gerade offen ist und keine Einladung braucht
     const signup = new Map(await Promise.all(results.filter(c => c.status === 'active' && modulesOf(c).anmeldung && range(c).endMs > Date.now()).map(async c => {

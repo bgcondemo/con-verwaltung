@@ -8,7 +8,7 @@ import { randomToken, sha256Hex } from '../../crypto';
 import { openSecret, sealSecret } from '../../mailsend';
 import { checkLock, clearFails, clientIp, recordFail } from '../../lock';
 import { line } from '../../rules';
-import { langOf } from '../../i18n/i18n';
+import { langOf, t } from '../../i18n/i18n';
 import { modulesOf } from '../../modulkatalog';
 import { mealPlanOf } from './plan';
 import { mealTimeMode } from '../pinnwand/programm';
@@ -67,7 +67,7 @@ export async function kitchenView(req: Request, env: Env, con: ConRow) {
   if (con.status === 'archived' || now >= r.endMs) fail(410, 'Diese Con ist vorbei. Der Küchen-Link zeigt deshalb nichts mehr an.');
   if (con.status === 'draft') fail(403, 'Diese Con ist noch nicht veröffentlicht. Der Küchen-Link gilt, sobald sie es ist.');
   if ((hit.last_ms || 0) < now - 10 * 60e3) await env.DB.prepare('UPDATE kitchen_keys SET last_ms = ? WHERE key_hash = ?').bind(now, hit.key_hash).run();
-  const names = !!hit.names, mods = modulesOf(con), lang = await langOf(req, env);
+  const names = !!hit.names, mods = modulesOf(con), lang = await langOf(req, env), ask = t('[verdeckt – bei der Orga nachfragen]', lang), contact = t('[Kontakt]', lang);
   const [k, cook] = await Promise.all([kitchenData(env, con, lang), mods.selbstversorger ? cookingData(env, con) : Promise.resolve(null)]);
   // Kennungen durch laufende Nummern ersetzen: Die Seite muss nur wissen, welche Angaben zur selben Person gehören
   const ids = new Map<string, number>(), no = (w: string) => { if (!ids.has(w)) ids.set(w, ids.size + 1); return ids.get(w)!; };
@@ -77,11 +77,11 @@ export async function kitchenView(req: Request, env: Env, con: ConRow) {
     essen: st.essen || {}, menu: st.menu || {}, plan: mealPlanOf(con), timeMode: mealTimeMode(st),
     kitchen: { planSet: k.planSet, regMeals: k.regMeals, fullDays: k.fullDays, pollOnly: k.pollOnly, eaters: k.eaters,
       days: k.days.map(d => ({ date: d.date, meals: d.meals.map(m => ({ ...m, special: m.special.map(no) })) })),
-      allergies: k.allergies.map(a => ({ who: no(a.who), eats: a.eats, ...(names ? { name: a.name, text: a.text, info: a.info, when: a.when } : { text: hideNames(a.text, a.words) as string }) })),
+      allergies: k.allergies.map(a => ({ who: no(a.who), eats: a.eats, ...(names ? { name: a.name, text: a.text, info: a.info, when: a.when } : { text: hideNames(a.text, a.words, ask, contact) as string }) })),
       diets: k.diets.map(d => ({ who: no(d.who), diet: d.diet, ...(names ? { name: d.name, info: d.info, when: d.when } : {}) })) },
     cooking: cook && { selfCater: cook.selfCater, recipes: cook.recipes,
       slots: cook.slots.map(s => ({ day: s.day, meal: s.meal, mode: s.mode, note: s.note,
-        cooks: s.cooks.map(c => names ? { name: c.name, text: c.text, team: c.team } : { name: '', text: hideNames(c.text, c.name.split(/[\s(),]+/)) as string, team: c.team }),
-        orders: s.orders.map(o => names ? { name: o.name, text: o.text } : { name: '', text: hideNames(o.text, o.name.split(/[\s(),]+/)) as string }) })) },
+        cooks: s.cooks.map(c => names ? { name: c.name, text: c.text, team: c.team } : { name: '', text: hideNames(c.text, c.name.split(/[\s(),-]+/), ask, contact) as string, team: c.team }),
+        orders: s.orders.map(o => names ? { name: o.name, text: o.text } : { name: '', text: hideNames(o.text, o.name.split(/[\s(),-]+/), ask, contact) as string }) })) },
   });
 }

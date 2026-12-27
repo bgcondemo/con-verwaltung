@@ -282,7 +282,7 @@ def build():
     ])
     y = B.breit(y, 'kueche', 'Essen › Küche: oben die Zahlen je Mahlzeit, darunter Allergien und Ernährungsformen mit Tagen.', 112 * mm)
     y = bullets(y, [
-        '<b>Link für die Küche</b> (Essen › Küche, nur Admins): Damit sieht die Küche eine eigene Seite mit Personen je Mahlzeit, Allergien, Gerichten, Kochplan und Einkaufsliste – ohne Anmeldung, nur zum Ansehen und Drucken. Beim Erstellen wählst du <b>„Ohne Namen“</b> (Anzahlen und Wortlaut der Allergien, reicht meistens) oder <b>„Mit Namen“</b> (auch, wer welche Allergie hat – das sind Gesundheitsdaten). Den Link kannst du jederzeit sperren; nach dem Ende der Con zeigt er von selbst nichts mehr an.',
+        '<b>Link für die Küche</b> (Essen › Küche, nur Admins): Damit sieht die Küche eine eigene Seite mit Personen je Mahlzeit, Allergien, Gerichten, Kochplan und Einkaufsliste – ohne Anmeldung, nur zum Ansehen und Drucken. Beim Erstellen wählst du <b>„Ohne Namen“</b> (Anzahlen und Wortlaut der Allergien, reicht meistens) oder <b>„Mit Namen“</b> (auch, wer welche Allergie hat – das sind Gesundheitsdaten). Hat jemand einen Namen mit in die Angabe geschrieben, steht dort ohne Namen „[Name]“ oder „[verdeckt – bei der Orga nachfragen]“ – sieh dann in deiner Küchenansicht nach, was gemeint ist. Kontaktdaten sind ebenfalls verdeckt. <b>Vor dem Weitergeben kurz durchsehen:</b> „So stehen die Allergie-Angaben ohne Namen da“ zeigt den Wortlaut; Spitznamen, Tippfehler und Namen anderer Leute erkennt die App nicht. Mit <b>„Ändern“</b> berichtigen Admins eine Angabe dort, unter „Mehr“ oder in der Anmeldung. Den Link kannst du jederzeit sperren; nach dem Ende der Con zeigt er von selbst nichts mehr an.',
         '<b>Export &amp; Druck</b>: Teilnehmerliste (mit Kästchen für Ankunft und Schlüssel), Namensschilder (Name und/oder Nickname, wahlweise groß), CSV für Excel. In <b>Anmeldungen</b> und <b>Ankunft</b> filtern die Zahlen oben die Liste per Klick (z. B. Übernachtung, Allergie). In langen Listen stehen seltenere Knöpfe hinter <b>„Mehr“</b>.',
         '<b>Aushang &amp; Orga-Hinweise</b> drucken: Aushang mit QR-Code zur Pinnwand fürs Haus (immer eine Seite, zeigt nur, was die Con nutzt), Orga-Hinweise für Helfer (auf Wunsch mit QR-Code eines Orga-Links).',
         'Druckst du die Orga-Hinweise mit QR-Code, legt die App dafür selbst einen Orga-Link an, bei jedem Öffnen einen neuen. In der Liste steht dabei, dass er zu einem Ausdruck gehört: Sperrst du ihn, funktioniert der QR-Code auf dem Blatt nicht mehr.',
@@ -350,10 +350,12 @@ def build():
     y = bullets(y, [
         '<b>Datensicherung</b> (Einstellungen › System): Jede Nacht entsteht eine Sicherung, die letzten 7 Tage bleiben. Auf Wunsch schaltet der Haupt-Admin zusätzlich je eine <b>Sicherung pro Monat</b> ein, sie bleibt 6 Monate. Die Datenschutzhinweise passt die App dabei selbst an; selbst formulierte Texte nennt sie dir. Löschst du Daten nach der Con, fallen alle älteren Sicherungen weg. Alle liegen in derselben Datenbank – lade deshalb ab und zu eine herunter, vor allem vor einem Update und direkt vor der Con. Herunterladen und zurückspielen kann nur der Haupt-Admin. Vor dem Zurückspielen siehst du, was dadurch verloren geht. Raumplan-Bilder, Rechnungs-PDFs und Belege sind nicht enthalten.',
     ])
-    y = B.breit(y, 'sicherung', 'Einstellungen › Datensicherung: von Hand sichern, herunterladen, zurückspielen.', 82 * mm)
+    y = B.breit(y, 'sicherung', 'Einstellungen › Datensicherung: von Hand sichern, herunterladen, zurückspielen.', 62 * mm)
     y = bullets(y, [
         '<b>Störungen</b> (Einstellungen › System): Stürzt die Seite bei jemandem ab oder scheitert eine automatische Aufgabe, steht es dort und im Überblick, ohne persönliche Daten.',
+        '<b>Verbrauch</b> (Einstellungen › System): zeigt, wie viel bei Cloudflare verbraucht ist, dazu die letzten 7 Tage und die Größe der Datenbank. Den Tarif erkennt die App: Kostenlos zählt der Tag, bei „Workers Paid“ der Abrechnungsmonat. Der Haupt-Admin richtet das einmal ein: „Schlüssel bei Cloudflare anlegen“ antippen, dort bestätigen, Schlüssel kopieren und einfügen. Er darf Statistiken und Abrechnung nur lesen.',
     ])
+    y = B.breit(y, 'verbrauch', 'Einstellungen › Verbrauch: was heute schon verbraucht ist (Beispielzahlen).', 49 * mm)
 
     # ---------- Updates ----------
     y = updates(y, B, heading, text, step, box)
@@ -373,14 +375,16 @@ def build():
                                           'Anmeldung gibt), fest zu oder fest offen. <b>Offen:</b> Jede Person trägt sich mit Name und eigener PIN ein. <b>Zu:</b> Inhalte sehen nur Angemeldete, Orga und Admins, alle anderen „Einloggen“/„Teilnehmen“. Eine PIN brauchen dann nur Helfer und Gäste, die du dort mit „Person anlegen“ einträgst. '
                                           'Wer den Zugang verliert (storniert, gelöscht), fliegt auch aus der Live-Verbindung. Kalender-Links einzelner Partien gehen ohne Anmeldung.'),
         ('Jemand ohne Handy', 'Am Tisch Zahnrad › „Mitspieler verwalten“ › aus der Liste wählen. Nicht in der Liste: erst „Person anlegen“.'),
-        ('Falscher Name, Doppeleintrag', '<b>Personen &amp; PINs</b> › Person › „Name ändern“ bzw. „Person löschen“ (Tische der Person bleiben).'),
+        ('Falscher Name, Doppeleintrag', '<b>Personen &amp; PINs</b> › Person › „Name ändern“ bzw. „Person löschen“ (Tische der Person bleiben, der Name dann als Gastgeber auch).'),
+        ('„Server überlastet“ oder „Tageslimit erreicht“', '<b>Überlastet:</b> kurz warten, meist versucht es die Seite selbst noch einmal. <b>Tageslimit:</b> Grenze des kostenlosen Cloudflare-Tarifs. '
+                                       'Bis zur angezeigten Uhrzeit geht nichts mehr, gespeichert bleibt alles. Ohne diese Tagesgrenze: kostenpflichtiger Tarif „Workers Paid“ bei Cloudflare.'),
         ('Mail geht nicht raus', '<b>Einstellungen › E-Mail-Versand</b>: Testmail schicken – die Meldung sagt, was fehlt. Beim Google-Skript: Code kopieren, im Skript ersetzen, als neue Version bereitstellen, <b>„Verbindung prüfen“</b>. Wartende Mails gehen danach von selbst raus, über der Tagesgrenze am nächsten Tag.'),
         ('Eigenes Passwort vergessen', 'Ein anderer Admin bzw. der Haupt-Admin hilft (neuer Einladungslink). Der Haupt-Admin selbst nutzt '
                                        'Startseite › Admin › „Passwort vergessen?“ mit dem Einrichtungscode. Beides beendet auch die Sperre nach Fehlversuchen.'),
         ('Handy mit Authenticator weg', 'Bei der Anmeldung den <b>Wiederherstellungscode</b> statt des App-Codes eingeben, danach Zwei-Faktor neu einrichten.'),
         ('Zahlen vom Vorjahr?', 'Startseite › Einstellungen › <b>Kennzahlen</b> (gesichert, mit Vergleich) und <b>Gewinn &amp; Verlust</b> (Einnahmen und Ausgaben je Jahr).'),
         ('Fehler gefunden, Wunsch?', '<b>Admin › „Bug melden / Wunsch“</b> – möglichst genau beschreiben (was, wo, welches Gerät). Mit E-Mail-Adresse bekommst du direkt eine Antwort.'),
-    ], lw=52 * mm)
+    ], lw=44 * mm)
 
     y = box(y, 'Sicherheit – bitte immer beachten',
             'Admin-Passwort, Wiederherstellungscode und <b>Orga-Links</b> sind Schlüssel: nie in Gruppen-Chats posten, nicht weitergeben. '

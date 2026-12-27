@@ -10,7 +10,7 @@ Alle Befehle im Projektverzeichnis ausführen.
 | API | `src/` – Worker für `/api/*` und die Con-Seiten unter `/c/…`. Kern direkt in `src/` (Cons, Admins, Mail, Rechte, Modulsystem), je Modul ein Ordner `src/module/<modul>/` (pinnwand, chat, spiele, spielpartner, flohmarkt, statistik, anmeldung, konten, einladungen, rundmail, rechnung, ausgaben, essen, selbstversorger, rezepte, protokoll); Demo-Modus in `src/demo/` |
 | Pinnwand-Skript | Quellen in `client/pinnwand/`: **Kern** (`00-kern.js`, `50-plan.js`, `60-raeume.js`, `90-start.js` → `public/pinnwand.js`) und **Module mit fester Schnittstelle** (`modul-chat.js`, `modul-statistik.js`, `modul-essen.js`, `modul-spiele.js`, `modul-spielpartner.js` → je `public/pinnwand-<modul>.js`). Ein Modul meldet sich mit `PinnwandModul.registrieren(id, ctx => ({…}))` an und sieht nur `ctx` (Werkzeuge, Schnittstelle, lesender Zustand, Aktionen); der Kern ruft es nur über die gemeldeten Funktionen auf. Der Kern lädt Module erst nach bestätigtem Zugang und nur, wenn sie an sind. `npm run build:pinnwand` baut, `npm run check:js` prüft Aktualität, Syntax und unbekannte Namen. |
 | Datenbank | D1, Schema in `migrations/` |
-| Live-Verbindung je Con | Durable Object `ConHub` (`src/module/pinnwand/hub.ts`, ab Phase 4) |
+| Live-Verbindung je Con | Durable Object `ConHub` (`src/module/pinnwand/hub.ts`, ab Phase 4). Merkt sich außerdem die fertig zusammengestellte Pinnwand je Stand (`cons.rev`) im Arbeitsspeicher; jede Änderung daran zählt `rev` mit `bump` oder `runBump` hoch |
 
 ## Aushang und Orga-Hinweise drucken
 

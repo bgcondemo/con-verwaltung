@@ -7,7 +7,7 @@ let hauptToken = ''; // die Test-Instanz gilt für beide Prüfungen
 const ID = '00000000-0000-4000-8000-000000000000', REG = 'orga/anmeldung/reg/' + ID, RE = 'orga/rechnungen/' + ID;
 const NUR_ADMIN = ['GET orga/anmeldung/kontoabgleich', 'GET orga/datenschutz', 'GET orga/kennzahlen', 'GET orga/keys', 'GET orga/ausgaben', 'POST orga/ausgaben', 'POST orga/ausgaben/bezahlen', 'POST orga/ausgaben/stornieren',
   'POST orga/anmeldung/entscheiden', 'POST orga/anmeldung/warteliste', 'POST orga/datenschutz/anmeldungen', 'POST orga/datenschutz/automatik', 'POST orga/datenschutz/nachrichten', 'POST orga/datenschutz/pinnwand',
-  'POST orga/datenschutz/sensibel', 'POST orga/einladungen', 'POST orga/kennzahlen', 'POST orga/keys', 'POST orga/keys/delete', 'POST orga/keys/show', 'POST orga/kueche/allergie-loeschen', 'POST orga/kueche/zaehlung', 'GET orga/kueche/links', 'POST orga/kueche/links', 'POST orga/kueche/links/show', 'POST orga/kueche/links/delete', 'POST orga/module',
+  'POST orga/datenschutz/sensibel', 'POST orga/einladungen', 'POST orga/kennzahlen', 'POST orga/keys', 'POST orga/keys/delete', 'POST orga/keys/show', 'POST orga/kueche/allergie', 'POST orga/kueche/allergie-loeschen', 'POST orga/kueche/zaehlung', 'GET orga/kueche/links', 'POST orga/kueche/links', 'POST orga/kueche/links/show', 'POST orga/kueche/links/delete', 'POST orga/module',
   'POST orga/rechnungen/aussteller', 'POST orga/rezeptsammlung/loeschen', 'POST orga/rezeptsammlung/zuruecksetzen', 'POST orga/textbausteine/loeschen', 'POST orga/vorlage',
   // Vorplanung: Einrichten, Preise, Rechnungen, Einladungen – die Orga hilft nur vor Ort
   'GET orga/einladungen', 'POST orga/einladungen/senden', 'POST orga/einladungen/manuell', 'POST orga/einladungen/vorschau', 'GET orga/rechnungen', 'POST orga/rechnungen/einstellungen', 'POST orga/rechnungen/vorschau', 'POST orga/rechnungen/erstellen',
@@ -16,8 +16,8 @@ const NUR_ADMIN = ['GET orga/anmeldung/kontoabgleich', 'GET orga/datenschutz', '
   'POST ' + REG + '/auskunft/senden', 'POST ' + REG + '/buchung', 'POST ' + REG + '/buchung/vorschau', 'POST ' + REG + '/eingang'];
 const AUCH_ORGA = ['GET orga/anmeldung', 'GET orga/anmeldung/liste', 'GET orga/anmeldung/csv', 'GET orga/people', 'GET orga/kueche', 'GET orga/rundmail', 'POST orga/messages', 'POST orga/programm',
   'POST orga/rooms', 'POST orga/mealpolls', 'POST orga/people/create', 'POST orga/qr', 'POST ' + REG, 'POST ' + REG + '/delete'];
-const NUR_HAUPTADMIN = ['GET admin/sicherung/datei', 'POST admin/admins/add', 'POST admin/admins/delete', 'POST admin/admins/relink', 'POST admin/sicherung/hochladen', 'POST admin/sicherung/monatlich', 'POST admin/sicherung/loeschen', 'POST admin/sicherung/zurueck'];
-const AUCH_ADMIN = ['GET admin/admins', 'GET admin/sicherung', 'GET admin/konten', 'GET admin/guv', 'GET admin/euer', 'GET admin/finanzamt', 'GET admin/mail', 'GET admin/stoerungen', 'GET admin/leistung', 'GET admin/impressum', 'POST cons', 'POST cons/status', 'POST cons/delete'];
+const NUR_HAUPTADMIN = ['GET admin/sicherung/datei', 'POST admin/admins/add', 'POST admin/admins/delete', 'POST admin/admins/relink', 'POST admin/sicherung/hochladen', 'POST admin/sicherung/monatlich', 'POST admin/sicherung/loeschen', 'POST admin/sicherung/zurueck', 'POST admin/verbrauch'];
+const AUCH_ADMIN = ['GET admin/admins', 'GET admin/sicherung', 'GET admin/konten', 'GET admin/guv', 'GET admin/euer', 'GET admin/finanzamt', 'GET admin/mail', 'GET admin/stoerungen', 'GET admin/leistung', 'GET admin/verbrauch', 'GET admin/impressum', 'POST cons', 'POST cons/status', 'POST cons/delete'];
 
 it('Rechte: Gast, Orga-Link, Admin und Haupt-Admin kommen genau an ihre Schnittstellen', async () => {
   const haupt = hauptToken = await con();

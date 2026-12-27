@@ -5,6 +5,7 @@ import { rateText, taxOn } from './steuer.js';
 import { landOf } from './laender.js';
 import { nameList, roomName, roomSplitText } from './zimmerwunsch.js';
 import { T, tf, pluralT } from './verwaltung-i18n.js';
+import { flag, gapText, unflagAll } from './pflichtfelder.js';
 const $ = id => document.getElementById(id);
 /** Vorschau: echte Seite, nichts wird gesendet. #vorschau (aus der Verwaltung) zeigt die Texte des Entwurfs, #vorschau-con (aus der Leiste) die gespeicherten. */
 const inPreview = () => /^#vorschau(-con)?$/.test(location.hash), PREVIEW = inPreview(), SAVED = location.hash === '#vorschau-con';
@@ -551,7 +552,10 @@ function gapsOf(f, edit, consentBox, inviteEl) {
   if (form.inviteOk !== true && form.inviteOk !== false) add('Einladungen zu künftigen Cons (Ja oder Nein)', inviteEl);
   return out;
 }
+/** Fehlende Angaben am Feld selbst zeigen (public/pflichtfelder.js). Verschwindet, sobald dort etwas eingegeben wird. */
+const markGaps = gaps => { unflagAll(); for (const g of gaps) flag(g.at, gapText(g.at)); };
 function showGaps(box, gaps) {
+  markGaps(gaps);
   const jump = g => { if (g.step !== step) goStep(g.step, { stay: true }); g.at.focus({ preventScroll: true }); g.at.scrollIntoView({ block: 'center' }); };
   box.replaceChildren(el('b', { text: gaps.length === 1 ? 'Es fehlt noch eine Angabe:' : 'Es fehlen noch ' + gaps.length + ' Angaben:' }),
     el('ul', { class: 'gaps' }, gaps.map(g => el('li', null, el('a', { href: '#', onclick: e => { e.preventDefault(); jump(g); } }, g.msg)))));
@@ -575,7 +579,7 @@ function formEl(edit) {
   const draftHelp = !edit ? el('p', { class: 'help', text: 'Namen, E-Mail, Tage, Zimmer und Verpflegung merkt sich dieses Gerät bis zum Absenden (höchstens bis zum Ende der Con) – nie Tarif, Ernährung, Allergien oder Geschlecht.' }) : null;
   /** „Weiter“: erst prüfen, was in diesem Schritt fehlt */
   const next = () => {
-    err.textContent = '';
+    err.textContent = ''; unflagAll();
     const gaps = gapsOf(f, edit, consentBox, inviteRadios[0]).filter(g => g.step === step);
     if (gaps.length) return showGaps(err, gaps);
     const wg = !edit && step === 2 ? waitGap() : '';
@@ -585,9 +589,9 @@ function formEl(edit) {
   const back = () => { const p = stepsOf(f).filter(n => n < step).pop() || 1; if (history.state && history.state.regStep === step) history.back(); else goStep(p); };
   const f = el('form', { class: 'reg-form', novalidate: true, oninput: () => { if (!edit && !PREVIEW) draft.save(); }, onchange: () => { if (!edit && !PREVIEW) draft.save(); }, onsubmit: async e => {
     e.preventDefault(); if (step < 4) return next(); // Eingabetaste in einem früheren Schritt
-    err.textContent = ''; askErr.textContent = '';
+    err.textContent = ''; askErr.textContent = ''; unflagAll();
     // Fehlende Angabe unten im Formular: Hinweis direkt dort, hinscrollen und das Feld fokussieren (nicht oben, außer Sicht)
-    const missing = (msg, at) => { askErr.textContent = msg; at.focus({ preventScroll: true }); askErr.scrollIntoView({ block: 'center' }); };
+    const missing = (msg, at) => { askErr.textContent = msg; markGaps([{ at, msg }]); at.focus({ preventScroll: true }); askErr.scrollIntoView({ block: 'center' }); };
     // Fehlt mehr als eine Angabe: oben eine Liste mit Sprungmarken; fehlt nur eine, wie bisher direkt beim Feld
     const gaps = gapsOf(f, edit, consentBox, inviteRadios[0]);
     if (gaps.length > 1 || (gaps.length && gaps[0].step !== step)) return showGaps(err, gaps);

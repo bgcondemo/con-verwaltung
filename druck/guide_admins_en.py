@@ -283,7 +283,7 @@ def build():
     ])
     y = B.breit(y, 'kueche', 'Food › Kitchen: the numbers per meal at the top, below them allergies and diets with their days.', 112 * mm)
     y = bullets(y, [
-        '<b>Link for the kitchen</b> (Food › Kitchen, admins only): gives the kitchen its own page with people per meal, allergies, dishes, cooking plan and shopping list – without signing in, for viewing and printing only. When creating it you choose <b>“Without names”</b> (numbers and the wording of the allergies, usually enough) or <b>“With names”</b> (also who has which allergy – this is health data). You can revoke the link at any time; after the end of the con it shows nothing any more by itself.',
+        '<b>Link for the kitchen</b> (Food › Kitchen, admins only): gives the kitchen its own page with people per meal, allergies, dishes, cooking plan and shopping list – without signing in, for viewing and printing only. When creating it you choose <b>“Without names”</b> (numbers and the wording of the allergies, usually enough) or <b>“With names”</b> (also who has which allergy – this is health data). If someone wrote a name into their note, the version without names shows “[Name]” or “[hidden – ask the organisers]” – look up what is meant in your own kitchen view. Contact details are hidden too. <b>Look through it briefly before passing it on:</b> “How the allergy details look without names” shows the wording; the app does not recognise nicknames, typos or other people’s names. With <b>“Change”</b> admins correct an entry there, under “More” or in the registration. You can revoke the link at any time; after the end of the con it shows nothing any more by itself.',
         '<b>Export &amp; print</b>: participant list (with boxes for arrival and key), name badges (name and/or nickname, optionally large), CSV for Excel. In <b>Registrations</b> and <b>Arrival</b> the figures at the top filter the list with a click (e.g. overnight stay, allergy). In long lists the less common buttons are behind <b>“More”</b>.',
         'Print <b>Notice &amp; organiser notes</b>: a notice with a QR code to the board for the venue (always one page, showing only what the con uses), organiser notes for helpers (optionally with the QR code of an organiser link).',
         'If you print the organiser notes with a QR code, the app creates an organiser link for it, a new one each time you open them. The list says that it belongs to a printout: if you block it, the QR code on the sheet stops working.',
@@ -351,10 +351,12 @@ def build():
     y = bullets(y, [
         '<b>Backups</b> (Settings › System): a backup is made every night, the last 7 days are kept. If you like, the main admin can also switch on one <b>backup per month</b>, kept for 6 months. The app updates the privacy notices for you and lists any you wrote yourselves. If you delete data after the con, all older backups are removed. All of them are stored in the same database – so download one now and then, above all before an update and right before the con. Only the main admin can download and restore. Before restoring you see what would be lost. Room plan pictures, invoice PDFs and receipts are not included.',
     ])
-    y = B.breit(y, 'sicherung', 'Settings › Backups: back up by hand, download, restore.', 82 * mm)
+    y = B.breit(y, 'sicherung', 'Settings › Backups: back up by hand, download, restore.', 62 * mm)
     y = bullets(y, [
         '<b>Problems</b> (Settings › System): if the page crashes for someone or an automatic task fails, it is listed there and in the overview, without personal data.',
+        '<b>Usage</b> (Settings › System): shows how much has been used at Cloudflare, plus the last 7 days and the size of the database. The app recognises your plan: the free plan counts per day, “Workers Paid” per billing month. The main admin sets it up once: tap “Create the token at Cloudflare”, confirm there, copy the token and paste it. It may only read statistics and billing data.',
     ])
+    y = B.breit(y, 'verbrauch', 'Settings › Usage: what has been used today (sample figures).', 54 * mm)
 
     # ---------- Updates ----------
     y = updates(y, B, heading, text, step, box)
@@ -362,9 +364,8 @@ def build():
     # ---------- Frequently asked questions ----------
     y = heading(y, 'Frequently asked questions', 145 * mm)
     y = table(y, [
-        ('Someone has no access email', 'Participants › Registrations › open the registration › <b>“Send access again”</b>. Without email sending the button shows '
-                                        'the links to pass on. Ask them to check their spam folder. Companions get it directly if their email address is entered (add it later with “Edit”), otherwise it is in the email to the person who registered. '
-                                        'If the list shows <b>“Check email”</b> in red, the address was rejected: correct it and the access is sent automatically.'),
+        ('Someone has no access email', 'Participants › Registrations › open the registration › <b>“Send access again”</b>. Without email sending the button shows the links to pass on. '
+                                        'Companions: at their own address, otherwise in the email to the person who registered. Red <b>“Check email”</b>: address rejected, change it under “Edit”; the access is then sent automatically.'),
         ('Sign-in link lost or expired', 'Tap the expired link anyway, or choose “Email me a sign-in link” when signing in on the board. A week before the con a fresh one is sent automatically. Otherwise '
                                               '<b>Settings › Participant accounts</b> › reset access.'),
         ('A menu item is missing?', 'Its module may be switched off: <b>Con › Modules</b>. Otherwise <b>“Jump to …”</b> at the top of the menu finds every section.'),
@@ -374,14 +375,16 @@ def build():
                                               'registration), always closed or always open. <b>Open:</b> everyone adds themselves with a name and their own PIN. <b>Closed:</b> only signed-in people, organisers and admins see the content, everyone else gets “Sign in”/“Take part”. Only helpers and guests without a registration then need a PIN; add them there with “Create person”. '
                                               'Anyone who loses access (cancelled, deleted) is also dropped from the live connection. Calendar links of individual games work without signing in.'),
         ('Someone without a phone', 'At the table cog › “Manage players” › choose from the list. Not in the list: first “Create person”.'),
-        ('Wrong name, duplicate', '<b>People &amp; PINs</b> › person › “Change name” or “Delete person” (the person\'s tables remain).'),
+        ('Wrong name, duplicate', '<b>People &amp; PINs</b> › person › “Change name” or “Delete person” (the person\'s tables remain, and so does the name as their host).'),
+        ('“Servers overloaded” or “limit for today”', '<b>Overloaded:</b> wait a moment; usually the page tries again by itself. <b>Limit for today:</b> set by Cloudflare\'s free plan. '
+                                       'Nothing works until the time shown, but everything saved is kept. Without this daily limit: Cloudflare\'s paid plan “Workers Paid”.'),
         ('Email doesn\'t go out', '<b>Settings › Email sending</b>: send a test email – the message says what is missing. Google script: copy the code, replace it in the script, deploy it as a new version, <b>“Check connection”</b>. Waiting emails then go out by themselves, above the daily limit the next day.'),
         ('Forgot your own password', 'Another admin or the main admin helps (new invitation link). The main admin uses '
-                                     'Start page › Admin › “Forgot password?” with the setup code. Both also lift the block after too many failed attempts (otherwise it ends after an hour at most).'),
+                                     'Start page › Admin › “Forgot password?” with the setup code. Both also lift the block after too many failed attempts.'),
         ('Phone with authenticator gone', 'When signing in, enter the <b>recovery code</b> instead of the app code, then set up two-factor again.'),
         ('Figures from last year?', 'Start page › Settings › <b>Figures</b> – saved before deleting, numbers only, with comparison and CSV. Income and expenses per year: <b>Profit &amp; loss</b>.'),
         ('Found a bug, have a wish?', '<b>Admin › “Report bug / wish”</b> – describe it as precisely as possible (what, where, which device). Add your email address to get a direct reply.'),
-    ], lw=52 * mm)
+    ], lw=44 * mm)
 
     y = box(y, 'Security – please always keep in mind',
             'Admin password, recovery code and <b>organiser links</b> are keys: never post them in group chats, don\'t pass them on. '

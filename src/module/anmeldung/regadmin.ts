@@ -13,7 +13,7 @@ import { deleteCookStmt } from '../selbstversorger/cooking';
 import { mailCfg as mailReady } from '../../mail';
 import { ApiError, json, readBody } from '../../http';
 import { type ConRow, bump, range, requireDecider, requireOrga, settingsOf, DECIDE_ADMIN_MSG, PRICE_ADMIN_MSG, reauthLive } from '../../con';
-import { multiline, nameKey } from '../../rules';
+import { line, multiline, nameKey } from '../../rules';
 import { randomToken, sha256Hex } from '../../crypto';
 import { mailBudget, mailCfg, sendWithImage } from '../../mail';
 import { mealPlanOf } from '../essen/plan';
@@ -328,6 +328,7 @@ export async function regDelete(req: Request, env: Env, con: ConRow, id: string)
       ...guard, await trashStmt(env, con, reg.id, label, who.admin ? 'Admin' : 'Orga'), keepPaymentsStmt(env, con.id, reg.id), ...revokeAccessStmts(env, reg.id), deleteCookStmt(env, con.id, reg.id),
       env.DB.prepare('DELETE FROM registrants WHERE registration_id = ?').bind(reg.id),
       env.DB.prepare('DELETE FROM registrations WHERE id = ?').bind(reg.id),
+      bump(env, con.id), // Kocheinträge verschwinden von der Pinnwand
     ]);
   });
   await reauthLive(env, [con.id]);
@@ -781,6 +782,18 @@ export async function deleteAllergy(req: Request, env: Env, con: ConRow) {
   }
   return json({ ok: true });
 }
+/** Admin: eine Allergie-Angabe berichtigen (falsch geschrieben, falsch erkannt, Name darin). was: der Text, den der Admin vor sich hatte – eine neuere Angabe der Person wird nie überschrieben. */
+export async function changeAllergy(req: Request, env: Env, con: ConRow) {
+  if (!(await requireOrga(req, env, con)).admin) fail(403, 'Allergie-Angaben ändert nur ein Admin.');
+  const b = await readBody(req), id = String(b.id ?? ''), poll = b.kind === 'poll', was = String(b.was ?? '').trim();
+  const text = poll ? line(b.text, 120, 'die Allergie-Angabe', false) : multiline(b.text, 300);
+  if (!text) fail(400, 'Bitte die Allergie-Angabe eingeben. Zum Entfernen gibt es „Löschen“.');
+  const r = poll
+    ? await env.DB.prepare('UPDATE meal_entries SET note = ? WHERE poll_id = ? AND person_id = ? AND TRIM(note) = ? AND poll_id IN (SELECT id FROM meal_polls WHERE con_id = ?)').bind(text, String(b.poll ?? ''), id, was, con.id).run()
+    : await env.DB.prepare('UPDATE registrants SET allergies = ? WHERE id = ? AND TRIM(allergies) = ?').bind(text, (await perRow(env, con, id)).id, was).run();
+  if (!r.meta.changes) fail(409, 'Diese Angabe wurde inzwischen geändert oder gelöscht. Bitte neu laden.');
+  return json({ ok: true });
+}
 export const GENDER: Record<string, string> = { m: 'männlich', w: 'weiblich', d: 'divers' }, SMOKER: Record<string, string> = { nein: 'Nichtraucher', ja: 'Raucher' };
 /** Orga: Geschlecht, Rauchen und Tarif einer Person nachtragen oder ändern (z. B. bei älteren Anmeldungen ohne Angabe).
  *  Ein anderer Tarif rechnet den Betrag der Anmeldung neu (wie beim Ändern durch die Person) – außer bei von Hand festgelegtem Betrag; Helfer zahlen weiter nichts. */
@@ -862,9 +875,9 @@ export async function setKitchenCount(req: Request, env: Env, con: ConRow) {
 /** Orga: Zählung für die Küche. */
 export async function kitchen(req: Request, env: Env, con: ConRow) {
   await requireOrga(req, env, con);
-  const d = await kitchenData(env, con, await langOf(req, env));
-  // plain: Wortlaut mit verdeckten Namen, für den Ausdruck ohne Namen
-  return json({ ...d, allergies: d.allergies.map(({ words, ...a }) => ({ ...a, plain: hideNames(a.text, words) as string })) });
+  const lang = await langOf(req, env), d = await kitchenData(env, con, lang);
+  // plain: Wortlaut mit verdeckten Namen und Kontaktdaten, für den Ausdruck ohne Namen und zur Kontrolle vor dem Weitergeben
+  return json({ ...d, allergies: d.allergies.map(({ words, ...a }) => ({ ...a, plain: hideNames(a.text, words, t('[verdeckt – bei der Orga nachfragen]', lang), t('[Kontakt]', lang)) as string })) });
 }
 /** Zählung aus der Anmeldung (bestätigt, mit Essen) plus aktive Essensabfragen, ohne doppelt zu zählen. words: Namen der Person, um sie im Freitext zu verdecken. */
 export async function kitchenData(env: Env, con: ConRow, lang: Lang) {
@@ -942,7 +955,7 @@ export async function kitchenData(env: Env, con: ConRow, lang: Lang) {
   }
   const { results: notes } = await env.DB.prepare(`SELECT p.name, e.note, e.poll_id, e.person_id FROM meal_entries e JOIN meal_polls m ON m.id = e.poll_id JOIN people p ON p.id = e.person_id
      WHERE m.con_id = ? AND m.active = 1 AND trim(e.note) != ''`).bind(con.id).all<{ name: string; note: string; poll_id: string; person_id: string }>();
-  for (const n of notes) if (!noAllergy(n.note)) allergies.push({ who: n.person_id, eats: eaters.has(n.person_id), words: n.name.split(/\s+/), when: pollDays(n.person_id, n.poll_id), name: n.name, text: n.note.trim(), info: t('Hinweis aus der Essensabfrage', lang), ref: { kind: 'poll', id: n.person_id, poll: n.poll_id } });
+  for (const n of notes) if (!noAllergy(n.note)) allergies.push({ who: n.person_id, eats: eaters.has(n.person_id), words: n.name.split(/[\s-]+/), when: pollDays(n.person_id, n.poll_id), name: n.name, text: n.note.trim(), info: t('Hinweis aus der Essensabfrage', lang), ref: { kind: 'poll', id: n.person_id, poll: n.poll_id } });
   allergies.sort((a, b) => a.name.localeCompare(b.name, 'de'));
   // Vegetarisch / vegan mit Namen (Anmeldung mit Essen und aktive Essensabfragen), damit die Küche weiß, für wen
   const diets: { who: string; name: string; diet: 'veg' | 'vegan'; info: string; when?: string }[] = [];

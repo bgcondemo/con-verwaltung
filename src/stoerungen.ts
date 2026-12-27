@@ -1,5 +1,5 @@
 import type { Env } from './env';
-import { ApiError, json, readBody } from './http';
+import { ApiError, dbBusy, json, readBody } from './http';
 import { sha256Hex } from './crypto';
 import { clientIp, takeTry } from './lock';
 import pkg from '../package.json';
@@ -24,7 +24,7 @@ export const cleanPath = (p: string) => p.replace(/^\/api\//, '').replace(/^c\/[
 
 export async function report(env: Env, kind: Kind, place: string, error: unknown, device = '', version = VERSION, now = Date.now()) {
   try {
-    const msg = cleanMessage(error instanceof Error ? (error.name && error.name !== 'Error' ? error.name + ': ' : '') + error.message : error) || 'Unbekannter Fehler';
+    const msg = dbBusy(error) ? 'Die Datenbank war kurz überlastet, weil sehr viel auf einmal gespeichert oder geladen wurde. Betroffene konnten es gleich noch einmal versuchen.' : cleanMessage(error instanceof Error ? (error.name && error.name !== 'Error' ? error.name + ': ' : '') + error.message : error) || 'Unbekannter Fehler';
     const where = place.slice(0, 120), id = (await sha256Hex(kind + '|' + where + '|' + msg)).slice(0, 24);
     await env.DB.prepare(`INSERT INTO incidents (id, kind, place, message, version, device, n, first_ms, last_ms)
       SELECT ?1, ?2, ?3, ?4, ?5, ?6, 1, ?7, ?7 WHERE EXISTS (SELECT 1 FROM incidents WHERE id = ?1) OR (SELECT COUNT(*) FROM incidents) < ${MAX_ROWS}

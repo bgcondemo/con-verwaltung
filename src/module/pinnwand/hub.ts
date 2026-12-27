@@ -5,7 +5,7 @@ import { type PushMsg, type PushSub, pushSubs } from './push';
 import { type ConRow, authViewer, boardClosed } from '../../con';
 import { sha256Hex } from '../../crypto';
 import { TURBO_SQL, turboLeft } from '../../turbo';
-import { buildBoard } from './board';
+import { type BoardPart, boardText, buildPart, partFits } from './board';
 import { REMINDER_BATCH, dueReminders, nextReminderMs, sendReminder } from './benachrichtigungen';
 
 const PUSH_BATCH = 40; // Free-Plan: höchstens 50 Unteranfragen je Aufruf – größere Mengen in Portionen per Alarm
@@ -67,7 +67,7 @@ export class ConHub extends DurableObject<Env> {
       this.turbo = turboLeft(con.turbo_until) > 0;
       const closed = await boardClosed(this.env, con), bare = JSON.stringify({ rev: con.rev });
       let msg = bare;
-      try { const b = JSON.stringify({ rev: con.rev, board: await buildBoard(this.env, con) }); if (b.length < 900_000) msg = b; }
+      try { const b = '{"rev":' + con.rev + ',"board":' + await boardText(this.env, con, await this.part(con)) + '}'; if (b.length < 900_000) msg = b; }
       catch (e) { taskFailed(this.env, 'Live-Daten der Pinnwand', e); } // die Geräte holen den Stand dann selbst
       // Geschlossene Pinnwand: volle Daten nur an berechtigte Geräte; wer vorher schon da war, bekommt „neu laden“ (→ Zugangsseite)
       for (const ws of all) {
@@ -78,6 +78,26 @@ export class ConHub extends DurableObject<Env> {
     } catch (e) { taskFailed(this.env, 'Live-Daten der Pinnwand', e); }
     finally { this.sending = false; }
     await this.next(); // während des Zusammenstellens kam noch etwas dazu
+  }
+  /* ---------- Pinnwand je Stand nur einmal zusammenstellen ---------- */
+  private last: BoardPart | null = null; // nur Arbeitsspeicher (siehe board.ts)
+  private building: { rev: number; done: Promise<BoardPart> } | null = null;
+  /** Für den Abruf: der Teil der Pinnwand, der mindestens auf diesem Stand ist. */
+  async boardPart(conId: string, rev: number): Promise<BoardPart> {
+    const last = this.last as BoardPart | null;
+    if (partFits(last, conId, rev)) return last;
+    const con = await this.env.DB.prepare('SELECT * FROM cons WHERE id = ?').bind(conId).first<ConRow>();
+    if (!con) throw new Error('Con nicht gefunden');
+    return this.part(con);
+  }
+  private async part(con: ConRow): Promise<BoardPart> {
+    const last = this.last as BoardPart | null;
+    if (partFits(last, con.id, con.rev)) return last;
+    if (this.building && this.building.rev >= con.rev) return this.building.done; // viele gleichzeitig: alle warten auf denselben
+    const job = { rev: con.rev, done: buildPart(this.env, con) };
+    this.building = job;
+    try { const p = await job.done; if ((this.last?.rev ?? 0) <= p.rev) this.last = p; return p; }
+    finally { if (this.building === job) this.building = null; }
   }
   /** Zugang beendet (Storno, gelöscht): alle Geräte neu verbinden lassen – dabei wird die Berechtigung neu geprüft. */
   async reauth(): Promise<number> {

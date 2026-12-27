@@ -1,4 +1,5 @@
 import type { Env } from '../../env';
+import { onceId } from '../../folge';
 import { ApiError, json, readBody } from '../../http';
 import { type ConRow, bump, orgaOf, personOf } from '../../con';
 import { line, multiline, nameKey } from '../../rules';
@@ -37,15 +38,17 @@ export async function listMarket(_req: Request, env: Env, con: ConRow) {
 }
 
 export async function addItem(req: Request, env: Env, con: ConRow) {
-  const p = (await personOf(req, env, con))!, x = itemInput(await readBody(req));
+  const p = (await personOf(req, env, con))!, b = await readBody(req), x = itemInput(b);
+  const id = await onceId(b.once, con.id, p.id), known = () => env.DB.prepare('SELECT 1 AS ok FROM market_items WHERE id = ? AND con_id = ? AND seller_id = ?').bind(id, con.id, p.id).first();
+  if (b.once && await known()) return json({ ok: true, id }); // derselbe Vorgang noch einmal: nichts doppelt anlegen
   const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM market_items WHERE con_id = ? AND seller_id = ?').bind(con.id, p.id).first<{ n: number }>();
   if ((n?.n || 0) >= MAX_ITEMS) fail(409, 'Du hast schon ' + MAX_ITEMS + ' Angebote eingestellt.');
-  const id = crypto.randomUUID(), now = Date.now();
-  await env.DB.batch([
+  const now = Date.now();
+  try { await env.DB.batch([
     env.DB.prepare('INSERT INTO market_items (id, con_id, seller_id, title, price, condition, note, status, created_ms, updated_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .bind(id, con.id, p.id, x.title, x.price, x.condition, x.note, 'available', now, now),
     bump(env, con.id),
-  ]);
+  ]); } catch (e) { if (!(b.once && /UNIQUE.*market_items\.id/i.test(String((e as Error)?.message)) && await known())) throw e; }
   return json({ ok: true, id }, 201);
 }
 

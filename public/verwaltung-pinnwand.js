@@ -15,6 +15,7 @@ import { conProblems, needField } from './pruefregeln.js';
 import { mehr } from './verwaltung-mehr.js';
 import { combos, groupAllergies, persons } from './allergiegruppen.js';
 import { kitchenKit } from './kueche-teile.js';
+import { changeAllergy } from './allergie-aendern.js';
 import { T, tf, pluralT, tH, raw, htmlLang, printBar, pageFootCss, clk } from './verwaltung-i18n.js';
 
 export function pinSections(k) {
@@ -404,9 +405,9 @@ export function pinSections(k) {
       const del = btn(T('Person löschen'), 'btn-danger btn-sm', () => busy(del, async () => {
         const what = [p.games ? plural(p.games, 'Partie', 'Partien') : '', p.waiting ? plural(p.waiting, 'Warteliste', 'Wartelisten') : ''].filter(Boolean).join(' ' + T('und') + ' ');
         const txt = (what ? tf('„{*}“ wird aus {*} ausgetragen. Freie Plätze rücken von der Warteliste nach.', p.name, what) : tf('„{*}“ wird gelöscht.', p.name)) +
-          (p.hosting ? '\n\n' + tf('{*} bestehen. Deshalb bleibt der Name als Gastgeber „ohne Handy“ in der Liste stehen, bis du diese Tische löschst.', plural(p.hosting, 'eröffneter Tisch bleibt', 'eröffnete Tische bleiben')) : '') + '\n\n' + (p.hosting ? '' : T('Der Name ist danach wieder frei.') + ' ') + T('Das lässt sich nicht rückgängig machen.');
+          (p.hosting ? '\n\n' + tf('{*} bestehen. Deshalb bleibt der Name als Gastgeber „ohne Handy“ in der Liste stehen. Soll er ganz verschwinden: erst auf der Pinnwand löschen, was die Person eröffnet hat, dann hier noch einmal die Person.', plural(p.hosting, 'eröffneter Tisch bleibt', 'eröffnete Tische bleiben')) : '') + '\n\n' + (p.hosting ? '' : T('Der Name ist danach wieder frei.') + ' ') + T('Das lässt sich nicht rückgängig machen.');
         if (!confirm(tf('„{*}“ löschen?\n\n{*}', p.name, txt))) return;
-        await api('orga/people/' + p.id + '/delete', {}); personOpen = ''; await afterPeople(tf('„{*}“ gelöscht.', p.name));
+        await api('orga/people/' + p.id + '/delete', {}); personOpen = ''; await afterPeople(p.hosting ? tf('„{*}“ ausgetragen. Der Name bleibt als Gastgeber in der Liste.', p.name) : tf('„{*}“ gelöscht.', p.name));
       }));
       return el('div', { class: 'type' }, head, el('div', { class: 'type-f' },
         full ? el('div', { class: 'cols' }, field(T('Vorname'), fn), field(T('Nachname'), ln)) : null,
@@ -952,6 +953,8 @@ export function pinSections(k) {
     if (!confirm(tf('Allergie-Angabe von „{*}“ löschen?\n\n„{*}“\n\nNur für offensichtlich falsche oder Spaß-Einträge – die Küche sieht sie danach nicht mehr.', x.name, x.text))) return;
     await busy(b, async () => { await api('orga/kueche/allergie-loeschen', x.ref); kitchenData = null; loadKitchen(); toast(T('Allergie-Angabe gelöscht.')); });
   }
+  /** Admin: Allergie-Angabe berichtigen; danach Küche neu laden. */
+  const editAllergy = x => k.isAdmin() && x.ref ? btn(T('Ändern'), 'btn-ghost btn-sm', () => changeAllergy({ el, api, popup: k.popup, toast, help }, x, () => { kitchenData = null; loadKitchen(); }), { 'aria-label': tf('Allergie-Angabe von {*} ändern', x.name) }) : null;
   const alOpen = new Set(), koOpen = new Map();
   /** Eine Zeile je Gruppe: Name und Anzahl; wer es ist und wann die Person mitisst, erst unter „Mehr“. */
   const groupRow = (id, title, n, at, items, own, also) => {
@@ -967,9 +970,9 @@ export function pinSections(k) {
     const gs = groupAllergies(a), cs = combos(gs);
     return el('div', { class: 'allergy-list', role: 'note' },
       el('h3', { text: alTitle(a) }),
-      el('ul', { class: 'al' }, gs.map(g => groupRow('al-' + g.key.replace(/[^\p{L}\d]+/gu, '-'), g.text || AL_NAMES[g.key], g.n, among(g.items), g.items.map(x => el('li', null,
+      el('ul', { class: 'al' }, gs.map(g => groupRow('al-' + g.key.replace(/[^\p{L}\d]/gu, x => '-' + x.codePointAt(0).toString(36) + '-'), g.text || AL_NAMES[g.key], g.n, among(g.items), g.items.map(x => el('li', null,
         el('span', null, whoWhen(x)[0], el('b', { translate: 'no', text: x.text }), whoWhen(x)[1]),
-        k.isAdmin() && x.ref ? btn(T('Löschen'), 'btn-ghost btn-sm danger-link', e => delAllergy(e.currentTarget, x)) : null)), !!g.text, alsoTxt(g, cs)))),
+        k.isAdmin() && x.ref ? el('span', { class: 'al-tools' }, editAllergy(x), btn(T('Löschen'), 'btn-ghost btn-sm danger-link', e => delAllergy(e.currentTarget, x))) : null)), !!g.text, alsoTxt(g, cs)))),
       el('p', { class: 'al-note', text: T('Zusammengefasst nach Stichworten. Entscheidend ist der genaue Wortlaut: Er steht unter „Mehr“ und auf beiden Ausdrucken.') }));
   }
   /** Essensplan: nur eine Zeile, wie viele Allergien und vegetarisch/vegan – die Listen mit Namen stehen in der Küche. */
@@ -997,11 +1000,18 @@ export function pinSections(k) {
     return el('div', { class: 'linkrow' }, f, btn(T('Kopieren'), 'btn-soft btn-sm', async () => { if (await window.CV.copy(link)) toast(T('Kopiert.')); else { f.select(); toast(T('Kopieren ging nicht – bitte von Hand markieren.'), 5000); } }),
       el('a', { class: 'btn btn-ghost btn-sm', href: link, target: '_blank', rel: 'noopener', text: T('Ansehen') }));
   }
+  /** Zur Kontrolle: die Angaben genau so, wie sie ohne Namen weitergegeben werden. Spitznamen und Tippfehler erkennt nur ein Mensch. */
+  function plainCheck(id, open) {
+    const l = (kitchenData && kitchenData.allergies || []).filter(x => x.plain !== undefined); if (!l.length) return null;
+    return el('details', { class: 'more', id, open: open ? true : null }, el('summary', { text: tf('So stehen die Allergie-Angaben ohne Namen da ({*})', l.length) }),
+      el('ul', { class: 'plain-list' }, l.map(x => el('li', null, el('span', { translate: 'no', text: x.plain }), editAllergy(x)))),
+      help(T('Bitte kurz durchsehen: Spitznamen, Tippfehler und Namen anderer Leute erkennt die App nicht. Was nicht hineingehört, berichtigen Admins hier mit „Ändern“.')));
+  }
   function linkCard() {
     if (!kLinks) { if (kErr) return failed(kErr, loadLinks); loadLinks(); return null; }
-    const over = Date.now() >= kLinks.endMs, label = input({ max: 40, value: kLabel, ph: T('z. B. Küche Jugendhof'), label: T('Bezeichnung') });
+    const over = Date.now() >= kLinks.endMs, check = plainCheck('k-plain', true), label = input({ max: 40, value: kLabel, ph: T('z. B. Küche Jugendhof'), label: T('Bezeichnung') });
     label.addEventListener('input', () => { kLabel = label.value; });
-    const pick = (v, t, sub) => el('label', { class: 'pick' }, el('input', { type: 'radio', name: 'k-names', checked: kNames === v ? true : null, onchange: () => { kNames = v; } }), el('span', null, el('b', { text: t }), el('small', { text: sub })));
+    const pick = (v, t, sub) => el('label', { class: 'pick' }, el('input', { type: 'radio', name: 'k-names', checked: kNames === v ? true : null, onchange: () => { kNames = v; const c = document.getElementById('k-check'); if (c) c.hidden = v; } }), el('span', null, el('b', { text: t }), el('small', { text: sub })));
     const make = btn(T('Küchen-Link erstellen'), 'btn-primary', () => busy(make, async () => {
       const r = await api('orga/kueche/links', { names: kNames, label: label.value.trim() });
       kLinks = r; kLabel = ''; kShown.set(r.links[r.links.length - 1].id, kUrl(r.key)); rerender(); toast(T('Link erstellt – jetzt kopieren und weitergeben.'), 5000);
@@ -1021,8 +1031,9 @@ export function pinSections(k) {
       kLinks.links.length ? el('div', { class: 'types' }, kLinks.links.map(row)) : null,
       over ? el('p', { class: 'help', text: T('Die Con ist vorbei – neue Küchen-Links gibt es nicht mehr.') }) : el('div', { class: 'vw-sec' },
         el('fieldset', { class: 'picks' }, el('legend', { text: T('Was soll die Küche sehen?') }),
-          pick(false, T('Ohne Namen'), T('Anzahlen und Wortlaut der Allergien, aber nicht, wer es ist. Reicht meistens, z. B. für eine fremde Küche. Schreibt jemand einen Namen in die Allergie-Angabe, wird er verdeckt, soweit die App ihn erkennt.')),
+          pick(false, T('Ohne Namen'), T('Anzahlen und Wortlaut der Allergien, aber nicht, wer es ist. Reicht meistens, z. B. für eine fremde Küche. Namen, E-Mail-Adressen und Telefonnummern in der Allergie-Angabe werden verdeckt, soweit die App sie erkennt.')),
           pick(true, T('Mit Namen'), T('Auch, wer welche Allergie hat. Das sind Gesundheitsdaten – nur an Leute geben, die das zum Kochen wissen müssen.'))),
+        check ? el('div', { id: 'k-check', class: 'vw-sec', hidden: kNames ? true : null }, check, help(T('Neue Anmeldungen kommen später von selbst dazu.'))) : null,
         field(T('Bezeichnung'), label, T('Damit du die Links später unterscheiden kannst.'), 'optional'),
         el('div', { class: 'actions' }, make)));
   }
@@ -1036,7 +1047,7 @@ export function pinSections(k) {
       el('div', { class: 'card vw-sec' }, table || help(T('Noch keine Mahlzeiten im Essensplan.')),
         table ? el('p', { class: 'help', text: sumTxt() + ' ' + countTxt() }) : null, leftTxt() ? el('p', { class: 'warn', text: leftTxt() }) : null,
         el('div', { class: 'actions' }, btn(T('Mit Namen drucken'), 'btn-primary', () => printKitchen(true)), btn(T('Ohne Namen drucken'), 'btn-soft', () => printKitchen(false)), btn(T('Neu laden'), 'btn-ghost', () => { kitchenData = null; rerender(); }),
-          el('a', { class: 'btn btn-ghost', href: '#essensplan' }, T('Essensplan ändern')))),
+          el('a', { class: 'btn btn-ghost', href: '#essensplan' }, T('Essensplan ändern'))), plainCheck('k-print')),
       allergyBox(), dietBox(), countCard(kd),
       k.isAdmin() ? linkCard() : null);
   }

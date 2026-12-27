@@ -19,23 +19,23 @@ const key = () => new URLSearchParams(location.hash.slice(1)).get('k') || '';
 const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: d.con.timeZone }); // i18n-ok: JJJJ-MM-TT
 
 /** Alles weg: Link gesperrt oder Con vorbei. */
-function wipe(text) {
+function wipe(text, title) {
   d = null; msg = text; clearInterval(tick); clearTimeout(endTimer); tick = 0;
   $('con-name').textContent = T('Küche'); $('con-when').textContent = ''; document.title = T('Küche');
-  $('main').replaceChildren(el('div', { class: 'card vw-sec', role: 'alert' }, el('h2', { text: T('Hier gibt es nichts (mehr) zu sehen') }), el('p', { text }), el('div', { class: 'actions' }, el('button', { class: 'btn btn-soft', type: 'button', onclick: load, text: T('Noch einmal versuchen') }))));
+  $('main').replaceChildren(el('div', { class: 'card vw-sec', role: 'alert' }, el('h2', { text: title || T('Hier gibt es nichts (mehr) zu sehen') }), el('p', { text }), el('div', { class: 'actions' }, el('button', { class: 'btn btn-soft', type: 'button', onclick: load, text: T('Noch einmal versuchen') }))));
 }
 const over = () => d && Date.now() >= d.endMs;
 const ended = () => wipe(T('Diese Con ist vorbei. Der Küchen-Link zeigt deshalb nichts mehr an.'));
 async function load() {
   if (!key()) { wipe(T('Dieser Link ist unvollständig. Bitte den ganzen Küchen-Link öffnen, den du bekommen hast.')); return; }
   let res, body;
-  try { res = await fetch('/api/c/' + SLUG + '/kueche', { headers: { 'x-kueche': key() }, cache: 'no-store' }); body = await res.json(); }
+  try { res = await fetch('/api/c/' + SLUG + '/kueche', { headers: { 'x-kueche': key() }, cache: 'no-store' }); body = await window.CV.json(res); }
   catch {
     if (over()) { ended(); return; }
     offline = true; if (d) draw(); else wipe(T('Keine Verbindung. Bitte das Netz prüfen.')); return;
   }
   // Störung beim Server: den letzten Stand stehen lassen. Alles andere (gesperrt, vorbei, ausgeschaltet): leeren.
-  if (!res.ok) { if (res.status >= 500 && d && !over()) { offline = true; draw(); } else wipe(body.error || T('Das hat nicht geklappt.')); return; }
+  if (!res.ok) { if (res.status >= 500 && d && !over()) { offline = true; draw(); } else wipe(body.error || T('Das hat nicht geklappt.'), res.status === 503 ? T('Gerade nicht erreichbar') : ''); return; }
   const open = d ? null : 1; d = body; offline = false; msg = '';
   if (open) { clearInterval(tick); tick = setInterval(() => { if (!document.hidden) load(); }, EVERY); }
   // Wecker fürs Ende der Con (liegt es Wochen hin, stellt ihn ein späteres Laden)

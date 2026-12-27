@@ -13,7 +13,7 @@ import type { RegSettings } from '../anmeldung/registration';
 import { kickAccess } from '../konten/accounts';
 import { contractText, openAmount } from '../anmeldung/signup';
 import { capacityWarnings, waitlistWarnings } from '../anmeldung/regadmin';
-import { defaultLang, keep, langOf, mailT, type Lang } from '../../i18n/i18n';
+import { defaultLang, keep, langOf, mailT, t, type Lang } from '../../i18n/i18n';
 import { modulesOf } from '../../modulkatalog';
 
 /**
@@ -102,7 +102,8 @@ export async function mailingTest(req: Request, env: Env, con: ConRow) {
   if (!EMAIL.test(to)) fail(400, 'Bitte eine gültige E-Mail-Adresse für die Probe eingeben.');
   if ((await mailBudget(env)) <= 0) fail(429, 'Das Tageskontingent für Mails ist aufgebraucht. Bitte morgen noch einmal.');
   const p = await sampleMail(req, env, con, m);
-  await sendMail(env, to, '[Probe] ' + p.subject, p.text);
+  const note = t('Probemail mit Beispieldaten: Durch diesen Versand wurde niemand angemeldet.', await defaultLang(env));
+  await sendMail(env, to, '[Probe] ' + p.subject, note + '\n\n—\n\n' + p.text);
   return json({ ok: true });
 }
 

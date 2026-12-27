@@ -6,7 +6,7 @@ import { modulesOf, paidOk } from '../../modulkatalog';
 import { usernameFree } from '../konten/accounts';
 import { followMails, followNames, kickAccess, needOwnAccount, newMails, registrantBoardSession, revokeAccessStmts } from '../konten/accounts';
 import { ApiError, json, readBody } from '../../http';
-import { type ConRow, type PersonRow as BoardPerson, boardClosed, orgaOf, range, reauthLive, settingsOf } from '../../con';
+import { type ConRow, type PersonRow as BoardPerson, boardClosed, bump, orgaOf, range, reauthLive, settingsOf } from '../../con';
 import { identifyCore, sessionFor } from '../pinnwand/people';
 import { boardNameOf, nameModeOf } from '../../names';
 import { NICK_MAX, isDeleteWord, line, multiline } from '../../rules';
@@ -545,6 +545,7 @@ export async function signup(req: Request, env: Env, con: ConRow) {
         .bind(id, con.id, f.email, await sha256Hex(token), status, f.note, amount, f.inviteOk ? 1 : 0, now, helper ? 1 : 0, waived, invite?.id ?? null, f.billing ?? ''),
       ...f.persons.map((p, i) => insertPerson(env, con, id, i, p, { id: pids[i] })),
       ...f.persons.flatMap((p, i) => (p.cookSet || []).flatMap(c => setEntryStmts(env, con, 'r:' + pids[i], boardNameOf(p.firstName, p.lastName), c.day, c.meal, c.kind, c.text))),
+      ...(f.persons.some(p => p.cookSet?.length) ? [bump(env, con.id)] : []), // wer was kocht, steht auf der Pinnwand
     ]);
     const row = (await env.DB.prepare('SELECT ref_no FROM registrations WHERE id = ?').bind(id).first<{ ref_no: number }>())!;
     return { id, token, status, amount, helper, ref: refText(s, row.ref_no) };
@@ -661,6 +662,7 @@ export async function updateRegistration(req: Request, env: Env, con: ConRow) {
       // entfernte Personen: ihre Koch-/Bestelleinträge weg; übrige nach den Regeln der Essensfrage
       ...old.filter(o => !pids.includes(o.id)).map(o => env.DB.prepare('DELETE FROM cook_entries WHERE con_id = ? AND who = ?').bind(con.id, 'r:' + o.id)),
       ...f.persons.flatMap((p, i) => (p.cookSet || []).flatMap(c => setEntryStmts(env, con, 'r:' + pids[i], boardNameOf(p.firstName, p.lastName), c.day, c.meal, c.kind, c.text))),
+      ...(f.persons.some(p => p.cookSet?.length) || old.some(o => !pids.includes(o.id)) ? [bump(env, con.id)] : []), // wer was kocht, steht auf der Pinnwand
     ]);
     const changes = ownChanges(old.map(toIn), f.persons.map((p, i) => ({ ...p, id: pids[i] })), [reg.email, f.email], [(reg.note || '') !== (f.note || '') && 'Bemerkung an die Orga', f.billing !== undefined && (reg.billing || '') !== f.billing && 'Rechnungsadresse', !!reg.invite_ok !== f.inviteOk && (f.inviteOk ? 'Einladungen zu künftigen Cons: ja' : 'Einladungen zu künftigen Cons: nein')].filter((x): x is string => !!x), { types, mealsOn: s.meals.offered || old.some(o => !!o.meals), pay: s.payment !== false }, await langOf(req, env));
     return { reg, added, left: gone.length, mails, old, changes, names: f.persons.map((p, i) => ({ id: pids[i], first: p.firstName, last: p.lastName })) };
@@ -710,6 +712,7 @@ export async function deleteRegistration(req: Request, env: Env, con: ConRow) {
       env.DB.prepare('DELETE FROM registrants WHERE registration_id = ?').bind(reg.id),
       env.DB.prepare('DELETE FROM registrations WHERE id = ?').bind(reg.id),
       erasedStmt(env, reg.id), // kein Papierkorb, und keine Sicherung holt sie zurück
+      bump(env, con.id), // Kocheinträge verschwinden von der Pinnwand
     ]);
   });
   await reauthLive(env, [con.id]);

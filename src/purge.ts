@@ -132,6 +132,7 @@ async function doRegistrations(env: Env, con: ConRow) {
     env.DB.prepare('UPDATE registrations SET booking_details = NULL WHERE con_id = ?').bind(con.id), // Zahlungsart und Beleg (eigene Anweisung: der Zahlungsverlauf hält oben noch den alten Stand fest)
     env.DB.prepare('UPDATE reg_settings SET data = ?, updated_ms = ? WHERE con_id = ?').bind(JSON.stringify({ ...s, enabled: false, purgedMs: Date.now() }), Date.now(), con.id),
     ...dropBackupsStmts(env, con.id),
+    bump(env, con.id), // Kocheinträge aus der Anmeldung stehen mit Namen auf der Pinnwand
   ]);
 }
 

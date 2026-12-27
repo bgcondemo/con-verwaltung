@@ -41,7 +41,8 @@ it('Rundmail: Auswahl, Platzhalter, je Adresse einmal, Probe, Warteschlange übe
 
     // Probe an eine Adresse mit Beispielwerten
     expect((await call(C + 'orga/rundmail/probe', { subject: 'Zahlung', body: 'Hallo {vorname}, bitte {betrag} mit {nummer} überweisen.', audience: 'unpaid', to: 'orga@example.org' }, T)).status).toBe(200);
-    expect(mails.pop()).toMatchObject({ to: 'orga@example.org', subject: '[Probe] Zahlung' });
+    const probe = mails.pop(); expect(probe).toMatchObject({ to: 'orga@example.org', subject: '[Probe] Zahlung' });
+    expect(probe.text ?? probe.body).toMatch(/^Probemail mit Beispieldaten: Durch diesen Versand wurde niemand angemeldet\.\s+—\s+Hallo Anna/);
     // Vorschau: dieselben Beispielwerte, nichts wird verschickt
     const before = mails.length;
     const pv = await call(C + 'orga/rundmail/vorschau', { subject: 'Zahlung für {Con}', body: 'Hallo {vorname}, bitte {betrag} überweisen.', audience: 'unpaid' }, T);

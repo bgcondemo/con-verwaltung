@@ -28,7 +28,9 @@ afterEach(() => { globalThis.fetch = orig; });
 async function alt(namen: string[], email: string, tage = 150) {
   const r = await call(C + 'anmeldung', { email, inviteOk: false, persons: namen.map(person) }, { ip: '203.0.113.' + (++nr) }); expect(r.data.status).toBe('confirmed');
   const id = (await DB().prepare('SELECT id FROM registrations WHERE email = ?').bind(email).first('id')) as string;
-  await bis(() => mails.length >= 1, 2000); mails = []; // Bestätigung der Anmeldung
+  // Nach der Zusage schickt die App im Hintergrund Bestätigung und Zugang. Beides abwarten, sonst käme der erste Zugangs-Link (gleich überholt) später dazwischen
+  const fertig = async () => mails.length >= 2 && Number(await DB().prepare('SELECT access_sent_ms FROM registrations WHERE id = ?').bind(id).first('access_sent_ms')) > 0;
+  await bis(fertig); expect(await fertig()).toBe(true); mails = [];
   expect((await call(C + 'orga/anmeldung/reg/' + id + '/zugang', {}, { token: admin })).status).toBe(200);
   await bis(() => mails.some(m => tok(m.body).length), 3000); const links = tok(mails.find(m => tok(m.body).length)!.body); expect(links).toHaveLength(namen.length); mails = [];
   const war = Date.now() - tage * T;

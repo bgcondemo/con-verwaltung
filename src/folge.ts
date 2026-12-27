@@ -4,6 +4,7 @@
  * Tabelle reg_guard zusammen – der zweite liest neu und prüft noch einmal.
  */
 import type { Env } from './env';
+import { sha256Hex } from './crypto';
 import { ApiError } from './http';
 
 /** run liest den Stand, prüft und speichert in einem Batch mit den guard-Anweisungen; bei einem Zusammenstoß läuft es erneut.
@@ -21,4 +22,17 @@ export async function guarded<T>(env: Env, key: string, busy: string, run: (guar
       await new Promise(r => setTimeout(r, Math.random() * Math.min(200, 15 * round)));
     }
   }
+}
+
+/** Kennung eines neuen Eintrags: mit Vorgangsschlüssel des Browsers (once) immer dieselbe je Con und Person – ein wiederholtes Absenden legt nichts doppelt an.
+ *  Aus fremden Schlüsseln lässt sich keine Kennung einer anderen Person bilden. */
+export async function onceId(once: unknown, ...owner: string[]): Promise<string> {
+  if (once === undefined || once === null || once === '') return crypto.randomUUID();
+  if (typeof once !== 'string' || !/^[A-Za-z0-9-]{16,64}$/.test(once)) throw new ApiError(400, 'Ungültige Anfrage.');
+  return (await sha256Hex(['einmal', ...owner, once].join('|'))).replace(/^(.{8})(.{4})(.{4})(.{4})(.{12}).*$/, '$1-$2-$3-$4-$5');
+}
+/** Nacharbeit, wenn schon gespeichert ist (Benachrichtigungen …): Scheitert sie, bleibt die Antwort trotzdem „gespeichert“. */
+export async function afterwards(env: Env, what: string, run: () => Promise<unknown>) {
+  const job = run().catch(e => console.error(what, e));
+  if (env.CTX) env.CTX.waitUntil(job); else await job;
 }

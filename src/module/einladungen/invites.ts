@@ -1,7 +1,7 @@
 import type { Env } from '../../env';
 import { mailMsg } from '../../demo/demo-basis';
 import { ApiError, json, readBody } from '../../http';
-import { type ConRow, orgaOf, requireOrga } from '../../con';
+import { asArchived, type ConRow, orgaOf, requireOrga } from '../../con';
 import { line, multiline } from '../../rules';
 import { plain } from '../../richtext';
 import { randomToken, sha256Hex } from '../../crypto';
@@ -173,7 +173,7 @@ export async function processInvites(env: Env, max = INVITE_BATCH): Promise<{ se
   const claim = crypto.randomUUID(), now = Date.now();
   // Nur Cons, die noch einladen: nicht archiviert, Modul „Einladungen“ an. Übrige Einladungen bleiben stehen und gehen erst raus, wenn das wieder gilt.
   const cons = new Map((await env.DB.prepare("SELECT * FROM cons WHERE status != 'archived' AND id IN (SELECT con_id FROM invites WHERE status IN ('queued', 'sending'))").all<ConRow>())
-    .results.filter(c => modulesOf(c).einladungen).map(c => [c.id, c]));
+    .results.filter(c => modulesOf(c).einladungen && asArchived(env, c).status !== 'archived').map(c => [c.id, c]));
   if (!cons.size) return res;
   const ids = JSON.stringify([...cons.keys()]);
   const rows = (await env.DB.prepare(`UPDATE invites SET status = 'sending', claim_id = ?1, claim_ms = ?2

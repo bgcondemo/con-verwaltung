@@ -1,6 +1,7 @@
 import type { Env } from '../../env';
 import { modulesOf, paidOkSql } from '../../modulkatalog';
 import { ApiError, json, readBody } from '../../http';
+import { onceId } from '../../folge';
 import { sha256Hex } from '../../crypto';
 import { type ConRow, type PersonRow, bump, logStmt, personOf, range, requireOrga, settingsOf } from '../../con';
 import { gameKey, line, multiline, personName, nickname as nickInput } from '../../rules';
@@ -108,16 +109,20 @@ export async function addBroughtGame(req: Request, env: Env, con: ConRow) {
   const p = (await personOf(req, env, con))!;
   const b = await readBody(req);
   const title = line(b.title, 100, 'den Namen des Spiels'), note = line(b.note, 120, 'eine Notiz', false);
-  const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM brought_games WHERE con_id = ? AND person_id = ?').bind(con.id, p.id).first<{ n: number }>();
+  const id = await onceId(b.once, con.id, p.id, 'spiel'); // derselbe Vorgang noch einmal: nichts doppelt, kein Fehler
+  const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM brought_games WHERE con_id = ? AND person_id = ? AND id != ?').bind(con.id, p.id, id).first<{ n: number }>();
   if ((n?.n || 0) >= 60) fail(409, 'Du hast schon 60 Spiele eingetragen.');
   try {
     await env.DB.batch([
       env.DB.prepare('INSERT INTO brought_games (id, con_id, person_id, title, title_key, lendable, note, created_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-        .bind(crypto.randomUUID(), con.id, p.id, title, gameKey(title), b.lendable === true ? 1 : 0, note, Date.now()),
+        .bind(id, con.id, p.id, title, gameKey(title), b.lendable === true ? 1 : 0, note, Date.now()),
       bump(env, con.id),
     ]);
-  } catch (e) { if (/UNIQUE/i.test(String((e as Error)?.message))) fail(409, '„' + title + '“ hast du schon eingetragen.'); throw e; }
-  await wishFulfilled(env, con, gameKey(title), title, p);
+  } catch (e) {
+    if (!/UNIQUE/i.test(String((e as Error)?.message))) throw e;
+    if (!b.once || !(await env.DB.prepare('SELECT 1 AS ok FROM brought_games WHERE id = ? AND con_id = ? AND person_id = ?').bind(id, con.id, p.id).first())) fail(409, '„' + title + '“ hast du schon eingetragen.');
+  }
+  await wishFulfilled(env, con, gameKey(title), title, p).catch(e => console.error('Wunsch erfüllt', e)); // i18n-ok: Konsole; eingetragen ist das Spiel schon
   return json({ ok: true }, 201);
 }
 

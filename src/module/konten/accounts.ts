@@ -112,7 +112,7 @@ async function ensurePerson(env: Env, conId: string, a: AccountRow, r: Registran
   if (r.person_id) {
     const p = await env.DB.prepare('SELECT id, name, account_id FROM people WHERE id = ? AND con_id = ?').bind(r.person_id, conId).first<{ id: string; name: string; account_id: string | null }>();
     if (p && (!p.account_id || p.account_id === REVOKED || p.account_id === a.id)) {
-      if (p.account_id !== a.id) await env.DB.prepare('UPDATE people SET account_id = ? WHERE id = ?').bind(a.id, p.id).run();
+      if (p.account_id !== a.id) await env.DB.batch([env.DB.prepare('UPDATE people SET account_id = ? WHERE id = ?').bind(a.id, p.id), bump(env, conId)]);
       return p;
     }
   }

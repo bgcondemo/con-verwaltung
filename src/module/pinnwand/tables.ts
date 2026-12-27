@@ -1,7 +1,7 @@
 import type { Env } from '../../env';
-import { guarded } from '../../folge';
+import { afterwards, guarded, onceId } from '../../folge';
 import { ApiError, json, readBody } from '../../http';
-import { type ConRow, type PersonRow, type Range, EXTRA_KEYS, boardClosed, extrasText, bump, liveTableFields, display, logStmt, needBoard, orgaOf, personOf, range, settingsOf, when } from '../../con';
+import { type ConRow, type PersonRow, type Range, EXTRA_KEYS, boardClosed, extrasText, bump, runBump, liveTableFields, display, logStmt, needBoard, orgaOf, personOf, range, settingsOf, when } from '../../con';
 import { zonedMs } from '../../tz';
 import { DEFAULT_DURATION, duration, durationText, hasCoLead, isQuiz, line, makeGroups, maxPlayers, MAX_DESCRIPTION, MAX_WAITLIST, multiline, nameKey, personName, tableClock } from '../../rules';
 import { findPerson } from './people';
@@ -105,14 +105,6 @@ async function tableInput(env: Env, con: ConRow, r: Range, b: Record<string, unk
     if (endMs > r.endMs) fail(400, 'Die Con endet ' + when(r.endMs, r) + ' – das Dauerspiel bitte bis dahin enden lassen.');
     dur = Math.round((endMs - startMs) / 60e3);
   } else dur = F.duration ? duration(b.durationMin) : (current && !current.multi_day ? current.duration_min : DEFAULT_DURATION);
-  // Ein Tisch trägt zur selben Zeit nur eine Partie (Dauerspiele brauchen keinen festen Tisch und zählen nicht).
-  // Beim Bearbeiten nur prüfen, wenn sich Tisch oder Zeit ändern – sonst blockiert ein Umzug der Orga harmlose Änderungen.
-  const moved = !current || spot !== (current.spot ?? '') || startMs !== current.start_ms || dur !== current.duration_min || !!current.multi_day;
-  if (spot && !multi && moved) {
-    const busy = await env.DB.prepare("SELECT game, clock FROM game_tables WHERE con_id = ? AND spot = ? AND id != ? AND status != 'deleted' AND COALESCE(multi_day, 0) = 0 AND start_ms < ? AND start_ms + duration_min * 60000 > ? LIMIT 1")
-      .bind(con.id, spot, current?.id ?? '', startMs + dur * 60e3, startMs).first<{ game: string; clock: string }>();
-    if (busy) fail(409, (/^\d/.test(spot) ? 'Tisch ' + spot : '„' + spot + '“') + ' ist um diese Zeit schon belegt (' + busy.game + ' ab ' + busy.clock + ' Uhr). Bitte einen anderen Tisch wählen.');
-  }
   const [extra, extra2, extra3] = EXTRA_KEYS.map(k => F[k].on ? line(b[k], 40, F[k].label, F[k].required) : (current?.[k] ?? ''));
   // Spielpartner: Schwierigkeit und „Ich erkläre die Regeln“ (ausgeschaltet: bisheriger Wert)
   const lv = String(b.level ?? '');
@@ -127,18 +119,36 @@ async function tableInput(env: Env, con: ConRow, r: Range, b: Record<string, unk
   };
 }
 
+type TableInput = Awaited<ReturnType<typeof tableInput>>;
+/**
+ * Speichern, ohne dass zwei Partien denselben Tisch zur selben Zeit bekommen (Dauerspiele brauchen keinen festen Tisch und zählen nicht).
+ * Prüfen und Speichern sind dann ein Schritt je Tisch; ohne festen Tisch gibt es nichts zu prüfen und niemand wartet auf andere.
+ * Beim Bearbeiten nur prüfen, wenn sich Tisch oder Zeit ändern – sonst blockiert ein Umzug der Orga harmlose Änderungen.
+ */
+async function saveOnSpot<T>(env: Env, con: ConRow, x: TableInput, current: TableRow | undefined, save: (guard: D1PreparedStatement[]) => Promise<T>): Promise<T> {
+  const moved = !current || x.spot !== (current.spot ?? '') || x.startMs !== current.start_ms || x.dur !== current.duration_min || !!current.multi_day;
+  if (!x.spot || x.multi || !moved) return save([]);
+  return guarded(env, 'tisch:' + con.id + ':' + nameKey(x.spot), TABLES_BUSY, async guard => {
+    const busy = await env.DB.prepare("SELECT game, clock FROM game_tables WHERE con_id = ? AND spot = ? AND id != ? AND status != 'deleted' AND COALESCE(multi_day, 0) = 0 AND start_ms < ? AND start_ms + duration_min * 60000 > ? LIMIT 1")
+      .bind(con.id, x.spot, current?.id ?? '', x.startMs + x.dur * 60e3, x.startMs).first<{ game: string; clock: string }>();
+    if (busy) fail(409, (/^\d/.test(x.spot) ? 'Tisch ' + x.spot : '„' + x.spot + '“') + ' ist um diese Zeit schon belegt (' + busy.game + ' ab ' + busy.clock + ' Uhr). Bitte einen anderen Tisch wählen.');
+    return save(guard);
+  });
+}
+
 export async function createTable(req: Request, env: Env, con: ConRow) {
   const p = (await personOf(req, env, con))!, o = await orgaOf(req, env, con), r = range(con), now = Date.now();
   if (!o.orga && r.tablesFromMs && now < r.tablesFromMs) fail(403, 'Tische können ab ' + when(r.tablesFromMs, r) + ' eröffnet werden.');
   if (now >= r.overMs) fail(403, 'Die Con ist vorbei – neue Tische gibt es beim nächsten Mal.');
   const b = await readBody(req);
-  // Tisch frei? und speichern wie ein Schritt – sonst belegen gleichzeitige Anfragen denselben Tisch
-  const { id, x, max, hostPlays, copied } = await guarded(env, 'tisch:' + con.id, TABLES_BUSY, async guard => {
-    const x = await tableInput(env, con, r, b, undefined, o.orga);
+  // Derselbe Vorgang noch einmal (Antwort ging verloren, zweites Antippen): denselben Tisch nennen statt einen zweiten anzulegen
+  const id = await onceId(b.once, con.id, p.id), known = () => env.DB.prepare('SELECT 1 AS ok FROM game_tables WHERE id = ? AND con_id = ? AND host_id = ?').bind(id, con.id, p.id).first();
+  if (b.once && await known()) return json({ ok: true, id });
+  const x = await tableInput(env, con, r, b, undefined, o.orga);
+  const saved = await saveOnSpot(env, con, x, undefined, async guard => {
     const hostPlays = b.hostPlays === true, max = maxPlayers(b.maxPlayers, x.game, hostPlays ? 1 : 0, isCustomPick(con, x.game));
     if (x.startMs + x.dur * 60e3 <= now) fail(400, 'Diese Partie liegt bereits in der Vergangenheit.');
     if (x.startMs < r.startMs || x.startMs >= r.endMs) fail(400, 'Die Con läuft von ' + when(r.startMs, r) + ' bis ' + when(r.endMs, r) + '. Bitte eine Startzeit in diesem Zeitraum wählen.');
-    const id = crypto.randomUUID();
     // Neuer Tisch mit den Mitspielern eines bestehenden Tisches (Gastgeber oder Orga des alten Tisches)
     let copied: { person_id: string; name: string }[] = [], fromGame = '';
     if (b.copyFrom) {
@@ -162,13 +172,13 @@ export async function createTable(req: Request, env: Env, con: ConRow) {
     stmts.push(logStmt(env, { con: con.id, table: id, action: 'eroeffnet', person: hostPlays ? p.name : '', actor: p.name, game: x.game,
       details: [x.day + ' ' + x.clock, durText(x, r), x.room, x.spot, extrasText(settingsOf(con).tableFields, x)].filter(Boolean).join(' · ') + ' · ' + max + (max === 1 ? ' Platz' : ' Plätze') + (hostPlays ? ' · spielt mit' : '') + (x.coLead ? ' · Mit-Leitung: ' + x.coLead : '') }), bump(env, con.id));
     await env.DB.batch([...guard, ...stmts]);
-    return { id, x, max, hostPlays, copied };
-  });
+    return { max, hostPlays, copied };
+  }).catch(async e => { if (b.once && /UNIQUE.*game_tables\.id/i.test(String((e as Error)?.message)) && await known()) return null; throw e; }); // zweimal zugleich abgeschickt
   // Favoriten: „Neuer Tisch mit …“ – nur, wenn noch Plätze frei sind (Gastgeber und übernommene Mitspieler bekommen nichts)
-  if (max > copied.length + (hostPlays ? 1 : 0)) {
+  if (saved && saved.max > saved.copied.length + (saved.hostPlays ? 1 : 0)) await afterwards(env, 'Favoriten', async () => {
     const t = await env.DB.prepare('SELECT * FROM game_tables WHERE id = ?').bind(id).first<TableRow>();
-    if (t) await favoritePush(env, con, t, 'new', copied.map(c => c.person_id));
-  }
+    if (t) await favoritePush(env, con, t, 'new', saved.copied.map(c => c.person_id));
+  });
   return json({ ok: true, id }, 201);
 }
 
@@ -184,8 +194,8 @@ function extrasOf(con: ConRow, t: Record<string, any>) {
 export async function editTable(req: Request, env: Env, con: ConRow, id: string) {
   const t = await loadTable(env, con, id), m = await manageOf(req, env, con, t), r = range(con);
   const b = await readBody(req);
-  const { x, max, wait } = await guarded(env, 'tisch:' + con.id, TABLES_BUSY, async guard => {
-    const x = await tableInput(env, con, r, b, t, m.orga);
+  const x = await tableInput(env, con, r, b, t, m.orga);
+  const { max, wait } = await saveOnSpot(env, con, x, t, async guard => {
     const c = await counts(env, t.id), max = maxPlayers(b.maxPlayers, x.game, c.players, isCustomPick(con, x.game) || Number(b.maxPlayers) === t.max_players); // bisherige Platzzahl geht immer (z. B. Titel inzwischen aus der Schnellauswahl genommen)
     if (x.startMs + x.dur * 60e3 <= Date.now()) fail(400, 'Diese Uhrzeit liegt bereits in der Vergangenheit.');
     if (x.startMs !== t.start_ms && (x.startMs < r.startMs || x.startMs >= r.endMs)) fail(400, 'Die Con läuft von ' + when(r.startMs, r) + ' bis ' + when(r.endMs, r) + '.');
@@ -201,7 +211,7 @@ export async function editTable(req: Request, env: Env, con: ConRow, id: string)
       logStmt(env, { con: con.id, table: t.id, action: 'bearbeitet', actor: m.actor, details: diff || 'Hinweise geändert', game: x.game }),
       bump(env, con.id),
     ]);
-    return { x, max, wait };
+    return { max, wait };
   });
   const promoted = await logPromoted(env, con, { ...t, game: x.game }, wait);
   // Gesucht war jemand zum Erklären, jetzt erklärt die eröffnende Person selbst: auch das ist „gefunden“
@@ -240,7 +250,7 @@ export async function explain(req: Request, env: Env, con: ConRow, id: string) {
   if (endOf(t) <= Date.now()) fail(409, 'Diese Partie ist schon vorbei.');
   if (!t.explain_need || !liveTableFields(con).explainer) fail(409, 'Für diesen Tisch wird niemand zum Erklären gesucht.');
   // Nur eintragen, wenn noch niemand erklärt – Prüfung und Eintrag in EINER Anweisung
-  const r = await env.DB.prepare("UPDATE game_tables SET explainer_id = ?, explainer_ms = ? WHERE id = ? AND explain_need = 1 AND explainer_id IS NULL AND status != 'deleted'").bind(p.id, Date.now(), t.id).run();
+  const r = await runBump(env, con.id, env.DB.prepare("UPDATE game_tables SET explainer_id = ?, explainer_ms = ? WHERE id = ? AND explain_need = 1 AND explainer_id IS NULL AND status != 'deleted'").bind(p.id, Date.now(), t.id));
   if (!r.meta.changes) fail(409, 'Hier erklärt schon jemand die Regeln.');
   await env.DB.batch([logStmt(env, { con: con.id, table: t.id, action: 'erklaert', person: p.name, actor: p.name, game: t.game }), bump(env, con.id)]);
   await explainerPush(env, con, t, p.id);
@@ -256,25 +266,32 @@ function joinable(t: TableRow) {
   if (endOf(t) <= Date.now()) fail(409, 'Diese Partie ist schon vorbei.');
 }
 /** Platz nur, wenn noch einer frei ist – Prüfung und Eintrag in EINER Anweisung (kein Doppelbelegen). */
-const seatIfFree = (env: Env, tableId: string, personId: string, comment: string, via: 'self' | 'host') => env.DB.prepare(
+const seatIfFree = (env: Env, tableId: string, personId: string, comment: string, via: 'self' | 'host', id: string = crypto.randomUUID()) => env.DB.prepare(
   `INSERT INTO seats (id, table_id, person_id, kind, comment, via, created_ms)
    SELECT ?1, ?2, ?3, 'player', ?4, ?5, ?6
    WHERE (SELECT COUNT(*) FROM seats WHERE table_id = ?2 AND kind = 'player')
        < (SELECT max_players FROM game_tables WHERE id = ?2 AND ${via === 'host' ? "status != 'deleted'" : "status = 'open'"})`)
-  .bind(crypto.randomUUID(), tableId, personId, comment, via, Date.now());
+  .bind(id, tableId, personId, comment, via, Date.now());
 const isUnique = (e: unknown) => /UNIQUE/i.test(String((e as Error)?.message));
+/** Protokolleintrag zu einem Platz, je Platz nur einmal – auch wenn derselbe Vorgang ein zweites Mal ankommt. */
+const logSeat = (env: Env, con: ConRow, t: TableRow, p: PersonRow, seat: string, action: string) => env.DB.prepare(
+  `INSERT INTO activity (con_id, table_id, action, person, actor, details, game, at_ms) SELECT ?1, ?2, ?3, ?4, ?4, '', ?5, ?6
+   WHERE NOT EXISTS (SELECT 1 FROM activity WHERE table_id = ?2 AND action = ?3 AND person = ?4 AND at_ms >= (SELECT created_ms FROM seats WHERE id = ?7))`)
+  .bind(con.id, t.id, action, p.name, t.game, Date.now(), seat);
 
 export async function join(req: Request, env: Env, con: ConRow, id: string) {
   const p = (await personOf(req, env, con))!, o = await orgaOf(req, env, con), t = await loadTable(env, con, id);
-  joinable(t); signupOpen(range(con), o.orga);
-  const s = await ownSeat(env, t, p);
-  if (s) fail(409, s.kind === 'wait' ? 'Du stehst hier schon auf der Warteliste.' : 'Du bist hier bereits eingetragen.');
-  const comment = multiline((await readBody(req)).comment, 200);
-  let changes = 0;
-  try { changes = (await seatIfFree(env, t.id, p.id, comment, 'self').run()).meta.changes; }
-  catch (e) { if (isUnique(e)) fail(409, 'Du bist hier bereits eingetragen.'); throw e; }
-  if (!changes) fail(409, 'Leider ist der Tisch inzwischen voll. Du kannst dich auf die Warteliste setzen.', { full: true });
-  await env.DB.batch([logStmt(env, { con: con.id, table: t.id, action: 'beigetreten', person: p.name, actor: p.name, game: t.game }), foundStmt(env, p.id, t.start_ms), bump(env, con.id)]);
+  const b = await readBody(req), id2 = await onceId(b.once, con.id, p.id, t.id), s = await ownSeat(env, t, p);
+  if (!b.once || s?.id !== id2) { // sonst: derselbe Vorgang noch einmal, der Platz ist schon gespeichert
+    joinable(t); signupOpen(range(con), o.orga);
+    if (s) fail(409, s.kind === 'wait' ? 'Du stehst hier schon auf der Warteliste.' : 'Du bist hier bereits eingetragen.');
+    const comment = multiline(b.comment, 200);
+    let changes = 0;
+    try { changes = (await runBump(env, con.id, seatIfFree(env, t.id, p.id, comment, 'self', id2))).meta.changes; }
+    catch (e) { if (!isUnique(e)) throw e; if (!b.once || (await ownSeat(env, t, p))?.id !== id2) fail(409, 'Du bist hier bereits eingetragen.'); changes = 1; } // zweimal zugleich abgeschickt
+    if (!changes) fail(409, 'Leider ist der Tisch inzwischen voll. Du kannst dich auf die Warteliste setzen.', { full: true });
+  }
+  await env.DB.batch([logSeat(env, con, t, p, id2, 'beigetreten'), foundStmt(env, p.id, t.start_ms), bump(env, con.id)]);
   return json({ ok: true });
 }
 
@@ -294,25 +311,26 @@ export async function leave(req: Request, env: Env, con: ConRow, id: string) {
 
 export async function joinWaitlist(req: Request, env: Env, con: ConRow, id: string) {
   const p = (await personOf(req, env, con))!, o = await orgaOf(req, env, con), t = await loadTable(env, con, id);
-  joinable(t); signupOpen(range(con), o.orga);
-  const s = await ownSeat(env, t, p);
-  if (s) fail(409, s.kind === 'wait' ? 'Du stehst hier schon auf der Warteliste.' : 'Du bist hier bereits eingetragen.');
-  const c = await counts(env, t.id);
-  if (c.players < t.max_players) fail(409, 'Es ist wieder ein Platz frei. Melde dich direkt an.', { free: true });
-  if (c.waiting >= MAX_WAITLIST) fail(409, 'Die Warteliste ist voll (' + MAX_WAITLIST + ' Personen).');
-  const comment = multiline((await readBody(req)).comment, 200);
-  try {
+  const b = await readBody(req), id2 = await onceId(b.once, con.id, p.id, t.id, 'warteliste'), s = await ownSeat(env, t, p);
+  if (!b.once || s?.id !== id2) { // sonst: derselbe Vorgang noch einmal, der Platz ist schon gespeichert
+    joinable(t); signupOpen(range(con), o.orga);
+    if (s) fail(409, s.kind === 'wait' ? 'Du stehst hier schon auf der Warteliste.' : 'Du bist hier bereits eingetragen.');
+    const c = await counts(env, t.id);
+    if (c.players < t.max_players) fail(409, 'Es ist wieder ein Platz frei. Melde dich direkt an.', { free: true });
+    if (c.waiting >= MAX_WAITLIST) fail(409, 'Die Warteliste ist voll (' + MAX_WAITLIST + ' Personen).');
+    const comment = multiline(b.comment, 200);
     // Platz auf der Liste nur, wenn noch einer frei ist – Prüfung und Eintrag in EINER Anweisung
-    const added = await env.DB.prepare(`INSERT INTO seats (id, table_id, person_id, kind, comment, via, created_ms)
+    const added = await runBump(env, con.id, env.DB.prepare(`INSERT INTO seats (id, table_id, person_id, kind, comment, via, created_ms)
       SELECT ?1, ?2, ?3, 'wait', ?4, 'self', ?5 WHERE (SELECT COUNT(*) FROM seats WHERE table_id = ?2 AND kind = 'wait') < ?6`)
-      .bind(crypto.randomUUID(), t.id, p.id, comment, Date.now(), MAX_WAITLIST).run();
+      .bind(id2, t.id, p.id, comment, Date.now(), MAX_WAITLIST)).catch(async e => {
+        if (!isUnique(e)) throw e;
+        if (!b.once || (await ownSeat(env, t, p))?.id !== id2) fail(409, 'Du bist hier bereits eingetragen.');
+        return { meta: { changes: 1 } }; // zweimal zugleich abgeschickt
+      });
     if (!added.meta.changes) fail(409, 'Die Warteliste ist voll (' + MAX_WAITLIST + ' Personen).');
-    await env.DB.batch([
-      promoteStmt(env, t.id), // falls gerade ein Platz frei wurde
-      logStmt(env, { con: con.id, table: t.id, action: 'warteliste', person: p.name, actor: p.name, game: t.game }), bump(env, con.id),
-    ]);
-  } catch (e) { if (isUnique(e)) fail(409, 'Du bist hier bereits eingetragen.'); throw e; }
-  const pos = await env.DB.prepare("SELECT COUNT(*) AS n FROM seats WHERE table_id = ? AND kind = 'wait' AND created_ms <= (SELECT created_ms FROM seats WHERE table_id = ? AND person_id = ?)").bind(t.id, t.id, p.id).first<{ n: number }>();
+  }
+  await env.DB.batch([promoteStmt(env, t.id), /* falls gerade ein Platz frei wurde */ logSeat(env, con, t, p, id2, 'warteliste'), bump(env, con.id)]);
+  const pos = await env.DB.prepare("SELECT COUNT(*) AS n FROM seats WHERE table_id = ? AND kind = 'wait' AND (created_ms, id) <= (SELECT created_ms, id FROM seats WHERE table_id = ? AND person_id = ?)").bind(t.id, t.id, p.id).first<{ n: number }>();
   return json({ ok: true, position: pos?.n || 0 });
 }
 

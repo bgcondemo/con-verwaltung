@@ -1,6 +1,6 @@
 import type { Env } from '../../env';
 import { ApiError, json, readBody } from '../../http';
-import { type ConRow, bump, display, orgaOf, personOf, range, requireOrga, when } from '../../con';
+import { type ConRow, bump, runBump, display, orgaOf, personOf, range, requireOrga, when } from '../../con';
 import { cookSettings, modeOf, offerText, setEntryStmts } from '../selbstversorger/cooking';
 import { line } from '../../rules';
 import { datePlus, zonedMs } from '../../tz';
@@ -31,13 +31,13 @@ export async function pollsOf(env: Env, con: ConRow, all: boolean, withCounts = 
   const polls = (await env.DB.prepare(`SELECT * FROM meal_polls WHERE con_id = ? AND signup = 0 ${all ? '' : 'AND active = 1'} ORDER BY created_ms`).bind(con.id).all<Poll>()).results;
   if (!polls.length) return [];
   const ids = polls.map(p => p.id), qs = ids.map(() => '?').join(',');
-  const [slots, counts] = await env.DB.batch([
+  const [slots, counts] = await env.DB.batch([ // ohne Summen (Pinnwand) auch nicht zählen: Das läse je Person und Mahlzeit eine Zeile
     env.DB.prepare(`SELECT * FROM meal_slots WHERE poll_id IN (${qs}) ORDER BY day, CASE meal WHEN 'ganztag' THEN 0 WHEN 'fruehstueck' THEN 1 WHEN 'mittag' THEN 2 ELSE 3 END`).bind(...ids),
-    env.DB.prepare(`SELECT c.slot_id, coalesce(e.diet, 'normal') AS diet, COUNT(*) AS n FROM meal_choices c JOIN meal_slots s ON s.id = c.slot_id
-                    LEFT JOIN meal_entries e ON e.poll_id = s.poll_id AND e.person_id = c.person_id WHERE s.poll_id IN (${qs}) GROUP BY c.slot_id, diet`).bind(...ids),
+    ...(!withCounts ? [] : [env.DB.prepare(`SELECT c.slot_id, coalesce(e.diet, 'normal') AS diet, COUNT(*) AS n FROM meal_choices c JOIN meal_slots s ON s.id = c.slot_id
+                    LEFT JOIN meal_entries e ON e.poll_id = s.poll_id AND e.person_id = c.person_id WHERE s.poll_id IN (${qs}) GROUP BY c.slot_id, diet`).bind(...ids)]),
   ]);
   const cnt = new Map<string, Record<string, number>>();
-  for (const c of counts.results as { slot_id: string; diet: string; n: number }[]) {
+  for (const c of (counts?.results || []) as { slot_id: string; diet: string; n: number }[]) {
     const m = cnt.get(c.slot_id) || { total: 0, normal: 0, veg: 0, vegan: 0 };
     m[c.diet] = (m[c.diet] || 0) + c.n; m.total += c.n; cnt.set(c.slot_id, m);
   }
@@ -196,9 +196,8 @@ export async function saveMealPoll(req: Request, env: Env, con: ConRow) {
 
 export async function deleteMealPoll(req: Request, env: Env, con: ConRow, id: string) {
   await requireOrga(req, env, con);
-  const r = await env.DB.prepare('DELETE FROM meal_polls WHERE id = ? AND con_id = ?').bind(id, con.id).run();
+  const r = await runBump(env, con.id, env.DB.prepare('DELETE FROM meal_polls WHERE id = ? AND con_id = ?').bind(id, con.id));
   if (!r.meta.changes) fail(404, 'Diese Essensabfrage gibt es nicht mehr.');
-  await bump(env, con.id).run();
   return json({ ok: true });
 }
 

@@ -2,6 +2,83 @@
 
 Neue Versionen übernehmen: siehe [docs/Update.md](docs/Update.md).
 
+## 0.93.4 – 27. Dezember 2026
+
+### Behoben
+
+- **Pinnwand braucht viel weniger Datenbank:** Bisher stellte der Server die Pinnwand bei jedem Öffnen neu aus der Datenbank zusammen. Jetzt geschieht das in der Regel nur noch einmal je Änderung, und auch das liest viel weniger. Bei 120 Personen und 120 Tischen sind es 1.462 statt 5.194 Zeilen, jedes weitere Öffnen kostet nur noch 7. Damit reicht das Tageslimit des kostenlosen Cloudflare-Tarifs für deutlich größere Cons. Angezeigt wird weiterhin immer der neueste Stand; gemerkt wird die Pinnwand nur kurz im Arbeitsspeicher, nie dauerhaft.
+- **Verbrauch: passender Lese-Schlüssel wurde abgelehnt:** Auch mit genau den zwei vorgesehenen Rechten hieß es „Dieser Schlüssel darf mehr als nötig“. Die App prüft jetzt, ob der Schlüssel wirklich an die Datenbank oder an die App bei Cloudflare herankommt, und sagt im Zweifel, an was von beidem.
+- **Fehlermeldung stand doppelt da:** Dieselbe Meldung erschien unter dem Feld und noch einmal im roten Kasten darunter. Jetzt steht sie nur noch am Feld, in allen Formularen.
+- **Kocheinträge blieben auf offenen Seiten stehen:** Trug jemand beim Anmelden etwas fürs gemeinsame Kochen ein oder wurde eine Anmeldung gelöscht, sahen andere das auf einer schon geöffneten Pinnwand erst nach dem Neuladen oder nach der nächsten Änderung an einem Tisch. Jetzt kommt es von selbst, spätestens nach wenigen Minuten. Dasselbe gilt für das Löschen aller Anmeldedaten, für Raumskizzen und für das Wiederherstellen aus Papierkorb oder Sicherung.
+- **Datenbank bricht mitten im Speichern ab:** Beim Mitspielen, auf der Warteliste, beim Regelerklären, im Programm und bei Rezepten konnte eine Änderung gespeichert sein, ohne dass die anderen sie gleich sahen. Beides geschieht jetzt in einem Schritt.
+
+## 0.93.3 – 27. Dezember 2026
+
+### Neu
+
+- **Kurze Meldung, wenn die Server überlastet sind:** „Unsere Server sind gerade überlastet, weil sehr viele gleichzeitig zugreifen. Bitte probiere es in ein paar Sekunden noch einmal.“ Sie erscheint auf allen Seiten, auch wenn nur etwas im Hintergrund nicht geladen werden konnte, und verschwindet von selbst, sobald es wieder geht. Lässt sich eine Con-Seite gar nicht öffnen, kommt statt der Fehlerseite von Cloudflare ein Hinweis, und die Seite lädt sich nach einigen Sekunden selbst neu.
+- **Verbrauch auf einen Blick:** Unter Einstellungen › System › Verbrauch zeigen Balken, wie viel bei Cloudflare schon verbraucht ist: gelesene und geschriebene Zeilen, Aufrufe der App und Live-Verbindung. Darunter stehen die letzten 7 Tage als Diagramm und die Größe der Datenbank. Ab 75 % steht dort „Wird knapp“, ab 95 % „Fast aufgebraucht“.
+- **Verbrauch passend zum Tarif:** Die App erkennt den Tarif bei Cloudflare selbst. Kostenlos zeigt sie das Tageslimit und einen Link zum bezahlten Tarif. Bei „Workers Paid“ zeigt sie den laufenden Abrechnungsmonat mit den enthaltenen Mengen und sagt, ab wann es extra kostet. Lässt sich der Tarif nicht feststellen, steht das dabei.
+- **Schlüssel für die Verbrauchsanzeige:** Der Haupt-Admin hinterlegt einmal einen Lese-Schlüssel von Cloudflare. Er darf Statistiken und Abrechnungsdaten nur lesen; aus den Abrechnungsdaten nutzt die App allein Tarif und Abrechnungsmonat und speichert nichts davon. Der Schlüssel wird verschlüsselt gespeichert, Schlüssel mit Zugriff auf Datenbank oder App lehnt die App ab. In der Demo stehen ohne Schlüssel Beispielwerte.
+- **Klare Meldung beim Tageslimit:** Ist die Datenmenge aufgebraucht, die der kostenlose Cloudflare-Tarif der Datenbank pro Tag erlaubt, stand bisher nur „Interner Fehler“ da. Jetzt steht dort, ab wann es weitergeht (in der Ortszeit des Geräts), dass alles Gespeicherte erhalten bleibt, und die Bitte, der Orga Bescheid zu geben.
+- **Mitspielen, Warteliste und mitgebrachte Spiele bei großem Andrang:** Auch hier versucht es die Seite bei Überlast oder kurzem Verbindungsabbruch jetzt selbst noch bis zu zwei Mal, ohne etwas doppelt einzutragen.
+- **Fehlende Angaben stehen am Feld:** Lässt sich etwas nicht speichern, weil eine Angabe fehlt oder nicht stimmt, bekommt das gemeinte Feld jetzt überall einen roten Rand, die Meldung steht direkt darunter, und die Seite springt dorthin. Andere leere Pflichtfelder daneben sind ebenfalls markiert. Beim Ausfüllen verschwindet die Markierung. Das gilt für Anmeldung, Pinnwand, Verwaltung, Einstellungen, Admin-Anmeldung und Rechnungsprüfung, auch für Vorleseprogramme.
+- **Allergie-Angaben berichtigen:** Admins konnten falsche Angaben bisher nur löschen. Jetzt gibt es daneben „Ändern“, in der Anmeldung, in der Küche und in der Ansicht ohne Namen. Beim Tippen steht darunter, unter welchen Allergien die Küche den Text führt. Hat die Person ihre Angabe inzwischen selbst geändert, wird nichts überschrieben. Das Protokoll nennt nur, dass geändert wurde, nicht den Inhalt. Zählt eine Angabe als „keine Allergie“, steht sie für Admins jetzt trotzdem lesbar in der Anmeldung.
+- **Küche ohne Namen vorher durchsehen:** Vor dem Drucken und beim Erstellen des Küchen-Links „Ohne Namen“ lässt sich ansehen, wie die Allergie-Angaben dort stehen. Spitznamen, Tippfehler und Namen anderer Leute kann die App nicht erkennen; Admins berichtigen sie dort mit „Ändern“.
+
+### Behoben
+
+- **Person löschen:** Wer nur noch gelöschte Tische hatte, blieb trotzdem mit Namen in der Liste stehen. Jetzt verschwindet die Person ganz, zusammen mit ihren gelöschten Tischen. Gibt es noch bestehende Tische, sagt die Meldung danach, dass der Name als Gastgeber bleibt.
+- **„Nein danke“ als Allergie:** Wer bei den Allergien höflich verneinte, etwa „keine, danke schön!“ oder „Nein danke 🙂“, stand in der Küche und in der Anmeldeliste trotzdem mit einer Allergie. Das zählt jetzt als „keine“. „Nüsse, danke!“ bleibt eine Nussallergie.
+- **„Auf dem neuesten Stand“, obwohl nichts geladen wurde:** Wer nach einem gescheiterten Laden gleich noch einmal auf „Aktualisieren“ tippte, bekam manchmal diese Meldung mit dem alten Stand.
+- **Personenliste braucht viel weniger Datenbank:** Verwaltung und Anmeldeliste zählten für jede Person alle Tische einzeln durch. Bei 60 Personen und 200 Tischen las die Datenbank dafür rund 14.800 Zeilen, jetzt sind es rund 1.200. Das schont das Tageslimit des kostenlosen Tarifs.
+- **Überlast sah aus wie „Anmeldung abgelaufen“ oder „Keine Verbindung“:** Einstellungen und Verwaltung unterscheiden das jetzt.
+- **Zweimal getippt, zwei Tische:** Wer auf einem Gerät zum ersten Mal einen Tisch eröffnete und bei langsamer Verbindung zweimal auf „Tisch eröffnen“ tippte, konnte denselben Tisch doppelt anlegen. Jetzt zählt nur das erste Tippen, auch bei „Mitspielen“, beim Eintragen von Mitspielenden, beim Anmelden mit PIN und bei „PIN vergessen?“.
+- **Probemail einer Rundmail:** Sie sah aus wie eine echte Mail an angemeldete Teilnehmende. Jetzt steht darüber, dass es eine Probemail mit Beispieldaten ist und niemand angemeldet wurde.
+
+### Geschlossene Sicherheitslücken
+
+- **Namen und Kontaktdaten in der Küche „Ohne Namen“:** Wer in den Allergien den eigenen Namen anders schrieb als in der Anmeldung („Mueller“ statt „Müller“), stand auf dem Ausdruck und im Küchen-Link ohne Namen trotzdem lesbar da, ebenso E-Mail-Adressen, Telefonnummern und Webadressen. Sie sind jetzt verdeckt. Eine Allergie geht dabei nicht verloren: Bleibt etwas unklar, steht dort, dass die Küche bei der Orga nachfragen soll.
+
+## 0.93.2 – 27. Dezember 2026
+
+### Neu
+
+- **Speichern klappt auch bei großem Andrang:** Eröffnen sehr viele gleichzeitig einen Tisch oder bieten etwas im Flohmarkt an, versucht es die Seite bei Überlast oder kurzem Verbindungsabbruch selbst noch bis zu zwei Mal. Ein kurzer Hinweis sagt, dass es noch läuft. Doppelt angelegt wird dabei nichts, auch nicht beim zweiten Antippen. Klappt es trotzdem nicht, steht der Grund im Fenster, und alle Eingaben bleiben stehen.
+- **„Springe zu …“ mit der Tastatur:** Pfeil nach unten führt in die Treffer, die Pfeiltasten wandern hindurch, Escape führt zurück ins Suchfeld.
+
+### Behoben
+
+#### Pinnwand
+
+- **Ansturm beim Tischeröffnen:** Alle neuen und geänderten Tische einer Con warteten aufeinander und fragten die Datenbank dabei immer wieder ab. Bei 40 gleichzeitigen Tischen waren es rund 63 Abfragen je Tisch, jetzt sind es so viele wie bei einem einzelnen, etwa 12. Gewartet wird nur noch, wenn zwei denselben festen Tisch zur selben Zeit wollen.
+- **Fehler gemeldet, obwohl gespeichert:** Scheiterte erst etwas nach dem Speichern, zum Beispiel eine Benachrichtigung oder das Neuladen der Pinnwand, stand dort trotzdem eine Fehlermeldung.
+- **Verständliche Meldung bei Überlast:** Statt „Interner Fehler“ steht dort jetzt, dass gerade sehr viel los ist. In der Störungsliste ist der Grund auf Deutsch erklärt.
+
+#### Küche
+
+- **Nichts fällt mehr unter den Tisch:** Im Ausdruck und im Küchen-Link ohne Namen fehlte bei Angaben wie „Kiwi oder Mango“ der genaue Wortlaut. Zutaten in Klammern wie bei „Nüsse (Kiwi)“ zählen jetzt auch als eigene Allergie.
+- **Falsche Gruppen:** Text mit HTML-Zeichen zerfiel in unsinnige Einträge.
+- **„Mehr“ öffnete zwei Zeilen**, wenn sich zwei Allergien nur im Bindestrich unterschieden („Kiwi Frucht“ und „Kiwi-Frucht“). Sie sind jetzt eine Gruppe, und jede Zeile öffnet sich für sich.
+
+#### Einladungen
+
+- **Con schon vorbei:** War die Woche nach dem Ende um, konnten bis zur nächsten automatischen Aufgabe noch wartende Einladungen hinausgehen.
+
+#### Archivierung
+
+- **Ansehen ändert nichts mehr:** Schon der Aufruf einer Seite konnte eine Con archivieren, in der Demo auch die Demo-Con. Das macht jetzt nur noch die automatische Aufgabe alle 20 Minuten. Für Besucher gilt eine Con weiterhin genau eine Woche nach ihrem Ende als vorbei.
+- **Ende gerade verschoben:** Verlegte ein Admin das Ende im selben Moment, konnte die Con trotzdem ins Archiv rutschen. Außerdem lässt sich das Ende jetzt auch dann noch verschieben, wenn die Woche schon um ist.
+- **Cons, die kurz nach Mitternacht enden**, fand die automatische Aufgabe erst einen Tag später.
+
+#### Bedienung mit der Tastatur
+
+- **Anmeldeliste filtern:** Nach einem Filter sprang der Fokus an den Seitenanfang. Er bleibt jetzt auf dem Knopf.
+
+### Geschlossene Sicherheitslücken
+
+- **Namen bei „Ohne Namen“:** Hatte jemand den eigenen Namen mit in die Allergieangabe geschrieben, blieb er im Küchen-Ausdruck und im Küchen-Link ohne Namen manchmal lesbar, zum Beispiel bei „Lena Weber, Nüsse“ oder bei Nachnamen wie Fischer und Mandelbaum. Jetzt steht dort „[Name]“. Ist unklar, ob ein Wort Name oder Zutat ist, steht dort „[verdeckt – bei der Orga nachfragen]“, damit keine Allergie verloren geht. Wer schon einen Ausdruck oder Link ohne Namen weitergegeben hat, sollte ihn einmal durchsehen.
+
 ## 0.93.1 – 27. Dezember 2026
 
 ### Neu

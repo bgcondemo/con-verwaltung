@@ -6,7 +6,7 @@ import { handleApi, isAdmin } from './api';
 import { SendError, recheckMail } from './mail';
 import { processReports } from './module/anmeldung/selbstauskunft';
 import { calendarFeed } from './module/pinnwand/programm';
-import { ApiError, errorResponse, json } from './http';
+import { ApiError, dbBusy, dbDownText, errorResponse, json } from './http';
 import { cleanPath, heartbeat, report, taskFailed } from './stoerungen';
 import { langOf, t, type Lang } from './i18n/i18n';
 import { processInvites, processReminders } from './module/einladungen/invites';
@@ -49,16 +49,18 @@ function secured(res: Response): Response {
   return out;
 }
 
-/** Seite für eine Con-Adresse, die es nicht gibt (Tippfehler, gelöschte Con). */
-function notFoundPage(lang: Lang): Response {
-  const html = '<!doctype html><html lang="' + lang + '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">' +
-    '<title>' + t('Con nicht gefunden', lang) + '</title><link rel="stylesheet" href="/style.css"></head><body>' +
+/** Schlichte Hinweisseite statt der eigentlichen Seite. */
+function notePage(lang: Lang, status: number, icon: string, title: string, text: string, href: string, button: string, reload = 0): Response {
+  const html = '<!doctype html><html lang="' + lang + '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">' + (reload ? '<meta http-equiv="refresh" content="' + reload + '">' : '') +
+    '<title>' + title + '</title><link rel="stylesheet" href="/style.css"></head><body>' +
     '<main style="max-width:520px;margin:12vh auto;padding:28px 16px;text-align:center;display:grid;gap:14px">' +
-    '<div style="font-size:48px" aria-hidden="true">🔍</div><h1 style="margin:0;font-size:24px">' + t('Diese Con gibt es nicht', lang) + '</h1>' +
-    '<p class="help" style="margin:0">' + t('Vielleicht ist die Adresse vertippt, oder die Con wurde gelöscht. Auf der Startseite stehen alle aktuellen Cons.', lang) + '</p>' +
-    '<a class="btn btn-primary" href="/" style="justify-self:center">' + t('Zur Startseite', lang) + '</a></main></body></html>';
-  return new Response(html, { status: 404, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' } });
+    '<div style="font-size:48px" aria-hidden="true">' + icon + '</div><h1 style="margin:0;font-size:24px">' + title + '</h1>' +
+    '<p class="help" style="margin:0">' + text + '</p><a class="btn btn-primary" href="' + href + '" style="justify-self:center">' + button + '</a></main></body></html>';
+  return new Response(html, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': status === 503 ? 'no-store' : 'no-cache' } });
 }
+/** Con-Adresse, die es nicht gibt (Tippfehler, gelöschte Con). */
+const notFoundPage = (lang: Lang) => notePage(lang, 404, '🔍', t('Diese Con gibt es nicht', lang),
+  t('Vielleicht ist die Adresse vertippt, oder die Con wurde gelöscht. Auf der Startseite stehen alle aktuellen Cons.', lang), '/', t('Zur Startseite', lang));
 async function conManifest(env: Env, slug: string): Promise<Response> {
   const c = await env.DB.prepare("SELECT name, settings FROM cons WHERE slug = ? AND status != 'draft'").bind(slug).first<{ name: string; settings: string }>();
   const name = c ? c.name : 'Spieltisch-Pinnwand', start = '/c/' + slug;
@@ -76,7 +78,19 @@ function themeFrom(settings?: string | null): string {
 const conTheme = async (env: Env, slug: string) =>
   themeFrom((await env.DB.prepare('SELECT settings FROM cons WHERE slug = ?').bind(slug).first<{ settings: string }>())?.settings);
 
+/** Seiten, deren Aufruf die Datenbank braucht: Will sie gerade nicht, kommt ein Hinweis statt der Cloudflare-Fehlerseite. */
 async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  try { return await route(req, env, ctx); }
+  catch (e) {
+    const lang = await langOf(req, env), text = dbDownText(e, lang, req), busy = dbBusy(e);
+    if (!text) throw e;
+    if (busy) ctx.waitUntil(report(env, 'server', 'Seite öffnen', e));
+    const path = new URL(req.url).pathname; // nur Buchstaben, Ziffern, - / . zurückgeben, nichts aus der Adresse als HTML
+    // Überlastet: nach 6 bis 12 Sekunden von selbst neu laden, nicht alle zugleich. Beim Tageslimit nicht, das hülfe nichts.
+    return notePage(lang, 503, '⏳', t(busy ? 'Gleich geht es weiter' : 'Heute geht leider nichts mehr', lang), text + (busy ? ' ' + t('Die Seite lädt sich gleich auch von selbst neu.', lang) : ''), /^\/[\w./-]*$/.test(path) && !path.startsWith('//') ? path : '/', t('Noch einmal versuchen', lang), busy ? 6 + Math.floor(Math.random() * 7) : 0);
+  }
+}
+async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
     // Impressum der Instanz (§ 5 DDG)
     if (url.pathname === '/impressum' || url.pathname === '/impressum/') return withCurrency(env, async () => impressumPage(await impressumOf(env), await langOf(req, env), await contactFormOn(env)));
@@ -87,7 +101,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
         const lang = await langOf(req, env);
         // Mail ging nicht raus: Admins sehen, woran es liegt; alle anderen nur, dass es nicht geklappt hat
         if (e instanceof SendError && await isAdmin(req, env).catch(() => false)) return json({ error: t(e.message, lang) + ' ' + t(e.reason, lang), mailDown: e.down }, e.status);
-        return errorResponse(e, lang);
+        return errorResponse(e, lang, req);
       }
     }
     // Pinnwand einer Con: /c/<kürzel> liefert immer dieselbe Seite (con.html); sie liest das Kürzel aus der Adresse.

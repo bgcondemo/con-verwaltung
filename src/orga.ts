@@ -282,7 +282,7 @@ export async function saveSettings(req: Request, env: Env, con: ConRow) {
   if (b.nameMode !== undefined) { if (b.nameMode === 'nick') settings.nameMode = 'nick'; else delete settings.nameMode; } // nur für neue Einträge
   // Entwurf/aktiv/Archiv stellt nur ein Admin um (POST cons/status) – nicht über den Umweg der Con-Einstellungen
   if (b.status !== undefined && b.status !== con.status) fail(403, 'Ob eine Con Entwurf, aktiv oder archiviert ist, stellt nur ein Admin auf der Startseite um.');
-  const status = con.status;
+  const status = con.status; // nur fürs Protokoll – gespeichert wird der Status hier nie
   // Ende nachträglich in der Vergangenheit: nur Admins, bei eingeschalteter Automatik mit Rückfrage; die Löschfristen zählen ab jetzt
   const oldEnd = range(con).endMs, newEnd = zonedMs(c.lastDay, c.endTime, c.timeZone), now = Date.now(), auto = Object.keys(autoOf(con)).length > 0;
   if (!who.admin && endTooSoon(oldEnd, newEnd, auto, now)) fail(403, PAST_ADMIN_MSG);
@@ -294,8 +294,8 @@ export async function saveSettings(req: Request, env: Env, con: ConRow) {
   else if (Math.abs(newEnd - oldEnd) > 60e3) settings.endMovedMs = now;
   const moved = c.timeZone === con.time_zone ? [] : await zoneStmts(env, con.id, con.time_zone, c.timeZone);
   await env.DB.batch([
-    env.DB.prepare('UPDATE cons SET name = ?, subtitle = ?, first_day = ?, last_day = ?, start_time = ?, end_time = ?, settings = ?, status = ?, time_zone = ? WHERE id = ?')
-      .bind(c.name, c.subtitle, c.firstDay, c.lastDay, c.startTime, c.endTime, JSON.stringify(settings), status, c.timeZone, con.id),
+    env.DB.prepare('UPDATE cons SET name = ?, subtitle = ?, first_day = ?, last_day = ?, start_time = ?, end_time = ?, settings = ?, time_zone = ? WHERE id = ?')
+      .bind(c.name, c.subtitle, c.firstDay, c.lastDay, c.startTime, c.endTime, JSON.stringify(settings), c.timeZone, con.id),
     ...moved,
     logStmt(env, { con: con.id, action: 'con-einstellungen', actor: 'Orga', details: c.firstDay + '–' + c.lastDay + ' ' + c.startTime + '–' + c.endTime + (moved.length ? ', Zeitzone ' + con.time_zone + ' → ' + c.timeZone : '') }),
     bump(env, con.id),

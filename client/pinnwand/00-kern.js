@@ -56,7 +56,7 @@
   /* ---------- Backend: Brücke zur Schnittstelle ---------- */
   const live = true;
   let gateRetry = false; // Zugang kam, während die erste Anfrage noch ohne ihn unterwegs war: einmal nachsehen
-  const backend = window.createConBackend(SLUG, { device: () => token, onClosed: gate => { showGate(gate); if (!gateRetry && backend.myPeople().length) { gateRetry = true; setTimeout(() => refresh(), 0); } } });
+  const backend = window.createConBackend(SLUG, { device: () => token, onRetry: busy => toast(T(busy ? 'Unsere Server sind gerade überlastet. Die Seite versucht es gleich von selbst noch einmal …' : 'Das Speichern dauert gerade länger. Die Seite versucht es gleich noch einmal …'), false, 4000, 'refresh'), onClosed: gate => { showGate(gate); if (!gateRetry && backend.myPeople().length) { gateRetry = true; setTimeout(() => refresh(), 0); } } });
 
   /* ---------- Module der Pinnwand: feste Schnittstelle ----------
    * Jedes Modul ist eine eigene Datei (public/pinnwand-<datei>.js, Quelle client/pinnwand/modul-<datei>.js) und meldet sich mit
@@ -254,11 +254,11 @@
 
   /* ---------- Toast ---------- */
   // Meldungen liegen als Popover in der obersten Ebene, damit sie auch über offenen Dialogen sichtbar sind.
-  function toast(msg, bad, ms){
+  function toast(msg, bad, ms, ic){
     const host = $('toasts');
     if (host.showPopover) { try { if (host.matches(':popover-open')) host.hidePopover(); host.showPopover(); } catch (_) {} }
     else { const d = [...document.querySelectorAll('dialog[open]')].pop(); (d || document.body).append(host); }
-    const n = el('div', 'toast'+(bad?' bad':'')); n.append(icon(bad?'x':'check'), msg);
+    const n = el('div', 'toast'+(bad?' bad':'')); n.append(icon(ic || (bad?'x':'check')), msg);
     host.append(n); setTimeout(() => n.remove(), ms || 3400);
   }
 
@@ -290,6 +290,9 @@
     ['save','join-save','comment-save','people-save','refresh'].forEach(id => $(id).disabled = v);
     if (btnEl) btnEl.classList.toggle('loading', v);
   }
+
+  /** Nur ein Durchlauf zugleich. busy greift erst beim Speichern; schon vorher fragt die Seite den Server nach dem Namen – ein zweites Tippen in der Zeit legte sonst einen zweiten Tisch an. */
+  const single = run => { let on = false; return async ev => { ev.preventDefault(); if (on) return; on = true; try { await run(ev); } finally { on = false; } }; };
 
   /* ---------- Rendering ---------- */
   // Mit Suchbegriff wird über alle Tage gesucht; die Tabs zeigen dann die Treffer je Tag.
@@ -1223,7 +1226,7 @@
       if (!gotServer && backend.myPeople().length) offlineInfos();
       syncOffBar(e);
       $('status').classList.add('err'); $('status-txt').textContent = cachedAt && !gotServer ? tf('Offline · Stand {*} Uhr', fmtClock(cachedAt)) : T('Aktualisierung fehlgeschlagen');
-      if (manual || !loaded) toast(tf('Keine Verbindung: {*}', T(e.message)), true);
+      if (manual || !loaded) toast(e.data && (e.data.busy || e.data.limit) ? T(e.message) : tf('Keine Verbindung: {*}', T(e.message)), true);
       if (!loaded) { loaded = true; render(); }
     } finally { rb.classList.remove('loading'); }
   }
@@ -1673,7 +1676,7 @@
     renderPeople();
     $('peoplemodal').showModal();
   }
-  $('peopleform').addEventListener('submit', async ev => {
+  $('peopleform').addEventListener('submit', single(async ev => {
     ev.preventDefault(); if (busy) return;
     $('people-error').textContent = '';
     const t = peopleTable(); if (!t || !t.owner) return;
@@ -1712,7 +1715,7 @@
       await applyList(listed); toast(tf('{*} hinzugefügt', name));
     } catch(e) { $('people-error').textContent = T(e.message); }
     finally { setBusy(false, $('people-save')); renderPeople(); }
-  });
+  }));
 
   /* ---------- Kneipenquiz: Gruppen (auslosen nur Ersteller, sehen alle) ---------- */
   let groupId = null;
@@ -2274,7 +2277,7 @@
   $('devicemodal').addEventListener('close', () => { if (!recovering) afterRecover = null; });
   let recovering = false;
   $('rec-pin').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('rec-go').click(); } });
-  $('rec-go').addEventListener('click', async () => {
+  $('rec-go').addEventListener('click', single(async () => {
     document.querySelector('#pin-recover .recrow').before($('rec-error')); $('rec-error').textContent = '';
     const pin = $('rec-pin').value.trim();
     let name;
@@ -2310,16 +2313,16 @@
       } else { $('rec-error').textContent = T(e.message); $('rec-pin').select(); }
     }
     finally { b.disabled = false; b.classList.remove('loading'); }
-  });
+  }));
   $('orga-pin-go').addEventListener('click', () => { location.href = VW + '#personen'; });
   /* ---------- PIN vergessen: Link per E-Mail ---------- */
-  $('rec-forgot').addEventListener('click', async () => {
+  $('rec-forgot').addEventListener('click', single(async () => {
     let name = '';
     try { name = await whoName('rec-name', true); } catch (_) { /* unten */ }
     if (!name) { $('rec-error').textContent = T('Bitte zuerst deinen Namen eintragen, dann noch einmal auf „PIN vergessen?“ tippen.'); $('rec-name').focus(); return; }
     try { const r = await backend.requestReset(name); $('rec-error').textContent = ''; await confirmDialog(T('PIN vergessen'), T(r.message), T('OK'), false, ''); }
     catch (e) { $('rec-error').textContent = T(e.message); }
-  });
+  }));
   // Alte Lesezeichen …#einstellungen führen zur Verwaltungsseite; …#spiele öffnet Spiele & Flohmarkt
   if (location.hash === '#einstellungen') {
     if (adminKey) location.replace(VW);
@@ -2631,7 +2634,7 @@
     return v;
   }
 
-  $('editform').addEventListener('submit', async ev => {
+  $('editform').addEventListener('submit', single(async ev => {
     ev.preventDefault(); if (busy) return; errAt('modal-error', null, '');
     let data;
     try {
@@ -2665,14 +2668,14 @@
       $('modal-error').textContent = T(e.message); $('modal-error').scrollIntoView({block:'nearest'});
     }
     finally { setBusy(false, $('save')); }
-  });
+  }));
 
   // Gerät: Essenszeiten bei Überschneidungen mit prüfen (Standard an)
   $('clash-meals').checked = mealClashOn();
   $('clash-meals').addEventListener('change', e => ls.set(KEY_CLASH_MEALS, e.target.checked ? '1' : '0'));
 
   const joinedMsg = t => T(t && t.mittag ? 'Eingetragen – guten Appetit!' : 'Du bist dabei. Viel Spaß!');
-  $('joinform').addEventListener('submit', async ev => {
+  $('joinform').addEventListener('submit', single(async ev => {
     ev.preventDefault(); if (busy) return; $('join-error').textContent = '';
     let name, pin;
     try { need('joinname', T('Bitte gib deinen Namen ein.')); name = checkName('joinname', joinExplain ? null : findT(joining), false, await whoName('joinname')); pin = pinValue('joinpin', 'join-pin-f'); }
@@ -2716,7 +2719,7 @@
       } else $('join-error').textContent = T(e.message);
     }
     finally { setBusy(false, $('join-save')); }
-  });
+  }));
 
   $('commentform').addEventListener('submit', async ev => {
     ev.preventDefault(); if (busy) return; $('comment-error').textContent = ''; setBusy(true, $('comment-save'));

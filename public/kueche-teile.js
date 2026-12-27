@@ -173,7 +173,8 @@ export function kitchenKit(C) {
   /** Allergien für den Ausdruck ohne Namen: Namen im Freitext verdeckt (beim Küchen-Link macht das schon der Server). */
   const nameless = () => (C().kitchen.allergies || []).map(x => x.plain === undefined ? x : { ...x, text: x.plain });
   /** Wortlaut einer Gruppe: „Nüsse oder Erdbeeren“, „Erdnuss“. Leer, wenn die Zeile selbst schon der Wortlaut ist. */
-  const wording = g => g.key !== 'sonst' && g.text ? '' : [...new Set(g.items.map(x => x.text))].map(t => (window.CV?.lang === 'en' ? '“' + t + '”' : '„' + t + '“')).join(', ');
+  const same = (a, b) => a.trim().toLocaleLowerCase('de-DE') === b.trim().toLocaleLowerCase('de-DE');
+  const wording = g => g.text && g.items.every(x => same(x.text, g.text)) ? '' : [...new Set(g.items.map(x => x.text))].map(t => (window.CV?.lang === 'en' ? '“' + t + '”' : '„' + t + '“')).join(', ');
   /** Ausdruck ohne Namen: Allergiegruppen und Ernährungsformen mit Anzahl. Der Wortlaut steht immer dabei: Stichworte allein könnten eine Allergie übersehen. */
   function countsHtml(esc) {
     const a = nameless(), ds = C().kitchen.diets || [], gs = groupAllergies(a), cs = combos(gs), sick = new Set(a.map(x => x.who)), cnt = (n, at) => [howMany(n, at), whenTxt(n, at)];

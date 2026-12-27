@@ -18,6 +18,8 @@ export interface ConRow {
   start_time: string; end_time: string; time_zone: string; status: string; settings: string; rev: number;
   /** seit wann im Archiv (ms), sonst null */
   archived_ms?: number | null;
+  /** nur berechnet (asArchived): fällig, in der Datenbank aber noch aktiv */
+  due?: boolean;
 }
 export interface ConSettings {
   /** Mitspielen/Warteliste nur zwischen Beginn und Ende (Orga immer). Standard an. */
@@ -163,8 +165,7 @@ export async function loadCon(env: Env, slug: string, board = false): Promise<Co
   const sql = board ? `SELECT *, (${TURBO_SQL}) AS turbo_until FROM cons WHERE slug = ?` : 'SELECT * FROM cons WHERE slug = ?';
   const c = await env.DB.prepare(sql).bind(String(slug).toLowerCase()).first<ConRow>();
   if (!c) throw new ApiError(404, 'Diese Con gibt es nicht.');
-  if (dueForArchive(c)) { await archiveStmt(env, c.id).run(); return { ...c, status: 'archived' }; }
-  return c;
+  return asArchived(env, c);
 }
 
 /* ---------- Vergangen → archiviert ---------- */
@@ -176,14 +177,19 @@ export function archiveAtMs(c: ConRow): number | null {
   return range(c).endMs + ARCHIVE_CON_AFTER_MS;
 }
 export const dueForArchive = (c: ConRow, now = Date.now()) => { const at = archiveAtMs(c); return at !== null && now >= at; };
-const archiveStmt = (env: Env, id: string) => env.DB.prepare("UPDATE cons SET status = 'archived', archived_ms = ?, rev = rev + 1 WHERE id = ? AND status = 'active'").bind(Date.now(), id);
-/** Alle fälligen Cons archivieren (Zeitplan und Startseite). */
+/** Fällige Cons gelten sofort als archiviert. Lesen schreibt nichts, das macht allein der Wartungslauf (autoArchive); Demo: nie. */
+export const asArchived = (env: Env, c: ConRow): ConRow =>
+  !isDemo(env) && dueForArchive(c) ? { ...c, status: 'archived', archived_ms: c.archived_ms ?? Date.now(), due: true } : c;
+// rev: Wurde die Con seit dem Lesen geändert (z. B. Ende verschoben), entscheidet erst der nächste Lauf
+const archiveStmt = (env: Env, c: ConRow) => env.DB.prepare("UPDATE cons SET status = 'archived', archived_ms = ?, rev = rev + 1 WHERE id = ? AND status = 'active' AND rev = ?").bind(Date.now(), c.id, c.rev);
+/** Alle fälligen Cons archivieren (Zeitplan). */
 export async function autoArchive(env: Env): Promise<number> {
   if (isDemo(env)) return 0; // Demo: nichts archivieren (sonst ginge es über ein Datum in der Vergangenheit doch); die Nacht setzt ohnehin zurück
-  const { results } = await env.DB.prepare("SELECT * FROM cons WHERE status = 'active' AND last_day < ?").bind(new Date(Date.now() - 6 * 864e5).toISOString().slice(0, 10)).all<ConRow>();
+  // Vorauswahl großzügig (Zeitzonen von UTC−12 bis UTC+14); die genaue Frist prüft dueForArchive
+  const { results } = await env.DB.prepare("SELECT * FROM cons WHERE status = 'active' AND last_day < ?").bind(new Date(Date.now() - 5 * 864e5).toISOString().slice(0, 10)).all<ConRow>();
   const due = results.filter(c => dueForArchive(c));
-  if (due.length) await env.DB.batch(due.map(c => archiveStmt(env, c.id)));
-  return due.length;
+  if (!due.length) return 0;
+  return (await env.DB.batch(due.map(c => archiveStmt(env, c)))).filter(r => r.meta.changes).length;
 }
 export const ARCHIVED_MSG = 'Diese Con ist vorbei. Ihre Daten sind nicht mehr einsehbar.';
 
@@ -217,7 +223,7 @@ export function deleteConStmts(env: Env, id: string): D1PreparedStatement[] {
     env.DB.prepare('DELETE FROM mailings WHERE con_id = ?').bind(id),
     env.DB.prepare('DELETE FROM registrants WHERE con_id = ?').bind(id),
     env.DB.prepare('DELETE FROM registrations WHERE con_id = ?').bind(id),
-    env.DB.prepare("DELETE FROM reg_guard WHERE con_id = ?1 OR con_id = 'tisch:' || ?1").bind(id),
+    env.DB.prepare("DELETE FROM reg_guard WHERE con_id = ?1 OR con_id = 'tisch:' || ?1 OR (con_id > 'tisch:' || ?1 || ':' AND con_id < 'tisch:' || ?1 || ';')").bind(id), // je Tisch: tisch:<con>:<tisch>
     env.DB.prepare('DELETE FROM lodgings WHERE con_id = ?').bind(id),
     env.DB.prepare('DELETE FROM lodging_types WHERE con_id = ?').bind(id),
     env.DB.prepare('DELETE FROM reg_settings WHERE con_id = ?').bind(id),
@@ -298,7 +304,10 @@ export async function personOf(req: Request, env: Env, con: ConRow, required = t
   return { ...p, tokenHash: h };
 }
 
+/** Stand der Pinnwand hochzählen. Gehört zu jeder Änderung an etwas, das buildPart (board.ts) zeigt – sonst bleibt die Anzeige alt. */
 export const bump = (env: Env, conId: string) => env.DB.prepare('UPDATE cons SET rev = rev + 1 WHERE id = ?').bind(conId);
+/** Eine einzelne Änderung samt Hochzählen: beides oder nichts, auch wenn die Datenbank dazwischen abbricht. */
+export const runBump = async (env: Env, conId: string, stmt: D1PreparedStatement) => (await env.DB.batch([stmt, bump(env, conId)]))[0];
 export const logStmt = (env: Env, a: { con: string; table?: string | null; action: string; person?: string; actor?: string; details?: string; game?: string }) =>
   env.DB.prepare('INSERT INTO activity (con_id, table_id, action, person, actor, details, game, at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
     .bind(a.con, a.table ?? null, a.action, a.person ?? '', a.actor ?? '', a.details ?? '', a.game ?? '', Date.now());

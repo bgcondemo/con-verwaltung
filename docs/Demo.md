@@ -32,6 +32,7 @@ Wer anderen die Con-Verwaltung zum Ausprobieren zeigen will – auch die Admin-S
 - **Vorschau testen.** Wähle bei „Neue Rechnung“ die Anmeldung mit der Rechnungsadresse „Alex Vorschau“. Für sie ist eine Teilzahlung erfasst. Wähle die Rechnungsart und öffne „Rechnungsvorschau (PDF)“. Du kannst die Eingaben ändern und die Vorschau wiederholen. Erst „Rechnung erstellen“ vergibt eine Nummer.
 - **Zurücksetzen.** Nach dem Update der Demo-Daten lädt eine bereits eingerichtete Demo die Beispiele beim nächsten Zeitplanlauf. Dabei und beim täglichen Reset werden auch alte Musterbelege, archivierte PDFs, Löschsperren und Zahlungsverläufe entfernt. Die Währung der Instanz bleibt erhalten.
 - **Demo-Logo und -Symbol:** Startseite, Favicon, App-Symbol und die Symbole der Cons tragen ein „DEMO“-Band bzw. ein gelbes Reagenzglas – so sieht man sofort, dass man in der Demo ist. (Wer das Symbol schon im Browser zwischengespeichert hat, sieht es spätestens nach einem Tag.) Eigene Con-Logos bleiben, wie sie sind.
+- **Verbrauch:** Unter **Einstellungen › Verbrauch** stehen Beispielwerte. Hinterlegt der echte Admin dort einen Lese-Schlüssel des Cloudflare-Kontos, in dem die Demo läuft, sehen alle den echten Verbrauch der Demo. Besucher können den Schlüssel weder sehen noch ändern, und er bleibt beim Zurücksetzen erhalten.
 - **Orga-Link:** Die Demo-Con hat immer denselben Orga-Link: `…/c/demo?admin=demo-orga-zum-ausprobieren`. Er bleibt nach jedem Zurücksetzen gleich und lässt sich weitergeben. Der echte Admin kopiert ihn oben mit „🔗 Orga-Link kopieren“.
 
 ## Einschalten

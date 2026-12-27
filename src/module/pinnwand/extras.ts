@@ -4,7 +4,7 @@ import type { Menu } from '../essen/essensplan';
 import { modulesOf } from '../../modulkatalog';
 import { ApiError, json, readBody } from '../../http';
 import { sha256Hex } from '../../crypto';
-import { type ConRow, type PersonRow, bump, logStmt, personOf, range, requireOrga, settingsOf, reauthLive } from '../../con';
+import { type ConRow, type PersonRow, bump, runBump, logStmt, personOf, range, requireOrga, settingsOf, reauthLive } from '../../con';
 import { mealPlanOf } from '../essen/plan';
 import { line, multiline, nameKey, personName, nickname as nickInput } from '../../rules';
 import { findPerson } from './people';
@@ -44,9 +44,8 @@ export async function addMessage(req: Request, env: Env, con: ConRow) {
 }
 export async function deleteMessage(req: Request, env: Env, con: ConRow) {
   await requireOrga(req, env, con);
-  const r = await env.DB.prepare('DELETE FROM messages WHERE id = ? AND con_id = ?').bind(String((await readBody(req)).id ?? ''), con.id).run();
+  const r = await runBump(env, con.id, env.DB.prepare('DELETE FROM messages WHERE id = ? AND con_id = ?').bind(String((await readBody(req)).id ?? ''), con.id));
   if (!r.meta.changes) fail(404, 'Diese Mitteilung gibt es nicht mehr.');
-  await bump(env, con.id).run();
   return json(await infosOf(env, con));
 }
 /** „Gelesen bis“ je Gerät (Kennung als Hash). Ohne atMs nur lesen. Nie rückwärts, nie in die Zukunft. */
@@ -137,13 +136,14 @@ export async function orgaRemovePin(req: Request, env: Env, con: ConRow, id: str
 }
 /**
  * Person aus allen Partien, Wartelisten und der Spieleliste entfernen; Warteliste rückt nach.
- * Eröffnete Tische bleiben (die Person bleibt dann als Gastgeber ohne PIN stehen).
+ * Eröffnete Tische bleiben (die Person bleibt dann als Gastgeber ohne PIN stehen). Schon gelöschte Tische zählen nicht: Sie gehen
+ * mit der Person endgültig weg, sonst bliebe ihr Name wegen eines Tisches stehen, den niemand mehr sieht.
  */
 export async function orgaDelete(req: Request, env: Env, con: ConRow, id: string) {
   await requireOrga(req, env, con);
   const p = await personById(env, con, id);
-  const { results: seats } = await env.DB.prepare("SELECT s.table_id, s.kind, t.game FROM seats s JOIN game_tables t ON t.id = s.table_id WHERE s.person_id = ?").bind(p.id).all<{ table_id: string; kind: string; game: string }>();
-  const hosts = await env.DB.prepare('SELECT COUNT(*) AS n FROM game_tables WHERE host_id = ?').bind(p.id).first<{ n: number }>();
+  const { results: seats } = await env.DB.prepare("SELECT s.table_id, s.kind, t.game FROM seats s JOIN game_tables t ON t.id = s.table_id WHERE s.person_id = ? AND t.status != 'deleted'").bind(p.id).all<{ table_id: string; kind: string; game: string }>();
+  const HOSTS = "EXISTS (SELECT 1 FROM game_tables WHERE con_id = ?2 AND host_id = ?1 AND status != 'deleted')";
   const tids = [...new Set(seats.filter(s => s.kind === 'player').map(s => s.table_id))], before = new Map<string, Awaited<ReturnType<typeof waitIds>>>();
   for (const tid of tids) before.set(tid, await waitIds(env, tid));
   const promote = (tid: string) => env.DB.prepare(
@@ -160,7 +160,10 @@ export async function orgaDelete(req: Request, env: Env, con: ConRow, id: string
     env.DB.prepare('DELETE FROM direct_messages WHERE from_id = ? OR to_id = ?').bind(p.id, p.id),
     env.DB.prepare('DELETE FROM cook_entries WHERE con_id = ? AND who = ?').bind(con.id, 'p:' + p.id),
     dropResets(env, p.id),
-    hosts?.n ? env.DB.prepare('UPDATE people SET pin_hash = NULL, pin_salt = NULL, email = NULL WHERE id = ?').bind(p.id) : env.DB.prepare('DELETE FROM people WHERE id = ?').bind(p.id),
+    // Erst beim Speichern entscheiden, ob sie noch Gastgeber ist (gerade eröffnete Tische zählen mit)
+    env.DB.prepare('UPDATE people SET pin_hash = NULL, pin_salt = NULL, email = NULL WHERE id = ?').bind(p.id),
+    env.DB.prepare(`DELETE FROM game_tables WHERE con_id = ?2 AND host_id = ?1 AND status = 'deleted' AND NOT ${HOSTS}`).bind(p.id, con.id),
+    env.DB.prepare(`DELETE FROM people WHERE id = ?1 AND NOT ${HOSTS}`).bind(p.id, con.id),
     env.DB.prepare('DELETE FROM person_sessions WHERE person_id = ?').bind(p.id),
     env.DB.prepare('DELETE FROM notify_prefs WHERE person_id = ?').bind(p.id),
     env.DB.prepare('DELETE FROM runde_gesucht WHERE person_id = ?').bind(p.id),

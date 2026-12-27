@@ -38,7 +38,7 @@ it('Module je Con: Standard alles an, nur Admins schalten, Abhängigkeiten, Sper
   const person = me.token || me.person?.token;
   const item = await call(C + 'market', { title: 'Catan', price: '10', kind: 'sell' }, { person });
 
-  // Flohmarkt aus: Adressen gesperrt, Pinnwand-Daten ohne Stempel, Modul in den Daten aus
+  // Flohmarkt aus: Adressen gesperrt, Modul in den Daten aus
   m = (await set({ flohmarkt: false })).data;
   expect(m.active.flohmarkt).toBe(false);
   const off = await call(C + 'market');
@@ -46,7 +46,7 @@ it('Module je Con: Standard alles an, nur Admins schalten, Abhängigkeiten, Sper
   expect(off.data.moduleOff).toBe('flohmarkt');
   let b = (await call(C + 'board', undefined, T)).data;
   expect(b.con.modules.flohmarkt).toBe(false);
-  expect(b.marketStamp).toBe('');
+  expect('marketStamp' in b).toBe(false);
   // wieder an: Angebot ist noch da (falls es angelegt werden konnte)
   await set({ flohmarkt: true });
   const back = await call(C + 'market', undefined, T);

@@ -298,9 +298,32 @@
     ta.remove(); if (last && last.focus) last.focus({ preventScroll: true });
     return ok;
   };
+  /* Server überlastet oder Tageslimit erreicht: kurze Meldung oben auf jeder Seite, auch wenn eine Anfrage im Hintergrund betroffen ist.
+     Verschwindet, sobald wieder etwas klappt, sonst nach ms (0 = bleibt). Steht der Satz schon auf der Seite, etwa im Formular, kommt er nicht doppelt. */
+  let note = null, noteAt = 0, noteEnd = 0;
+  function endNote(ms) { clearTimeout(noteEnd); noteEnd = setTimeout(() => { if (note) note.remove(); note = null; }, ms); }
+  function showNote(text, ms) {
+    if (note && note.textContent.startsWith(text)) { clearTimeout(noteEnd); if (ms) endNote(ms); return; }
+    if (document.body.innerText.includes(text)) return;
+    if (note) note.remove();
+    note = document.createElement('div'); note.id = 'cv-voll'; note.setAttribute('role', 'status'); note.setAttribute('translate', 'no'); noteAt = Date.now();
+    note.style.cssText = 'position:fixed;inset:max(10px,env(safe-area-inset-top)) 12px auto;margin:0 auto;width:auto;max-width:520px;z-index:9998;display:flex;gap:10px;align-items:center;box-sizing:border-box;border:0;padding:10px 8px 10px 16px;border-radius:12px;background:var(--text,#1b2430);color:var(--bg,#fff);font-size:14.5px;font-weight:600;line-height:1.4;box-shadow:0 8px 30px rgba(0,0,0,.35)'; // i18n-ok: CSS
+    const x = document.createElement('button'), span = document.createElement('span'); span.textContent = text; span.style.flex = '1';
+    x.type = 'button'; x.textContent = '✕'; x.setAttribute('aria-label', T('Schließen')); x.addEventListener('click', () => endNote(0));
+    x.style.cssText = 'flex:none;min-width:40px;min-height:40px;border:0;border-radius:10px;background:transparent;color:inherit;font:inherit;cursor:pointer'; // i18n-ok: CSS
+    note.append(span, x);
+    if (note.showPopover) note.setAttribute('popover', 'manual'); // auch über offenen Fenstern
+    document.body.append(note); if (note.showPopover) try { note.showPopover(); } catch { /* bleibt normal sichtbar */ }
+    clearTimeout(noteEnd); if (ms) endNote(ms);
+  }
   /** Antwort des Servers lesen. Bricht die Verbindung mitten in einer guten Antwort ab (schlechtes Netz, Seite verlassen), ist das ein Verbindungsfehler, keine leere Antwort. */
-  window.CV.json = async function (res) {
-    try { return await res.json(); } catch { if (!res.ok) return {}; }
+  window.CV.json = async function (res, quiet) {
+    try {
+      const data = await res.json();
+      if (res.status === 503 && data && (data.busy || data.limit)) { if (!quiet && data.error) setTimeout(showNote, 400, data.error, data.limit ? 0 : 9000); }
+      else if (res.ok && note) endNote(Math.max(0, noteAt + 4000 - Date.now())); // es geht wieder
+      return data;
+    } catch { if (!res.ok) return {}; }
     throw Object.assign(new Error(T('Keine Verbindung zum Server. Bitte gleich noch einmal versuchen.')), { offline: true });
   };
   window.CV.t = t;

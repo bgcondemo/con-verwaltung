@@ -54,6 +54,7 @@ const BILDER = [
   ['datenschutz', 'admin', V + 'datenschutz', PC, null, { h: 600 }],
   ['guv', 'admin', E + 'guv', PC, null, { h: 720 }],
   ['sicherung', 'admin', E + 'sicherung', PC, async p => { await p.locator('.set-body .btn-primary').first().click(); await p.locator('.sys-row').first().waitFor(); await p.waitForTimeout(3500); }, { h: 520 }],
+  ['verbrauch', 'admin', E + 'verbrauch', PC, async p => { await p.locator('.vb-week').waitFor(); await p.locator('.set-body .note').evaluate(n => n.remove()); }, { h: 860 }],
   ['updates', 'admin', '/', PC, null, { h: 470, voll: 1, newest: NEXT }],
   ['mail', 'admin', E + 'mail', PC, p => p.locator('.set-body .btn').first().click(), { h: 640, voll: 1 }],
   ['einrichten', 'gast', '/', PC, null, { h: 560, voll: 1, vor: leer }],
