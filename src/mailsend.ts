@@ -243,7 +243,7 @@ export async function smtpSend(open: Opener, o: SmtpOpts, stepMs = STEP_MS) {
       await send('EHLO ' + o.helo);
       ehlo = await expect('EHLO nach STARTTLS', [250]);
     }
-    const authHint = () => 'Anmeldung abgelehnt: Benutzername oder Passwort stimmen nicht. Bei GMX und WEB.DE zuerst „POP3/IMAP-Zugriff“ erlauben; bei Gmail ein App-Passwort, bei der Telekom das „Passwort für E-Mail-Programme“ verwenden';
+    const authHint = () => 'Anmeldung abgelehnt: Benutzername oder Passwort stimmen nicht. Bei GMX und WEB.DE zuerst „POP3/IMAP-Zugriff“ erlauben; bei Gmail ein App-Passwort, bei der Telekom das „Passwort für E-Mail-Programme“, bei Proton Mail ein SMTP-Token verwenden';
     const methods = (/^250[ -]AUTH[ =](.*)$/im.exec(ehlo.text)?.[1] || 'PLAIN LOGIN').toUpperCase();
     if (methods.includes('PLAIN')) {
       await send('AUTH PLAIN ' + b64s('\u0000' + o.user + '\u0000' + o.pass));

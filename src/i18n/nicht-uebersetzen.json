@@ -1,4 +1,5 @@
 [
+"{ \"binding\": \"DB\", \"database_name\": \"con-verwaltung-eu\", \"database_id\": \"…\", \"migrations_dir\": \"migrations\" }",
 "[data-k=guardian]",
 "cv:sprachwechsel",
 "--gold",

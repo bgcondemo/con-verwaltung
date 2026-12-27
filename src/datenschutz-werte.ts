@@ -1,6 +1,6 @@
 /*
  * Platzhalter für den Datenschutztext, die die App aus den Einstellungen füllt (statt [eckiger Klammern] zum Ausfüllen):
- * Abfragen bei Übernachtung, Tarife, Selbstversorger, Namensregel der Pinnwand, Erinnerungen, Mail-Anbieter,
+ * Abfragen bei Übernachtung, Tarife, Selbstversorger, Namensregel der Pinnwand, Erinnerungen, Mail-Anbieter, Standort der Datenbank,
  * automatisches Löschen archivierter Cons, Aufbewahrung des Protokolls und „Stand“.
  * Ändert die Orga später eine Einstellung, stimmt der Text sofort wieder. Leere Werte (Stelle trifft nicht zu)
  * lassen Satzteile weg; besteht eine Aufzählungszeile nur daraus, fällt sie ganz weg (siehe fillText).
@@ -22,11 +22,20 @@ const MON_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 
 /** Einstellungen der Instanz, die der Text braucht – in einer Abfrage. */
 async function instance(env: Env) {
-  const { results } = await env.DB.prepare("SELECT key, value FROM settings WHERE key IN ('mail', 'archive_delete_months', 'audit_days', 'finanz_aufbewahrung', 'backup_monthly')").all<{ key: string; value: string }>();
+  const { results, meta } = await env.DB.prepare("SELECT key, value FROM settings WHERE key IN ('mail', 'archive_delete_months', 'audit_days', 'finanz_aufbewahrung', 'backup_monthly')").all<{ key: string; value: string }>();
   const get = (k: string) => results.find(r => r.key === k)?.value;
   const months = Number(get('archive_delete_months') || 0), days = Number(get('audit_days') ? JSON.parse(get('audit_days')!) : 365);
   let ret = 0; try { ret = Number(JSON.parse(get('finanz_aufbewahrung') || '{}').years); } catch { /* keine Frist */ }
-  return { monthly: !!get('backup_monthly'), retention: Number.isInteger(ret) && ret >= 1 && ret <= 30 ? ret : 0, mail: isDemo(env) ? DEMO_MAIL : parseCfg(get('mail')), archiveMonths: Number.isInteger(months) && months > 0 ? months : 0, auditDays: [90, 180, 365, 730].includes(days) ? days : 365 };
+  return { region: String((meta as { served_by_region?: string })?.served_by_region || ''), monthly: !!get('backup_monthly'), retention: Number.isInteger(ret) && ret >= 1 && ret <= 30 ? ret : 0, mail: isDemo(env) ? DEMO_MAIL : parseCfg(get('mail')), archiveMonths: Number.isInteger(months) && months > 0 ? months : 0, auditDays: [90, 180, 365, 730].includes(days) ? days : 365 };
+}
+
+/** Wo Cloudflare die Datenbank gerade betreibt (meta.served_by_region) – das ist noch keine Zusage. */
+export const DB_REGIONS: Record<string, string> = { WEUR: 'Westeuropa', EEUR: 'Osteuropa', ENAM: 'Osten Nordamerikas', WNAM: 'Westen Nordamerikas', APAC: 'Asien und Pazifik', OC: 'Ozeanien' };
+/** „Die Datenbank ist …“: „fest in der EU“ nur, wenn der Rechtsraum beim Veröffentlichen nachgesehen wurde (tools/veroeffentlichen.mjs). Sonst nur, was sicher ist: die momentane Region; leer = selbst eintragen. */
+function databasePlace(env: Env, region: string, T: (k: string, ...a: (string | number)[]) => string): string {
+  if (env.DB_JURISDICTION === 'eu') return T('fest in der EU gespeichert');
+  if (!DB_REGIONS[region]) return '';
+  return env.DB_JURISDICTION === 'none' ? T('zurzeit in dieser Region gespeichert: {*}. Der Ort ist nicht fest zugesichert', T(DB_REGIONS[region])) : T('zurzeit in dieser Region gespeichert: {*}', T(DB_REGIONS[region]));
 }
 
 export async function privacyValues(env: Env, con: ConRow, s: RegSettings, L: Lang): Promise<Record<string, string>> {
@@ -45,7 +54,8 @@ export async function privacyValues(env: Env, con: ConRow, s: RegSettings, L: La
   const m = inst.mail;
   const mailer = !m ? '' : m.kind === 'appsscript' ? T('das Google-Konto der Orga (Google Ireland Ltd. bzw. Google LLC, USA; Data Privacy Framework)')
     : m.kind === 'brevo' ? T('Brevo (Sendinblue SAS, Frankreich)') : m.kind === 'mailjet' ? T('Mailjet SAS (Frankreich)')
-    : m.kind === 'mailgun' ? T(m.region === 'us' ? 'Mailgun Technologies Inc. (USA; Data Privacy Framework)' : 'Mailgun Technologies Inc. (Server in der EU)') : ''; // SMTP: Anbieter unbekannt
+    : m.kind === 'mailgun' ? T(m.region === 'us' ? 'Mailgun Technologies Inc. (USA; Data Privacy Framework)' : 'Mailgun Technologies Inc. (Server in der EU)')
+    : m.kind === 'smtp' && m.host === 'smtp.protonmail.ch' ? T(['DE', 'AT'].includes(land()) ? 'Proton AG (Schweiz; Angemessenheitsbeschluss der EU-Kommission)' : 'Proton AG (Schweiz)') : ''; // SMTP sonst: Anbieter unbekannt
   // PayPal, Wero, eigene Wege: eigene Verantwortliche. Sitz von PayPal nur nennen, wo er belegt ist (EWR: Luxemburg)
   const ways = mods.zahlung && s.payment !== false ? payWays(s, 0) : [], services = ways.filter(w => w.kind !== 'other').map(w => w.name + (w.kind === 'paypal' && ['DE', 'AT'].includes(land()) ? ' (PayPal (Europe) S.à r.l. et Cie, S.C.A., Luxemburg)' : ''));
   const linked = [...services, ...ways.filter(w => w.kind === 'other' && w.link).map(w => w.name)];
@@ -66,6 +76,7 @@ export async function privacyValues(env: Env, con: ConRow, s: RegSettings, L: La
     'Einladungs-Erinnerungen': reminders === 1 ? T(' (je Con höchstens eine Erinnerung, solange die Anmeldung nur für Eingeladene offen ist)')
       : reminders > 1 ? T(' (je Con höchstens {*} Erinnerungen, solange die Anmeldung nur für Eingeladene offen ist)', reminders) : '',
     'Mail-Anbieter': mailer,
+    'Standort Datenbank': databasePlace(env, inst.region, T),
     'Zahlungsdienste': linked.length ? T('Bezahlung über {*} (nur wenn du diesen Weg wählst): Dabei verarbeitet der Anbieter deine Zahlungsdaten in eigener Verantwortung, nach seiner Datenschutzerklärung. Die App überträgt nichts dorthin, erst dein Tipp auf den Link öffnet die Seite des Anbieters. Wir sehen Name, Betrag und Nachricht deiner Zahlung.', linked.join(', ')) : '',
     'Löschung Archiv': inst.archiveMonths ? ' ' + T(inst.archiveMonths === 1 ? 'Die ganze Con wird einen Monat nach dem Archivieren automatisch gelöscht; nur Zahlungsunterlagen bleiben erhalten.' : 'Die ganze Con wird {*} Monate nach dem Archivieren automatisch gelöscht; nur Zahlungsunterlagen bleiben erhalten.', ...(inst.archiveMonths === 1 ? [] : [inst.archiveMonths])) : '',
     'Löschung Protokoll': T('nach {*} Monaten', auditMonths),

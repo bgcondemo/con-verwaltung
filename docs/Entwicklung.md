@@ -66,7 +66,7 @@ Testdaten erkennt man an IDs, die mit `7e57da7e-0000-` beginnen, und an E-Mails 
 
 ## Veröffentlichen (neue Instanz)
 
-Für eine neue Standardinstallation ohne EU-Bindung. Bei bestehender `wrangler.local.jsonc` stattdessen `npm run deploy:own` verwenden. Vor Remote-Migrationen die Datenbank sichern und die Migrationen lokal an der Sicherung testen.
+Für eine neue Standardinstallation. Soll die Datenbank fest in der EU liegen, vorher `npx wrangler d1 create con-verwaltung --jurisdiction=eu` ausführen und die ID in `wrangler.jsonc` eintragen (nachträglich geht das nicht, siehe [EU-Datenbank](EU-Datenbank.md)). `tools/veroeffentlichen.mjs` sieht bei jedem Veröffentlichen nach und gibt der App `DB_JURISDICTION` mit. Bei bestehender `wrangler.local.jsonc` stattdessen `npm run deploy:own` verwenden. Vor Remote-Migrationen die Datenbank sichern und die Migrationen lokal an der Sicherung testen.
 
 ```bash
 npx wrangler login

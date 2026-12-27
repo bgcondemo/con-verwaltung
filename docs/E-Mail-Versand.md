@@ -8,7 +8,7 @@ Gebraucht für Anmeldebestätigungen, Zusagen, Rundmails, Einladungen, Pinnwand-
 
 | Weg | Gut für | Tagesgrenze (Vorschlag) | Was du brauchst |
 |---|---|---|---|
-| **Eigenes Postfach (SMTP)** | schnell eingerichtet, Mails kommen von eurer Adresse | 100 (Gmail: 400) | Server, Port, Benutzername, Passwort – für GMX, WEB.DE, T-Online, Gmail und Posteo schon vorausgefüllt |
+| **Eigenes Postfach (SMTP)** | schnell eingerichtet, Mails kommen von eurer Adresse | 100 (Gmail: 400) | Server, Port, Benutzername, Passwort – für GMX, WEB.DE, T-Online, Gmail, Posteo und Proton Mail schon vorausgefüllt |
 | **Brevo** | viele Mails, gute Zustellung, Server in der EU | 300 (Gratis-Tarif) | Konto, bestätigte Absenderadresse, API-Schlüssel |
 | **Mailjet** | viele Mails, Anbieter aus Frankreich | 200 (Gratis-Tarif) | Konto, API-Schlüssel und geheimer Schlüssel |
 | **Mailgun** | Erfahrene mit eigener Domain, EU-Region | 100 (Gratis-Tarif) | Konto, eigene Domain mit DNS-Einträgen, API-Schlüssel |
@@ -21,6 +21,7 @@ Die Gratis-Grenzen stammen von den Anbietern (Stand Dezember 2026) und können s
 - **GMX und WEB.DE:** vorher in den E-Mail-Einstellungen „POP3/IMAP Abruf“ › „POP3 und IMAP Zugriff erlauben“ einschalten, sonst wird die Anmeldung abgelehnt.
 - **Gmail:** Bestätigung in zwei Schritten einschalten und ein **App-Passwort** anlegen (myaccount.google.com/apppasswords); das normale Passwort funktioniert nicht.
 - **T-Online:** ein eigenes **„Passwort für E-Mail-Programme“** im Telekom-Kundencenter anlegen.
+- **Proton Mail:** geht nur mit einem bezahlten Tarif und einer Adresse mit **eigener Domain** (z. B. orga@eure-con.de), nicht mit @proton.me. In Proton unter Einstellungen › „Alle Einstellungen“ › „IMAP/SMTP“ › „SMTP-Token“ ein Token anlegen. Es kommt ins Feld „Passwort“ und wird nur einmal angezeigt ([Proton-Hilfe](https://proton.me/de/support/smtp-submission)). Server: `smtp.protonmail.ch`, Port 587 (STARTTLS). Die „Proton Mail Bridge“ hilft hier nicht, sie läuft nur auf dem eigenen Rechner. Proton ist nicht für Massenmails gedacht und begrenzt sie je nach Konto ([Versandgrenzen](https://proton.me/de/support/email-sending-limits)). Verschickte Mails liegen auch bei Proton im Ordner „Gesendet“.
 - **Absenderadresse** = die Adresse des Postfachs; andere Absender lehnen die Anbieter ab.
 - **Ports:** 465 (SSL/TLS) oder 587 (STARTTLS). Port 25 sperrt Cloudflare.
 

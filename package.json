@@ -1,6 +1,6 @@
 {
   "name": "con-verwaltung",
-  "version": "0.93.4",
+  "version": "0.93.6",
   "license": "PolyForm-Noncommercial-1.0.0",
   "description": "Con-Verwaltung für Brettspiel-Cons: Anmeldung, Spieltisch-Pinnwand und Orga-Verwaltung – läuft komplett im eigenen Cloudflare-Konto.",
   "private": true,
@@ -21,8 +21,8 @@
   "scripts": {
     "dev": "wrangler d1 migrations apply DB --local && wrangler dev",
     "db:migrations:apply": "wrangler d1 migrations apply DB --remote",
-    "deploy": "npm run db:migrations:apply && wrangler deploy",
-    "deploy:own": "wrangler d1 migrations apply DB --remote -c wrangler.local.jsonc && wrangler deploy -c wrangler.local.jsonc",
+    "deploy": "npm run db:migrations:apply && node tools/veroeffentlichen.mjs",
+    "deploy:own": "wrangler d1 migrations apply DB --remote -c wrangler.local.jsonc && node tools/veroeffentlichen.mjs -c wrangler.local.jsonc",
     "test": "vitest run",
     "test:browser": "playwright test -c browsertests/playwright.config.mjs",
     "check": "tsc --noEmit",

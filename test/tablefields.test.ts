@@ -38,6 +38,10 @@ it('9f: Felder beim Tisch eröffnen wählbar, eigenes Feld mit Beschriftung', as
   expect(tb.extra3).toBe('Deutsch');
   expect(tb.activity.some((a: any) => a.action === 'bearbeitet')).toBe(true);
   // Wieder einschalten: Raum wird gebraucht (Raumliste vorhanden?) – ohne Raumliste freier Text
+  // Der Name kommt von der Orga: „Bitte Bitte mitbringen eingeben“ darf nicht herauskommen
+  await call(C + 'orga/settings', { ...base, tableFields: { room: false, extra: { on: true, label: 'Bitte mitbringen', required: true } } }, T);
+  expect((await call(C + 'tables', { ...t, game: 'Azul', extra: '' }, { person: anna })).data.error).toBe('Bitte „Bitte mitbringen“ angeben.');
+  expect((await call(C + 'tables', { ...t, game: 'Azul', extra: 'x'.repeat(41) }, { person: anna })).data.error).toBe('Bitte „Bitte mitbringen“ kürzen (höchstens 40 Zeichen).');
   await call(C + 'orga/settings', { ...base, tableFields: { room: true, duration: true, description: true, extra: { on: false, label: 'Tisch-Nr.' } } }, T);
   const r2 = await call(C + 'tables', { ...t, game: 'Brass', room: 'Saal', durationMin: 180, description: 'mit Erweiterung', extra: 'ignoriert' }, { person: anna });
   expect(r2.status).toBe(201);

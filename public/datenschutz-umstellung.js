@@ -51,7 +51,10 @@ const PAARE = [
   ["", "On request we will email you a list of all data stored about you.", "You can request a list of all data stored about you yourself, under “My registration” or in your board account; it is sent to the email address you gave us. We remember for 90 days that you requested it."],
   // seit 0.92.2: Monatssicherungen (auf Wunsch)
   ["Löschung Sicherungen", /(eine Sicherung der Datenbank, die wir )nach 7 Tagen(?= löschen)/, "$1{Löschung Sicherungen}"],
-  ["Löschung Sicherungen", /(a backup of the database is made every night and deleted |Backups are deleted )after 7 days(?=\.)/, "$1{Löschung Sicherungen}"]
+  ["Löschung Sicherungen", /(a backup of the database is made every night and deleted |Backups are deleted )after 7 days(?=\.)/, "$1{Löschung Sicherungen}"],
+  // seit 0.93.5: Standort der Datenbank (nur vorgeschlagen, wenn die App ihn kennt); auch von Hand ausgefüllt „in der EU gespeichert“
+  ["Standort Datenbank", /(Die Datenbank ist )(?:\[in der EU gespeichert – [^\]\n]*\]|in der EU gespeichert)(?=\. Anfragen laufen über das weltweite Netz von Cloudflare)/, "$1{Standort Datenbank}"],
+  ["Standort Datenbank", /(The database is )(?:\[stored in (?:the EU|…) – [^\]\n]*\]|stored in the EU)(?=\. Requests pass through Cloudflare's worldwide network)/, "$1{Standort Datenbank}"]
 ];
 const esc = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** [Platzhalter ('' = keiner), Muster der alten Stelle, Ersatz] – wie PURGE_FIX in verwaltung.js */

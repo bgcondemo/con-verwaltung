@@ -24,7 +24,7 @@ const SKIP = new Set(['d1_migrations', 'backups', 'backup_parts', 'trash', 'eras
 /** In der Sicherung, aber nie zurückgespielt: Rechnungen und Zahlungsverlauf sind unveränderlich und gehen weiter. */
 const LEDGER = new Set(['invoices', 'invoice_counters', 'payment_events', 'payment_records', 'finance_holds']);
 /** Einstellungen, die beim Zurückspielen bleiben, wie sie sind (sonst ginge z. B. der E-Mail-Versand auf einen alten Stand). */
-const KEEP_SETTINGS = "('mail', 'vapid', 'public_origin', 'currency', 'currency_locked', 'cron_ms', 'github_repo', 'update_dismissed', 'turbo_until', 'demo_seeded', 'backup_monthly', 'cloudflare_usage')";
+const KEEP_SETTINGS = "('mail', 'vapid', 'public_origin', 'currency', 'currency_locked', 'cron_ms', 'github_repo', 'update_dismissed', 'turbo_until', 'demo_seeded', 'backup_monthly', 'cloudflare_usage', 'usage_days', 'usage_limits')";
 const q = (n: string) => '"' + n.replace(/"/g, '""') + '"';
 const fail = (status: number, msg: string): never => { throw new ApiError(status, msg); };
 

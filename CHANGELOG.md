@@ -2,6 +2,29 @@
 
 Neue Versionen übernehmen: siehe [docs/Update.md](docs/Update.md).
 
+## 0.93.6 – 27. Dezember 2026
+
+### Behoben
+
+- **Verbrauch auf schmalen Handys:** Über den Säulen der letzten 7 Tage stießen dreistellige Prozentzahlen zusammen, vor allem bei Handys mit breiter Schrift. Dort steht das Prozentzeichen jetzt nur noch einmal über dem Bild.
+
+## 0.93.5 – 27. Dezember 2026
+
+### Neu
+
+- **Proton Mail beim E-Mail-Versand:** Unter „Eigenes Postfach“ gibt es jetzt auch Proton Mail, mit Server und Port schon ausgefüllt und einer Anleitung Schritt für Schritt. Nötig sind ein bezahlter Proton-Tarif und eine Adresse mit eigener Domain; mit einer Adresse wie @proton.me geht es bei Proton nicht, das sagt die App gleich beim Speichern.
+- **Datenbank fest in der EU:** Das lässt sich bei Cloudflare nur beim Anlegen wählen. Der Einrichtungsassistent beginnt deshalb jetzt mit dem Standort der Datenbank, zeigt, wo sie gerade läuft, und führt Schritt für Schritt durch das Anlegen in der EU. Dasselbe steht im README, in der Anleitung für Veranstalter und ausführlich in [docs/EU-Datenbank.md](docs/EU-Datenbank.md), auch für den Wechsel nach der Installation.
+- **Standort der Datenbank im Datenschutztext:** Bisher stand dort eine eckige Klammer zum Selbstausfüllen. Jetzt sieht die App bei jedem Veröffentlichen nach, ob die Datenbank bei Cloudflare fest in der EU liegt, und setzt den Standort selbst ein. „Fest in der EU“ steht nur da, wenn es stimmt. Bei älteren Texten bietet sie an, die Stelle umzustellen. Der Standort steht auch unter Einstellungen › System › Verbrauch.
+- **Proton im Datenschutztext:** Verschickt ihr über Proton Mail, nennt die Vorlage Firma und Sitz von selbst.
+- **Verbrauch auch auf dem eigenen Server:** Selbst gehostet zählt die App selbst mit und zeigt unter Einstellungen › System › Verbrauch, wie viele Zeilen heute und in diesem Monat gelesen und geschrieben wurden, dazu Aufrufe, Live-Verbindungen und die Größe der Datenbank. Hat der Server Grenzen, kann der Haupt-Admin sie eintragen, dann erscheinen Balken.
+
+### Behoben
+
+- **Deutsche Texte in der englischen Ansicht:** Beim E-Mail-Versand standen der Vorschlag für die Tagesgrenze und der Hinweis zum eingerichteten Versandweg auf Deutsch da, in der Küche der Hinweis „zurzeit bei keiner Mahlzeit“.
+- **Küche: „Donnerstag“ und „Frühstück“ zerbrachen in Silben:** Auf schmalen Handys und auf dem Tablet neben dem Menü blieb für Tage und Mahlzeiten zu wenig Platz. Reicht die Breite nicht, stehen sie jetzt über den Zahlen. Das gilt auch für den Küchen-Link.
+- **„Bitte Bitte mitbringen eingeben“:** Hat die Orga ein eigenes Feld für Tische benannt, steht sein Name in der Fehlermeldung jetzt in Anführungszeichen.
+- **Anmeldung:** Nach „+ Begleitperson hinzufügen“ steht der Cursor sofort im neuen Feld. Bisher sprang er erst einen Moment später dorthin, dabei konnte schnell Getipptes im falschen Feld landen.
+
 ## 0.93.4 – 27. Dezember 2026
 
 ### Behoben

@@ -163,7 +163,7 @@ export function kitchenKit(C) {
         : [el('div', { class: 'ko-h' }, el('h3', { text: dayLong(d.date) }), d.date === o.today ? el('span', { class: 'badge', text: T('Heute') }) : null), ms.map(c => row(d.date, KNAMES[c.meal], [time(c), dishes(c)].filter(Boolean).join(' · '), [c]))]);
     };
     const blocks = o.days.map(block).filter(Boolean); if (!blocks.length) return null;
-    return el('div', { class: 'ko', style: '--kc:' + cols.length }, el('div', { class: 'ko-r ko-top', 'aria-hidden': 'true' }, el('span', { class: 'ko-t' }), el('span', { class: 'ko-n', text: T('Personen') }), cols.map(([, i, t]) => el('span', { class: 'ko-c' }, el('i', { text: i }), t)), el('span', { class: 'ko-x' })), blocks);
+    return el('div', { class: 'ko' + (cols.length > 2 ? ' ko-w' : ''), style: '--kc:' + cols.length }, el('div', { class: 'ko-r ko-top', 'aria-hidden': 'true' }, el('span', { class: 'ko-t' }), el('span', { class: 'ko-n', text: T('Personen') }), cols.map(([, i, t]) => el('span', { class: 'ko-c' }, el('i', { text: i }), t)), el('span', { class: 'ko-x' })), blocks);
   }
   /** Allergien bei genau einer Mahlzeit: „🌾 3 Personen: Nüsse 2, Ei 2“ (leer: keine). */
   function mealAllergies(c, all = C().kitchen.allergies || []) {

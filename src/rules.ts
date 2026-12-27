@@ -41,6 +41,14 @@ export function line(v: unknown, max: number, label: string, required = true): s
   return t;
 }
 
+/** Feld, das die Orga selbst benannt hat: Der Name steht in Anführungszeichen, sonst hieße es „Bitte Bitte mitbringen eingeben“. */
+export function namedLine(v: unknown, max: number, label: string, required = true): string {
+  const t = clean(v);
+  if (!t && required) bad('Bitte „' + label + '“ angeben.');
+  if ([...t].length > max) bad('Bitte „' + label + '“ kürzen (höchstens ' + max + ' Zeichen).');
+  return t;
+}
+
 /* ---------- PIN ---------- */
 export function pinDigits(v: unknown): string {
   const p = String(v ?? '').trim();

@@ -3,16 +3,21 @@ import { isDemo } from './demo/demo-basis';
 import { ApiError, json } from './http';
 import { type Lang, t } from './i18n/i18n';
 import { openSecret, sealSecret } from './mailsend';
+import { DB_REGIONS } from './datenschutz-werte';
+import { taskFailed } from './stoerungen';
+import { datePlus, zonedMs, zonedParts } from './tz';
+import { type Counts, type UsageDay, saveUsage, usageDays, usageZone, zero } from './zaehler';
 
 /**
  * Verbrauch bei Cloudflare (Einstellungen › System): Tageswerte der letzten 7 Tage, im bezahlten Tarif dazu der laufende Abrechnungsmonat.
  * Abgerufen mit einem eigenen Schlüssel, der Statistiken und Abrechnungsdaten nur lesen darf. Aus den Abrechnungsdaten nutzt die App
  * allein Tarif und Abrechnungsmonat; nichts davon wird gespeichert. Der Schlüssel liegt verschlüsselt in den Einstellungen und geht nur
  * an Cloudflare; die Oberfläche bekommt ihn nie zurück. Die Größe der Datenbank kennt die App auch ohne ihn.
+ *
+ * Selbst gehostet (Docker) gibt es das alles nicht: Die App zählt selbst mit (src/zaehler.ts), Grenzen trägt nur ein, wer welche hat.
  */
 const KEY = 'cloudflare_usage', PURPOSE = 'cloudflare-verbrauch', API = 'https://api.cloudflare.com/client/v4', DAY = 864e5, KEEP_MS = 60_000;
-type Counts = { read: number; written: number; requests: number; live: number };
-export type UsageDay = Counts & { date: string };
+export type { UsageDay };
 /** Kostenlos: Grenzen pro Tag. Workers Paid: pro Abrechnungsmonat enthalten, danach kostet es extra. size: höchste Größe einer Datenbank. Stand 27.12.2026. */
 const PLANS: Record<'free' | 'paid', { limits: Counts; size: number }> = {
   free: { limits: { read: 5_000_000, written: 100_000, requests: 100_000, live: 100_000 }, size: 500e6 },
@@ -96,9 +101,55 @@ const saved = async (env: Env): Promise<Saved | null> => {
 const example = (now: number): UsageDay[] => [[412_000, 5_100, 6_900, 1_900], [365_000, 4_300, 6_100, 1_500], [598_000, 8_800, 9_400, 3_100], [1_240_000, 21_500, 19_800, 9_700], [2_950_000, 52_300, 38_600, 24_400], [3_870_000, 71_900, 47_200, 33_800], [2_260_000, 38_400, 29_500, 17_600]]
   .map(([read, written, requests, live], i) => ({ date: isoDay(now - (6 - i) * DAY), read, written, requests, live }));
 
+/* ---------- Selbst gehostet: eigene Zählung, eigene Grenzen ---------- */
+const LIMITS_KEY = 'usage_limits';
+const LIMIT_FIELDS = ['read', 'written', 'requests', 'live', 'sizeMb'] as const;
+type Limits = Record<typeof LIMIT_FIELDS[number], number | null> & { period: 'day' | 'month' };
+const LIMIT_ERRORS: Record<typeof LIMIT_FIELDS[number], string> = {
+  read: 'Gelesene Zeilen: Bitte eine ganze Zahl von mindestens 1 eintragen oder das Feld leer lassen.',
+  written: 'Geschriebene Zeilen: Bitte eine ganze Zahl von mindestens 1 eintragen oder das Feld leer lassen.',
+  requests: 'Aufrufe der App: Bitte eine ganze Zahl von mindestens 1 eintragen oder das Feld leer lassen.',
+  live: 'Live-Verbindung: Bitte eine ganze Zahl von mindestens 1 eintragen oder das Feld leer lassen.',
+  sizeMb: 'Größe der Datenbank: Bitte eine ganze Zahl von mindestens 1 eintragen oder das Feld leer lassen.',
+};
+async function ownLimits(env: Env): Promise<Limits> {
+  const r = await env.DB.prepare('SELECT value FROM settings WHERE key = ?').bind(LIMITS_KEY).first<{ value: string }>();
+  const none: Limits = { read: null, written: null, requests: null, live: null, sizeMb: null, period: 'day' };
+  try { return { ...none, ...(r ? JSON.parse(r.value) : {}) }; } catch { return none; }
+}
+async function ownStatus(env: Env, owner: boolean, now: number) {
+  // Klappt das Speichern gerade nicht, zeigt die Seite die Werte trotzdem: Sie bleiben im Zähler
+  await saveUsage(env).catch(e => taskFailed(env, 'Verbrauch speichern', e));
+  const zone = await usageZone(env), today = zonedParts(now, zone).date, first = today.slice(0, 8) + '01';
+  const [all, { sizeMb, period, ...limits }, size] = await Promise.all([usageDays(env, zone), ownLimits(env), env.DB.prepare('SELECT 1').run().then(r => r.meta?.size_after || 0)]);
+  const days: UsageDay[] = Array.from({ length: 7 }, (_, i) => { const date = datePlus(today, i - 6); return { date, ...zero(), ...all[date] }; });
+  const month: Counts & { from: string } = { from: first, ...zero() };
+  for (const [date, c] of Object.entries(all)) if (date >= first && date <= today) for (const k of ['read', 'written', 'requests', 'live'] as const) month[k] += c[k] || 0;
+  const next = period === 'month' ? datePlus(first, 32).slice(0, 8) + '01' : datePlus(today, 1);
+  return json({ self: true, owner, configured: true, days, month, limits, period, size, sizeLimit: sizeMb ? sizeMb * 1e6 : null, atMs: now, resetMs: zonedMs(next, '00:00', zone) });
+}
+/** Eigene Grenzen speichern. Leere Felder heißen „keine Grenze“; sind alle leer, wird nichts aufbewahrt. */
+async function saveLimits(env: Env, b: Record<string, unknown>, now: number) {
+  const input = b.limits as Record<string, unknown> | null;
+  if (!input || typeof input !== 'object') throw new ApiError(400, 'Selbst gehostet braucht die App keinen Schlüssel von Cloudflare. Hier lassen sich nur eigene Grenzen speichern.');
+  const period = b.period ?? 'day';
+  if (period !== 'day' && period !== 'month') throw new ApiError(400, 'Bitte wähle „Pro Tag“ oder „Pro Kalendermonat“.');
+  const limits = { period } as Limits;
+  for (const k of LIMIT_FIELDS) {
+    const text = String(input[k] ?? '').trim(), n = /^\d+$/.test(text) ? Number(text) : NaN;
+    if (text && !(n >= 1 && n <= 1e15)) throw new ApiError(400, LIMIT_ERRORS[k], { field: k });
+    limits[k] = text ? n : null;
+  }
+  if (LIMIT_FIELDS.every(k => limits[k] === null)) await env.DB.prepare('DELETE FROM settings WHERE key = ?').bind(LIMITS_KEY).run();
+  else await env.DB.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').bind(LIMITS_KEY, JSON.stringify(limits)).run();
+  return ownStatus(env, true, now);
+}
+
 export async function usageStatus(env: Env, owner: boolean, lang: Lang, now = Date.now()) {
-  const cfg = await saved(env), size = (await env.DB.prepare('SELECT 1').run()).meta?.size_after || 0;
-  const base = { owner, configured: !!cfg, limits: PLANS.free.limits, size, sizeLimit: PLANS.free.size };
+  if (env.SELF_HOSTED) return ownStatus(env, owner, now);
+  const cfg = await saved(env), meta = (await env.DB.prepare('SELECT 1').run()).meta, size = meta?.size_after || 0;
+  const base = { owner, configured: !!cfg, limits: PLANS.free.limits, size, sizeLimit: PLANS.free.size,
+    region: meta?.served_by_region || '', place: DB_REGIONS[meta?.served_by_region || ''] || '', jurisdiction: env.DB_JURISDICTION || '' };
   const show = (u: Usage, atMs: number) => json({ ...base, limits: PLANS[u.plan].limits, sizeLimit: PLANS[u.plan].size, ...u, atMs });
   if (!cfg) return json(isDemo(env) ? { ...base, example: true, days: example(now), plan: 'free', planFrom: 'billing', resetMs: (Math.floor(now / DAY) + 1) * DAY, atMs: now } : base);
   if (cache && cache.enc === cfg.enc && now - cache.atMs < KEEP_MS && isoDay(cache.atMs) === isoDay(now)) return show(cache.usage, cache.atMs);
@@ -127,6 +178,7 @@ async function onlyStatistics(token: string, account: string) {
 
 /** Schlüssel prüfen und verschlüsselt speichern (nur Haupt-Admin). Angenommen wird nur einer, der sonst nichts darf. */
 export async function saveUsageKey(env: Env, b: Record<string, unknown>, lang: Lang, now = Date.now()) {
+  if (env.SELF_HOSTED) return saveLimits(env, b, now);
   if (b.off === true) { await env.DB.prepare('DELETE FROM settings WHERE key = ?').bind(KEY).run(); cache = null; return usageStatus(env, true, lang, now); }
   const token = String(b.token ?? '').trim(); let account = String(b.account ?? '').trim().toLowerCase();
   if (!/^[\w-]{30,200}$/.test(token)) throw new ApiError(400, 'Bitte füge den ganzen Schlüssel ein, den Cloudflare dir nach dem Anlegen zeigt.');

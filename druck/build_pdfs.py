@@ -476,7 +476,7 @@ def build_orga(logo, con, url, slug, orga_url):
         '<b>„Will ich spielen“</b> bei mitgebrachten Spielen: nur wer bestätigt angemeldet ist und bezahlt hat (ohne Anmeldung: alle). '
         'Sichtbar ist nur die Anzahl, keine Namen.',
         '<b>Konten</b> gelten über die Con hinaus, bis die Person oder der Admin sie löscht – „Daten nach der Con“ lässt sie stehen.',
-        'Die Daten liegen im Cloudflare-Konto des Veranstalters (EU-Datenbank).',
+        'Die Daten liegen im Cloudflare-Konto des Veranstalters.',
     ], size=9.0)
 
     finish_page(); c.showPage(); c.save()

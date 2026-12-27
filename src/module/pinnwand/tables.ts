@@ -3,7 +3,7 @@ import { afterwards, guarded, onceId } from '../../folge';
 import { ApiError, json, readBody } from '../../http';
 import { type ConRow, type PersonRow, type Range, EXTRA_KEYS, boardClosed, extrasText, bump, runBump, liveTableFields, display, logStmt, needBoard, orgaOf, personOf, range, settingsOf, when } from '../../con';
 import { zonedMs } from '../../tz';
-import { DEFAULT_DURATION, duration, durationText, hasCoLead, isQuiz, line, makeGroups, maxPlayers, MAX_DESCRIPTION, MAX_WAITLIST, multiline, nameKey, personName, tableClock } from '../../rules';
+import { DEFAULT_DURATION, duration, durationText, hasCoLead, isQuiz, line, makeGroups, maxPlayers, MAX_DESCRIPTION, MAX_WAITLIST, multiline, namedLine, nameKey, personName, tableClock } from '../../rules';
 import { findPerson } from './people';
 import { findByFull, freeDisplayName, fullNameIn, nameModeOf } from '../../names';
 import { pushTo } from './push';
@@ -105,7 +105,7 @@ async function tableInput(env: Env, con: ConRow, r: Range, b: Record<string, unk
     if (endMs > r.endMs) fail(400, 'Die Con endet ' + when(r.endMs, r) + ' – das Dauerspiel bitte bis dahin enden lassen.');
     dur = Math.round((endMs - startMs) / 60e3);
   } else dur = F.duration ? duration(b.durationMin) : (current && !current.multi_day ? current.duration_min : DEFAULT_DURATION);
-  const [extra, extra2, extra3] = EXTRA_KEYS.map(k => F[k].on ? line(b[k], 40, F[k].label, F[k].required) : (current?.[k] ?? ''));
+  const [extra, extra2, extra3] = EXTRA_KEYS.map(k => F[k].on ? namedLine(b[k], 40, F[k].label, F[k].required) : (current?.[k] ?? ''));
   // Spielpartner: Schwierigkeit und „Ich erkläre die Regeln“ (ausgeschaltet: bisheriger Wert)
   const lv = String(b.level ?? '');
   if (F.level && !LEVELS.includes(lv)) fail(400, 'Bitte eine Schwierigkeit wählen: leicht, mittel oder schwer (oder offen lassen).');

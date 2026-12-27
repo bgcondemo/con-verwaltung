@@ -28,6 +28,7 @@ import { isDemo, withDemoBadge } from './demo/demo-basis';
 import { impressumOf, impressumPage } from './impressum';
 import { rules } from './land';
 import { contactFormOn } from './kontakt';
+import { counted, saveUsageNowAndThen, tally } from './zaehler';
 
 export { ConHub } from './module/pinnwand/hub';
 
@@ -157,11 +158,15 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
 }
 
 export default {
-  async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  async fetch(req: Request, raw: Env, ctx: ExecutionContext): Promise<Response> {
+    const env = counted(raw); // selbst gehostet: Verbrauch mitzählen
+    if (env !== raw && new URL(req.url).hostname !== 'intern.invalid') tally({ requests: 1 }); // nicht die Selbstprüfung des Containers
     return secured(await handle(req, env, ctx));
   },
   /** Zwischenläufe nur für den Mailversand, nicht für Löschung, Archivierung oder sonstige Wartung. */
-  async scheduled(ev: ScheduledController, env: Env, ctx: ExecutionContext) {
+  async scheduled(ev: ScheduledController, raw: Env, ctx: ExecutionContext) {
+    const env = counted(raw);
+    if (env !== raw) { tally({ requests: 1 }); ctx.waitUntil(saveUsageNowAndThen(env).catch(e => taskFailed(env, 'Verbrauch speichern', e))); }
     const regular = regularRun(ev.scheduledTime);
     if (!regular) {
       ctx.waitUntil(backupTick(env, ev.scheduledTime).catch(e => taskFailed(env, 'Sicherung', e))); // eigener Lauf, einmal am Tag

@@ -1,4 +1,5 @@
 import { taskFailed } from '../../stoerungen';
+import { counted, tally } from '../../zaehler';
 import { DurableObject } from 'cloudflare:workers';
 import type { Env } from '../../env';
 import { type PushMsg, type PushSub, pushSubs } from './push';
@@ -23,6 +24,7 @@ type Conn = { con: string; viewer: boolean; waiting: boolean; keys: string[]; n:
  * Anmelden: Zugangsschlüssel kommen als erste Nachricht über die Verbindung, nie in der Adresse (Adressen landen in Protokollen).
  */
 export class ConHub extends DurableObject<Env> {
+  constructor(ctx: DurableObjectState, env: Env) { super(ctx, env); this.env = counted(env); } // selbst gehostet: Verbrauch mitzählen
   async fetch(req: Request): Promise<Response> {
     if (req.headers.get('upgrade')?.toLowerCase() !== 'websocket') return new Response('Nur WebSocket.', { status: 426 });
     const pair = new WebSocketPair();
@@ -116,6 +118,7 @@ export class ConHub extends DurableObject<Env> {
     return n;
   }
   async webSocketMessage(ws: WebSocket, msg: string | ArrayBuffer) {
+    if (this.env.SELF_HOSTED) tally({ live: 1 });
     if (msg === 'ping') { ws.send('pong'); return; } // Lebenszeichen der App (eingehend zählt 20:1)
     let m: { auth?: { persons?: unknown; orga?: unknown } };
     try { m = JSON.parse(String(msg)); } catch { return; }

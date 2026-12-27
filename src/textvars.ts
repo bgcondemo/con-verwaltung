@@ -80,6 +80,7 @@ export const VARS: VarDef[] = [
   { key: 'Anzeige Pinnwand-Name', label: 'wie man auf der Pinnwand erscheint (Namensregel)', kinds: ['seite'] },
   { key: 'Einladungs-Erinnerungen', label: 'Anzahl Erinnerungen bei „Erst Einladung, dann alle“ (sonst leer)', kinds: ['seite'], optional: true },
   { key: 'Mail-Anbieter', label: 'Anbieter des E-Mail-Versands', kinds: ['seite'], hint: 'Die App kennt den Anbieter nicht (kein Mailversand eingerichtet oder eigener SMTP-Server) – bitte den Anbieter selbst in den Text schreiben.' },
+  { key: 'Standort Datenbank', label: 'wo die Datenbank liegt, z. B. „fest in der EU gespeichert“', kinds: ['seite'], hint: 'Die App kennt den Standort nicht. Bitte selbst in den Text schreiben; bei Cloudflare steht er unter „D1“ › Datenbank › „Jurisdiction“.' },
   { key: 'Zahlungsdienste', label: 'Satz zu PayPal, Wero und weiteren Zahlungswegen (nur, wenn ihr sie anbietet)', kinds: ['seite'], optional: true },
   { key: 'Löschung Archiv', label: 'Satz zum automatischen Löschen archivierter Cons (wenn eingeschaltet)', kinds: ['seite'], optional: true },
   { key: 'Löschung Protokoll', label: 'wann Protokolleinträge gelöscht werden, z. B. „nach 12 Monaten“', kinds: ['seite'] },

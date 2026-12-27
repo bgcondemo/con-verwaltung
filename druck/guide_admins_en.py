@@ -351,12 +351,12 @@ def build():
     y = bullets(y, [
         '<b>Backups</b> (Settings › System): a backup is made every night, the last 7 days are kept. If you like, the main admin can also switch on one <b>backup per month</b>, kept for 6 months. The app updates the privacy notices for you and lists any you wrote yourselves. If you delete data after the con, all older backups are removed. All of them are stored in the same database – so download one now and then, above all before an update and right before the con. Only the main admin can download and restore. Before restoring you see what would be lost. Room plan pictures, invoice PDFs and receipts are not included.',
     ])
-    y = B.breit(y, 'sicherung', 'Settings › Backups: back up by hand, download, restore.', 62 * mm)
+    y = B.breit(y, 'sicherung', 'Settings › Backups: back up by hand, download, restore.', 56 * mm)
     y = bullets(y, [
         '<b>Problems</b> (Settings › System): if the page crashes for someone or an automatic task fails, it is listed there and in the overview, without personal data.',
-        '<b>Usage</b> (Settings › System): shows how much has been used at Cloudflare, plus the last 7 days and the size of the database. The app recognises your plan: the free plan counts per day, “Workers Paid” per billing month. The main admin sets it up once: tap “Create the token at Cloudflare”, confirm there, copy the token and paste it. It may only read statistics and billing data.',
+        '<b>Usage</b> (Settings › System): shows how much has been used at Cloudflare, plus the last 7 days and the size of the database. The app recognises your plan: the free plan counts per day, “Workers Paid” per billing month. The main admin sets it up once: tap “Create the token at Cloudflare”, confirm there, copy the token and paste it. It may only read statistics and billing data. On your own server the app keeps count itself; you can enter your own limits there.',
     ])
-    y = B.breit(y, 'verbrauch', 'Settings › Usage: what has been used today (sample figures).', 54 * mm)
+    y = B.breit(y, 'verbrauch', 'Settings › Usage: what has been used today (sample figures).', 45 * mm)
 
     # ---------- Updates ----------
     y = updates(y, B, heading, text, step, box)

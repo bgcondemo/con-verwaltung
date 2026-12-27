@@ -817,7 +817,7 @@ function timeCard() {
 
 /* ---------- E-Mail-Versand einrichten: Weg wählen, Schritt für Schritt, erst testen, dann speichern ---------- */
 const MAIL_WAYS = [
-  { kind: 'smtp', title: 'Eigenes Postfach (SMTP)', sub: 'GMX, WEB.DE, T-Online, Gmail, Posteo oder das Postfach eures Vereins bzw. Webhosters. Die Mails kommen von dieser Adresse. Etwa 5 Minuten.' },
+  { kind: 'smtp', title: 'Eigenes Postfach (SMTP)', sub: 'GMX, WEB.DE, T-Online, Gmail, Posteo, Proton Mail oder das Postfach eures Vereins bzw. Webhosters. Die Mails kommen von dieser Adresse. Etwa 5 Minuten.' },
   { kind: 'brevo', title: 'Brevo', sub: 'Versanddienst mit Servern in der EU. Gratis bis 300 Mails am Tag, gute Zustellung. Konto anlegen und Absender bestätigen, etwa 10 Minuten.' },
   { kind: 'mailjet', title: 'Mailjet', sub: 'Versanddienst aus Frankreich. Gratis bis 200 Mails am Tag (6.000 im Monat). Konto anlegen und Absender bestätigen, etwa 10 Minuten.' },
   { kind: 'mailgun', title: 'Mailgun', sub: 'Versanddienst mit EU-Region. Gratis bis 100 Mails am Tag. Braucht eine eigene Domain mit DNS-Einträgen – eher für Erfahrene.' },
@@ -839,6 +839,12 @@ const SMTP_PRESETS = {
     links: [['App-Passwort anlegen (nach der Anmeldung)', 'https://myaccount.google.com/apppasswords'], ['Google-Hilfe zu App-Passwörtern', 'https://support.google.com/accounts/answer/185833?hl=de']] },
   posteo: { name: 'Posteo', host: 'posteo.de', port: 465, security: 'tls', lock: true, user: 'deine Posteo-Adresse', pass: 'dein Posteo-Passwort',
     steps: [], links: [['Posteo-Hilfe: Mailprogramm einrichten', 'https://posteo.de/hilfe/wie-richte-ich-posteo-in-einem-mailprogramm-ein-pop3-imap-und-smtp']] },
+  proton: { name: 'Proton Mail', host: 'smtp.protonmail.ch', port: 587, security: 'starttls', lock: true, user: 'deine Adresse mit eigener Domain (z. B. orga@eure-con.de)', pass: 'das SMTP-Token von Proton',
+    steps: ['Du brauchst einen bezahlten Proton-Tarif und eine Adresse mit eigener Domain, z. B. orga@eure-con.de. Mit einer Adresse von Proton selbst (z. B. @proton.me) geht es nicht.',
+      'Im Browser bei Proton Mail einloggen › Einstellungen › „Alle Einstellungen“ › „IMAP/SMTP“ › „SMTP-Token“ › „Token generieren“. Als Namen z. B. „Con-Verwaltung“ eintragen und die Adresse wählen, von der die Mails kommen sollen.',
+      'Das Token gleich kopieren, Proton zeigt es nur einmal. Es gehört unten ins Feld „Passwort“. Dein normales Proton-Passwort funktioniert hier nicht.',
+      'Proton ist nicht für Massenmails gedacht und begrenzt sie je nach Konto. Für viele Einladungen und Rundmails ist ein Versanddienst wie Brevo die bessere Wahl.'],
+    links: [['Proton-Hilfe: SMTP-Token anlegen', 'https://proton.me/de/support/smtp-submission'], ['Proton-Hilfe: Versandgrenzen', 'https://proton.me/de/support/email-sending-limits']] },
   other: { name: 'Anderer Anbieter', host: '', port: 465, security: 'tls', lock: false, user: 'Benutzername (meist die E-Mail-Adresse)', pass: 'Passwort des Postfachs',
     steps: ['Die Daten stehen in der Hilfe deines Anbieters unter „SMTP“, „Postausgangsserver“ oder „E-Mail-Programm einrichten“ – z. B. IONOS: smtp.ionos.de, STRATO: smtp.strato.de, mailbox.org: smtp.mailbox.org. Port 465 heißt „SSL/TLS“, Port 587 heißt „STARTTLS“.'],
     links: [] },

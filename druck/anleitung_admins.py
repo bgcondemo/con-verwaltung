@@ -350,12 +350,12 @@ def build():
     y = bullets(y, [
         '<b>Datensicherung</b> (Einstellungen › System): Jede Nacht entsteht eine Sicherung, die letzten 7 Tage bleiben. Auf Wunsch schaltet der Haupt-Admin zusätzlich je eine <b>Sicherung pro Monat</b> ein, sie bleibt 6 Monate. Die Datenschutzhinweise passt die App dabei selbst an; selbst formulierte Texte nennt sie dir. Löschst du Daten nach der Con, fallen alle älteren Sicherungen weg. Alle liegen in derselben Datenbank – lade deshalb ab und zu eine herunter, vor allem vor einem Update und direkt vor der Con. Herunterladen und zurückspielen kann nur der Haupt-Admin. Vor dem Zurückspielen siehst du, was dadurch verloren geht. Raumplan-Bilder, Rechnungs-PDFs und Belege sind nicht enthalten.',
     ])
-    y = B.breit(y, 'sicherung', 'Einstellungen › Datensicherung: von Hand sichern, herunterladen, zurückspielen.', 62 * mm)
+    y = B.breit(y, 'sicherung', 'Einstellungen › Datensicherung: von Hand sichern, herunterladen, zurückspielen.', 56 * mm)
     y = bullets(y, [
         '<b>Störungen</b> (Einstellungen › System): Stürzt die Seite bei jemandem ab oder scheitert eine automatische Aufgabe, steht es dort und im Überblick, ohne persönliche Daten.',
-        '<b>Verbrauch</b> (Einstellungen › System): zeigt, wie viel bei Cloudflare verbraucht ist, dazu die letzten 7 Tage und die Größe der Datenbank. Den Tarif erkennt die App: Kostenlos zählt der Tag, bei „Workers Paid“ der Abrechnungsmonat. Der Haupt-Admin richtet das einmal ein: „Schlüssel bei Cloudflare anlegen“ antippen, dort bestätigen, Schlüssel kopieren und einfügen. Er darf Statistiken und Abrechnung nur lesen.',
+        '<b>Verbrauch</b> (Einstellungen › System): zeigt, wie viel bei Cloudflare verbraucht ist, dazu die letzten 7 Tage und die Größe der Datenbank. Den Tarif erkennt die App: Kostenlos zählt der Tag, bei „Workers Paid“ der Abrechnungsmonat. Der Haupt-Admin richtet das einmal ein: „Schlüssel bei Cloudflare anlegen“ antippen, dort bestätigen, Schlüssel kopieren und einfügen. Er darf Statistiken und Abrechnung nur lesen. Auf dem eigenen Server zählt die App selbst mit; Grenzen kannst du dort selbst eintragen.',
     ])
-    y = B.breit(y, 'verbrauch', 'Einstellungen › Verbrauch: was heute schon verbraucht ist (Beispielzahlen).', 49 * mm)
+    y = B.breit(y, 'verbrauch', 'Einstellungen › Verbrauch: was heute schon verbraucht ist (Beispielzahlen).', 45 * mm)
 
     # ---------- Updates ----------
     y = updates(y, B, heading, text, step, box)

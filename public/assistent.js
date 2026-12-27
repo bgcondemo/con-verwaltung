@@ -25,6 +25,7 @@ export const startWizard = (step = 0) => { ses.set(WIZ, String(step)); loc.set(W
 export function setupWizard(k) {
   const { el, api, toast } = k;
   const STEPS = [
+    ...(window.CV_SELF ? [] : [{ id: 'db', title: 'Standort der Datenbank' }]), // selbst gehostet: liegt auf dem eigenen Gerät
     { id: 'look', title: 'Land, Sprache und Farben' },
     { id: 'tfa', title: 'Admin-Zugang absichern' },
     { id: 'mail', title: 'E-Mail-Versand' },
@@ -33,11 +34,31 @@ export function setupWizard(k) {
   ];
   /** Was ist noch offen? Zwei-Faktor, E-Mail, GitHub-Projekt, erste Con. */
   async function state() {
-    const [tfa, mail, gh] = await Promise.all([api('admin/2fa').catch(() => ({ enabled: true })), api('admin/mail').catch(() => ({ configured: true })),
-      api('admin/github').catch(() => ({ repo: '-' }))]);
-    return { tfa: !!tfa.enabled, mail: !!mail.configured, repo: gh.repo || '', con: k.cons().length > 0 };
+    const [tfa, mail, gh, use] = await Promise.all([api('admin/2fa').catch(() => ({ enabled: true })), api('admin/mail').catch(() => ({ configured: true })),
+      api('admin/github').catch(() => ({ repo: '-' })), window.CV_SELF ? {} : api('admin/verbrauch').catch(() => ({}))]);
+    return { tfa: !!tfa.enabled, mail: !!mail.configured, repo: gh.repo || '', con: k.cons().length > 0, region: use.region || '', place: use.place || '', eu: use.jurisdiction === 'eu', open: use.jurisdiction === 'none' };
   }
   const done = text => el('p', { class: 'wiz-done', text });
+  /** Standort der Datenbank: Der Rechtsraum („Jurisdiction“) lässt sich nur beim Anlegen wählen. Die App kennt ihn vom Veröffentlichen (tools/veroeffentlichen.mjs), sonst nur die momentane Region. */
+  const D1_URL = 'https://dash.cloudflare.com/?to=/:account/workers/d1', EU_GUIDE = 'https://github.com/floppi77/con-verwaltung/blob/main/docs/EU-Datenbank.md';
+  function databasePlace(st) {
+    const link = (href, text) => el('a', { href, target: '_blank', rel: 'noopener', text }), place = st.place, away = place && !/EUR$/.test(st.region);
+    const snippet = '{ "binding": "DB", "database_name": "con-verwaltung-eu", "database_id": "…", "migrations_dir": "migrations" }';
+    if (st.eu) return [done('Eure Datenbank liegt fest in der EU.'), el('p', { class: 'help', text: 'Dort stehen Namen, Adressen und Allergien eurer Gäste. Hier ist nichts zu tun, die Datenschutz-Vorlage nennt den Standort von selbst.' })];
+    return [
+      el('p', { class: 'help', text: 'In der Datenbank stehen Namen, Adressen und Allergien eurer Gäste. Ob sie fest in der EU bleibt, lässt sich bei Cloudflare nur beim Anlegen festlegen, nicht nachträglich.' }),
+      place ? el('p', { class: away ? 'warn' : 'note', id: 'wiz-region' }, 'Eure Datenbank läuft gerade hier: ', el('b', { text: place }), '.') : null,
+      el('p', { class: 'help', text: st.open ? 'Fest auf die EU beschränkt ist sie nicht. Der Ort kann sich also ändern.' : 'Hast du sie vor der Installation selbst angelegt und dabei die EU gewählt? Dann ist alles erledigt.' }),
+      el('p', { class: 'help', text: st.open ? 'Wollt ihr das ändern, ist jetzt der beste Zeitpunkt, denn es steht noch fast nichts drin:' : 'Wenn nicht, ist jetzt der beste Zeitpunkt zum Wechseln, denn es steht noch fast nichts drin:' }),
+      el('details', { class: 'more', id: 'wiz-eu' }, el('summary', { text: 'Datenbank in der EU anlegen (etwa 5 Minuten)' }),
+        el('ol', { class: 'wiz-eu' },
+          el('li', null, 'Bei Cloudflare ', link(D1_URL, 'D1 SQL database'), ' öffnen und auf „Create Database“ tippen. Name: ', el('b', { text: 'con-verwaltung-eu' })),
+          el('li', { text: 'Bei „Data location“ die Auswahl „Specify jurisdiction“ nehmen, dann die EU („European Union“) und „Create“.' }),
+          el('li', { text: 'Die „Database ID“ der neuen Datenbank kopieren.' }),
+          el('li', null, 'In deinem GitHub-Projekt die Datei wrangler.jsonc öffnen und auf den Stift tippen. Bei „d1_databases“ Name und ID eintragen, danach „Commit changes“:', el('code', { class: 'wiz-code', text: snippet })), // i18n-ok: Dateiname und Code
+          el('li', { text: 'Nach 1 bis 3 Minuten diese Seite neu laden. Die Einrichtung beginnt dann von vorn. Daran erkennst du, dass die neue Datenbank benutzt wird.' })),
+        el('p', { class: 'help' }, link(EU_GUIDE, 'Ausführliche Anleitung'), el('span', { text: ', auch zum Prüfen und für den Umzug mit Daten.' })))];
+  }
 
   async function renderWizard(main, gone) {
     if (!k.token() || k.demo()) { location.hash = '#/'; return; }
@@ -50,6 +71,7 @@ export function setupWizard(k) {
     const btn = (text, cls, onclick) => el('button', { class: 'btn ' + cls, type: 'button', text, onclick });
 
     function body(id) {
+      if (id === 'db') return databasePlace(st);
       if (id === 'look') return [
         el('p', { class: 'help', text: 'In welchem Land sitzt ihr, und in welcher Sprache und welchen Farben erscheint die Startseite? Jede Con bekommt in ihrer Verwaltung eigene Farben.' }),
         k.landCard(), k.langCard(), k.themeCard()];
@@ -58,7 +80,7 @@ export function setupWizard(k) {
         k.tfaSetup({ post: (p, b) => api(p, b), toast, instance: k.status().instanceName, onDone: () => { st.tfa = true; go(i + 1); }, onCancel: () => go(i + 1), cancelText: 'Überspringen' })];
       if (id === 'mail') return st.mail ? [done('✓ Der E-Mail-Versand ist eingerichtet.')] : [
         el('p', { class: 'help', text: 'Ohne E-Mail-Versand gehen keine Anmeldebestätigungen, Zusagen, Rundmails, Einladungen und „PIN vergessen“-Mails raus. Nutzt ihr nur die Pinnwand, braucht ihr ihn nicht.' }),
-        el('p', { class: 'help', text: 'Möglich über ein eigenes Postfach (z. B. GMX, WEB.DE), einen Versanddienst (Brevo, Mailjet, Mailgun) oder ein Google-Konto. Ein eigener Assistent führt dich mit Testmail hindurch – etwa 5 bis 10 Minuten.' }),
+        el('p', { class: 'help', text: 'Möglich über ein eigenes Postfach (z. B. GMX, WEB.DE, Proton Mail), einen Versanddienst (Brevo, Mailjet, Mailgun) oder ein Google-Konto. Ein eigener Assistent führt dich mit Testmail hindurch – etwa 5 bis 10 Minuten.' }),
         el('div', null, el('a', { class: 'btn btn-primary', href: '#/e-mail-versand', text: 'E-Mail-Versand einrichten', onclick: () => ses.set(WIZ_BACK, '1') }))];
       if (id === 'update') {
         if (st.repo === '-') return [done('✓ Du brauchst keine Update-Funktion (z. B. weil du selbst vom PC aus veröffentlichst).')];
@@ -84,7 +106,7 @@ export function setupWizard(k) {
     }
     function draw() {
       const s = STEPS[i], last = i === STEPS.length - 1;
-      const isDone = { look: true, tfa: st.tfa, mail: st.mail, update: !!st.repo, con: st.con }[s.id];
+      const isDone = { db: true, look: true, tfa: st.tfa, mail: st.mail, update: !!st.repo, con: st.con }[s.id];
       const nav = el('div', { class: 'row wiz-nav' },
         i ? btn('Zurück', 'btn-ghost', () => go(i - 1)) : null,
         // Zwei-Faktor bringt eigenes „Überspringen“ mit; sonst: erledigt → Weiter, offen → Überspringen
@@ -94,7 +116,7 @@ export function setupWizard(k) {
         el('p', { class: 'wiz-count', text: 'Einrichtung · Schritt ' + (i + 1) + ' von ' + STEPS.length }),
         el('h2', { style: 'margin:0', text: s.title }),
         ...body(s.id),
-        el('p', { class: 'wiz-later', text: s.id === 'con' ? 'Cons legst du jederzeit auf der Startseite an.' : 'Das kannst du später jederzeit unter ⚙️ Einstellungen ändern.' }),
+        s.id === 'db' && st.eu ? null : el('p', { class: 'wiz-later', text: s.id === 'con' ? 'Cons legst du jederzeit auf der Startseite an.' : s.id === 'db' ? 'Ist euch der Standort egal, tippe einfach auf „Weiter“.' : 'Das kannst du später jederzeit unter ⚙️ Einstellungen ändern.' }),
         nav,
         el('a', { class: 'wiz-end', href: '#/', text: 'Einrichtung beenden – direkt zur Startseite', onclick: () => ses.set(WIZ, '') })));
     }
@@ -108,7 +130,8 @@ export function setupWizard(k) {
     const box = el('div', { class: 'note wiz-resume', hidden: true });
     if (!quiet()) return box;
     state().then(st => {
-      const open = [[!st.con, 'erste Con', 4], [!st.mail, 'E-Mail-Versand', 2], [!st.tfa, 'Zwei-Faktor-Anmeldung', 1], [!st.repo, 'Updates', 3]].filter(x => x[0]);
+      const at = id => STEPS.findIndex(s => s.id === id);
+      const open = [[!st.con, 'erste Con', at('con')], [!st.mail, 'E-Mail-Versand', at('mail')], [!st.tfa, 'Zwei-Faktor-Anmeldung', at('tfa')], [!st.repo, 'Updates', at('update')]].filter(x => x[0] && x[2] >= 0);
       if (!open.length) return;
       const first = Math.min(...open.map(x => x[2]));
       box.hidden = false;

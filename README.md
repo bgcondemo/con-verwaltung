@@ -28,7 +28,15 @@ Organisiere deine Brettspiel-Con von der Anmeldung bis zur Abrechnung. Auf der L
 
 Du brauchst ein [GitHub-Konto](https://github.com/signup) und ein [Cloudflare-Konto](https://dash.cloudflare.com/sign-up). Die App läuft in deinem eigenen Konto. Innerhalb der Gratisgrenzen von Cloudflare kostet der Betrieb 0 €.
 
-**EU-Datenbank nötig?** Der Knopf garantiert keinen EU-Standort. Lege die Datenbank in diesem Fall vorab mit [Cloudflares EU-Option](https://developers.cloudflare.com/d1/configuration/data-location/) an.
+**Sollen die Daten fest in der EU liegen?** Das geht nur beim Anlegen der Datenbank, nicht nachträglich. Mach dann **vor** dem Klick auf den Knopf Folgendes:
+
+1. Öffne bei Cloudflare [D1 SQL database](https://dash.cloudflare.com/?to=/:account/workers/d1) und klicke auf **Create Database**.
+2. Name: `con-verwaltung`. Wähle bei **Data location** **Specify jurisdiction** und dann die EU („European Union“). Klicke auf **Create**.
+3. Nimm beim Installieren diese vorhandene Datenbank, statt eine neue anzulegen.
+
+[Genaue Anleitung mit Kontrolle am Ende, auch wenn schon alles installiert ist](docs/EU-Datenbank.md)
+
+**Und dann installieren:**
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/floppi77/con-verwaltung)
 
@@ -78,7 +86,15 @@ Run your board game convention from registration to final accounts. Guests can f
 
 You need a [GitHub account](https://github.com/signup) and a [Cloudflare account](https://dash.cloudflare.com/sign-up). The app runs in your own account at no cost within Cloudflare’s free tier limits.
 
-**Need an EU database?** The button does not guarantee EU hosting. Create the database first using [Cloudflare’s EU jurisdiction option](https://developers.cloudflare.com/d1/configuration/data-location/).
+**Should the data stay in the EU?** You can only choose that when the database is created, not afterwards. In that case, do this **before** you click the button:
+
+1. At Cloudflare, open [D1 SQL database](https://dash.cloudflare.com/?to=/:account/workers/d1) and click **Create Database**.
+2. Name: `con-verwaltung`. Under **Data location**, select **Specify jurisdiction** and then the EU (“European Union”). Click **Create**.
+3. When installing, use this existing database instead of creating a new one.
+
+[Detailed instructions with a check at the end, also if everything is already installed](docs/EU-Datenbank.md#database-in-the-eu)
+
+**Then install:**
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/floppi77/con-verwaltung)
 

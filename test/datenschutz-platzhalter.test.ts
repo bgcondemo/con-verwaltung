@@ -8,7 +8,7 @@ import { conVals, emptyUsed, fillText } from '../src/textvars';
 import { DATENSCHUTZ_VORLAGE, DATENSCHUTZ_VORLAGE_EN } from '../public/datenschutz-vorlage.js';
 
 /* Datenschutz-Platzhalter aus den Einstellungen: alles an bzw. alles aus – der Text bleibt in beiden Fällen sauber. */
-const env = rawEnv as unknown as Env;
+const env = { ...(rawEnv as unknown as Env), DB_JURISDICTION: 'eu' } as Env;
 const con = (settings: Record<string, unknown>) => ({ id: 'x', slug: 'x', name: 'Con', subtitle: '', first_day: '2027-11-25', last_day: '2027-11-28',
   start_time: '15:00', end_time: '14:00', time_zone: 'Europe/Berlin', status: 'active', settings: JSON.stringify({ autoPurge: { sensitive: 3, messages: 14, regs: 90, board: 90 }, place: 'Burg Musterstein', ...settings }), rev: 1 }) as ConRow;
 const reg = (o: Partial<RegSettings>) => ({ ...defaultRegSettings(con({})), ...o }) as RegSettings;
@@ -80,6 +80,46 @@ it('nur Geschlecht ohne Rauchen, Mailgun in den USA, ohne Mailversand eine Warnu
   await set('mail', JSON.stringify({ kind: 'mailgun', perDay: 100, enc: 'x', region: 'us', domain: 'mg.example.org' }));
   v = await conVals(env, OFF, S_OFF, 'https://example.com');
   expect(v['Mail-Anbieter']).toBe('Mailgun Technologies Inc. (USA; Data Privacy Framework)');
+});
+
+it('Standort der Datenbank: „fest in der EU“ nur, wenn beim Veröffentlichen nachgesehen; sonst die momentane Region ohne Zusage, unbekannt = Hinweis', async () => {
+  const at = async (j: string | undefined, region?: string, L: 'de' | 'en' = 'de') => { // DB meldet die gewünschte Region
+    const db = new Proxy(env.DB, { get: (t, k) => k !== 'prepare' ? Reflect.get(t, k) : (q: string) => { const st = t.prepare(q); return !q.includes("'archive_delete_months', 'audit_days'") ? st : { all: async () => { const r = await st.all(); return { ...r, meta: { ...r.meta, served_by_region: region } }; } }; } });
+    return (await conVals({ ...env, DB: db, DB_JURISDICTION: j } as unknown as Env, OFF, S_OFF, 'https://example.com', L))['Standort Datenbank'];
+  };
+  expect(await at('eu', 'EEUR')).toBe('fest in der EU gespeichert'); expect(await at('eu')).toBe('fest in der EU gespeichert');
+  expect(await at('none', 'WEUR')).toBe('zurzeit in dieser Region gespeichert: Westeuropa. Der Ort ist nicht fest zugesichert');
+  expect(await at('none', 'ENAM', 'en')).toBe('currently stored in this region: Eastern North America. The location is not guaranteed');
+  for (const j of [undefined, '', 'EU', 'fedramp', 'eu ']) expect(await at(j, 'WEUR'), String(j)).toBe('zurzeit in dieser Region gespeichert: Westeuropa'); // nie eine Zusage raten
+  expect(await at(undefined)).toBe(''); expect(await at('none', 'XYZ')).toBe('');
+  const v = await conVals({ ...env, DB_JURISDICTION: undefined } as Env, OFF, S_OFF, 'https://example.com'); if (!v['Standort Datenbank']) expect(emptyUsed(DATENSCHUTZ_VORLAGE, v).map(x => x.key)).toContain('Standort Datenbank');
+  const txt = fillText(DATENSCHUTZ_VORLAGE, { ...await conVals(env, OFF, S_OFF, 'https://example.com') }); expect(txt).toContain('Die Datenbank ist fest in der EU gespeichert. Anfragen laufen'); expect(txt).not.toContain('Cloudflare-Dashboard ›');
+});
+
+it('Proton Mail: Firma und Sitz stehen im Text, nur beim echten Proton-Server', async () => {
+  await set('mail', JSON.stringify({ kind: 'smtp', preset: 'proton', host: 'smtp.protonmail.ch', port: 587, perDay: 100, enc: 'x' }));
+  expect((await conVals(env, OFF, S_OFF, 'https://example.com'))['Mail-Anbieter']).toBe('Proton AG (Schweiz; Angemessenheitsbeschluss der EU-Kommission)');
+  await set('mail', JSON.stringify({ kind: 'smtp', preset: 'proton', host: 'mail.example.org', port: 587, perDay: 100, enc: 'x' }));
+  expect((await conVals(env, OFF, S_OFF, 'https://example.com'))['Mail-Anbieter']).toBe('');
+});
+
+it('Standort der Datenbank in älteren Texten: Klammer und von Hand ausgefüllt werden zum Platzhalter, anderes bleibt', async () => {
+  // @ts-expect-error – Browser-Dateien ohne Typen
+  const { UMSTELLUNG } = await import('../public/datenschutz-umstellung.js');
+  const um = (t: string) => (UMSTELLUNG as [string, RegExp, string][]).filter(([k]) => k === 'Standort Datenbank').reduce((v, [, re, x]) => v.replace(re, x), t);
+  const net = '. Anfragen laufen über das weltweite Netz von Cloudflare.', netEn = ". Requests pass through Cloudflare's worldwide network.";
+  for (const old of ['[in der EU gespeichert – bitte für eure Instanz prüfen: Cloudflare-Dashboard › D1 › Datenbank › Standort/Rechtsraum]', 'in der EU gespeichert']) expect(um('Die Datenbank ist ' + old + net)).toBe('Die Datenbank ist {Standort Datenbank}' + net);
+  for (const old of ['[stored in the EU – please check for your instance: Cloudflare dashboard › D1 › database › location/jurisdiction]', '[stored in … – please check for your instance: Cloudflare dashboard › D1 › database › location/jurisdiction]', 'stored in the EU']) expect(um('The database is ' + old + netEn)).toBe('The database is {Standort Datenbank}' + netEn);
+  for (const keep of ['Die Datenbank ist auf unserem Server gespeichert' + net, 'Die Datenbank ist in der EU gespeichert.', 'Die Datenbank ist {Standort Datenbank}' + net]) expect(um(keep)).toBe(keep);
+});
+
+it('Veröffentlichen: Rechtsraum aus der Ausgabe von Cloudflares Werkzeug lesen, im Zweifel unbekannt', async () => {
+  // @ts-expect-error – Werkzeug ohne Typen
+  const { jurisdictionOf, configArgs } = await import('../tools/veroeffentlichen.mjs');
+  expect(jurisdictionOf('Hinweis\n{ "name": "con-verwaltung", "jurisdiction": "eu", "read_replication": { "mode": "disabled" } }\n')).toBe('eu');
+  expect(jurisdictionOf('{ "name": "con-verwaltung" }')).toBe('none'); expect(jurisdictionOf('{ "name": "x", "jurisdiction": null }')).toBe('none');
+  for (const bad of ['', 'Fehler', '{', '{}', '{ "error": "nicht angemeldet" }', '{ "name": "x", "jurisdiction": "eu --var A:b" }', '{ "name": "x", "jurisdiction": 5 }', 'null']) expect(jurisdictionOf(bad), bad).toBe('');
+  expect(configArgs(['-c', 'eigen.jsonc', '--dry-run'])).toEqual(['-c', 'eigen.jsonc']); expect(configArgs(['--dry-run', '--config=x.jsonc'])).toEqual(['--config=x.jsonc']); expect(configArgs(['-c'])).toEqual([]);
 });
 
 it('Zeilen ohne Platzhalter bleiben, auch leere', () => {

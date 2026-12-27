@@ -128,11 +128,11 @@ def build():
         ('Logo (empfohlen)', 'Quadratisches Bild, PNG oder JPG, mindestens 512 × 512 Pixel. Details unten bei „Bilder“.'),
         ('Favicon (optional)', 'Kleines quadratisches Symbol für den Browser-Tab, PNG, 192 × 192 Pixel.'),
         ('E-Mail-Postfach (empfohlen)', 'Für Anmeldebestätigungen, <b>Pinnwand-Zugänge</b>, Rundmails, Einladungen, „Passwort/PIN vergessen“: '
-                                        'ein Postfach (z. B. GMX, WEB.DE, Gmail), ein Versanddienst (Brevo, Mailjet, Mailgun) oder ein Google-Konto. Ohne E-Mail geht vieles nur per Link zum Weitergeben.'),
+                                        'ein Postfach (z. B. GMX, WEB.DE, Gmail, Proton Mail), ein Versanddienst (Brevo, Mailjet, Mailgun) oder ein Google-Konto. Ohne E-Mail geht vieles nur per Link zum Weitergeben.'),
     ])
     y -= 2 * mm
     y = box(y, 'Kosten und Lizenz',
-            'Der kostenlose Tarif von Cloudflare reicht für eine Con mit einigen hundert Teilnehmern (100.000 Aufrufe pro Tag). '
+            'Mit dem kostenlosen Tarif von Cloudflare empfehlen wir bis zu etwa 120 Teilnehmende, für größere Cons den bezahlten Tarif ab 5 US-Dollar im Monat. Wie viel ihr verbraucht, hängt davon ab, wie oft die Pinnwand benutzt wird. '
             '<b>PolyForm Noncommercial 1.0.0</b> erlaubt nichtkommerzielle Nutzung kostenlos. Auch Vereine brauchen für gewinnorientierte Cons '
             'eine <b>kommerzielle Lizenz</b>, sofern PolyForm ihre Nutzung nicht ausdrücklich erlaubt. Kontakt: con@jpfa.eu.')
 
@@ -146,38 +146,43 @@ def build():
              'Er steht später öffentlich in der Adresse: <b>con-verwaltung.&lt;subdomain&gt;.workers.dev</b>. Fragt Cloudflare nicht, '
              'vergibt es beim ersten Veröffentlichen einen Zufallsnamen; ändern lässt er sich auf derselben Seite bei '
              '<b>„Your subdomain“ › „Change“</b>. Das am besten sofort tun, bevor jemand die Pinnwand auf dem Handy speichert.')
-    y = step(y, 3, 'Deploy-Knopf drücken',
+    y = step(y, 3, 'Datenbank in der EU anlegen (empfohlen)',
+             'In der Datenbank stehen Namen, Adressen und Allergien eurer Gäste. Ob sie fest in der EU bleibt, lässt sich <b>nur beim Anlegen</b> wählen, nicht nachträglich. '
+             'Deshalb jetzt, <b>vor</b> dem Deploy-Knopf: Bei Cloudflare ' + link('https://dash.cloudflare.com/?to=/:account/workers/d1', 'D1 SQL database') + ' öffnen und auf <b>„Create Database“</b> klicken. '
+             'Name: <b>con-verwaltung</b>. Bei <b>„Data location“</b> die Auswahl <b>„Specify jurisdiction“</b> nehmen, dann die EU <b>(„European Union“)</b> und <b>„Create“</b>. '
+             'Schon installiert? Auch dann geht es, am einfachsten ganz am Anfang: ' + link(REPO + '/blob/main/docs/EU-Datenbank.md', 'docs/EU-Datenbank.md') + '.')
+    y = step(y, 4, 'Deploy-Knopf drücken',
              'Auf der Projektseite ' + link(REPO) + ' auf <b>„Deploy to Cloudflare“</b> klicken (direkt: ' + link(DEPLOY, 'Deploy-Link') + '). '
              'Cloudflare fragt nach deinem GitHub-Konto und legt dort eine eigene Kopie an, außerdem Datenbank und Live-Verbindung. '
-             'Die vorgeschlagenen Namen (<b>con-verwaltung</b>) übernehmen. Beim Feld <b>SETUP_CODE</b> deinen Einrichtungscode eintragen. '
+             'Die vorgeschlagenen Namen (<b>con-verwaltung</b>) übernehmen. Hast du die Datenbank in Schritt 3 selbst angelegt, nimm diese vorhandene statt einer neuen. Beim Feld <b>SETUP_CODE</b> deinen Einrichtungscode eintragen. '
              'Dann veröffentlichen lassen – das dauert ein paar Minuten. Am Ende zeigt Cloudflare die Adresse deiner Instanz.')
-    y = step(y, 4, 'Einrichten in drei Schritten',
+    y = step(y, 5, 'Einrichten in drei Schritten',
              'Die Adresse <b>https://con-verwaltung.&lt;subdomain&gt;.workers.dev</b> öffnen. Die Startseite führt dich durch: '
              '<b>1 · Zugang</b> – Einrichtungscode und Name deiner Seite; <b>2 · Admin-Zugang</b> – dein Benutzername und ein Passwort mit mindestens 10 Zeichen; '
              '<b>3 · Erste Con</b> – Name, Kürzel für die Adresse (z. B. <b>sommertreffen-2027</b>), Zeitraum mit Beginn und Ende. '
              'Danach bist du der <b>Haupt-Admin</b> und angemeldet. Auf der Startseite gleich <b>„Updates vorbereiten“</b> erledigen: '
              'GitHub-Adresse eintragen, <b>„Update-Funktion einrichten“</b>, auf GitHub <b>„Commit changes“</b> – einmalig, eine Minute.')
     y = B.breit(y - 2 * mm, 'einrichten', 'So beginnt die Einrichtung: Einrichtungscode und Name eurer Seite, danach dein Admin-Zugang.', 78 * mm)
-    y = B.breit(y, 'assistent', 'Danach führt der Einrichtungsassistent durch Land, Sprache, Farben und mehr. Jeder Schritt lässt sich überspringen und später nachholen.', 84 * mm)
-    y = step(y, 5, 'Admin-Zugang absichern',
+    y = B.breit(y, 'assistent', 'Danach führt der Einrichtungsassistent durch Standort der Datenbank, Land, Sprache, Farben und mehr. Jeder Schritt lässt sich überspringen und später nachholen.', 84 * mm)
+    y = step(y, 6, 'Admin-Zugang absichern',
              'Die Pinnwand der Con liegt unter <b>…/c/&lt;kürzel&gt;</b>. Dort ganz unten <b>„Admin-Anmeldung“</b>, danach oben '
              '<b>„Verwaltung“</b> – das öffnet die <b>Verwaltungsseite</b>. Oben steht der <b>Überblick</b> („Zu erledigen“, wichtigste Zahlen), links sechs Gruppen: <b>Con</b>, <b>Anmeldung einrichten</b>, '
              '<b>Teilnehmende</b>, <b>Essen</b>, <b>Pinnwand</b> und <b>Admin</b>; ein Klick klappt eine Gruppe auf (am Handy als Liste). Was für alle Cons gilt, steht auf der Startseite unter <b>„Einstellungen“</b>: Dort unter '
              '<b>Zugang &amp; Konten › Dein Admin-Zugang</b> die <b>Zwei-Faktor-Anmeldung</b> mit einer Authenticator-App einschalten (wird auch gleich nach der Einrichtung angeboten) '
              'und den <b>Wiederherstellungscode</b> ausdrucken. Mehr Admins? Unter <b>Einstellungen › Zugang &amp; Konten › Admins</b> einladen: Jede Person bekommt einen '
              'Einladungslink und legt ihr eigenes Passwort fest. Unter <b>Einstellungen › Auftritt › Sprache</b> stellst du Deutsch oder Englisch für alle ein.')
-    y = step(y, 6, 'E-Mail-Versand einrichten',
-             'Auf der Startseite (als Admin) <b>Einstellungen › System › E-Mail-Versand</b>: Versandweg wählen – <b>eigenes Postfach</b> (GMX, WEB.DE, T-Online, Gmail, Posteo …), '
+    y = step(y, 7, 'E-Mail-Versand einrichten',
+             'Auf der Startseite (als Admin) <b>Einstellungen › System › E-Mail-Versand</b>: Versandweg wählen – <b>eigenes Postfach</b> (GMX, WEB.DE, T-Online, Gmail, Posteo, Proton Mail …), '
              '<b>Brevo</b>, <b>Mailjet</b>, <b>Mailgun</b> oder <b>Google-Konto</b>. Die Seite zeigt passend eine Anleitung mit Links, schlägt die Tagesgrenze vor; '
              'erst eine <b>Testmail</b> schicken, dann speichern.')
     y = B.breit(y - 2 * mm, 'mail', 'E-Mail-Versand: Versandweg wählen, die Anleitung dazu erscheint darunter.', 88 * mm)
-    y = step(y, 7, 'Con einrichten',
+    y = step(y, 8, 'Con einrichten',
              'In der Verwaltung unter <b>Con</b>: <b>Module</b> (was die Con nutzt – z. B. nur Pinnwand, nur Anmeldung oder kostenlos ohne Preise; Standard: alles), <b>Ort &amp; Zeitraum</b> (auch die Zeitzone, falls die Con im Ausland stattfindet), <b>Name &amp; Aussehen</b> (Farbschema mit Vorschau in Hell und Dunkel, auch drei eigene Farben; Logo, Favicon); unter <b>Essen</b> den <b>Essensplan</b> (Mahlzeiten zu einer Uhrzeit oder mit Beginn und Ende; bei Selbstversorgern: je Mahlzeit kochen / bestellen / jeder für sich; Einkaufslisten unter Kochen &amp; Einkaufen, 20 Rezeptvorlagen mit Allergenen unter Rezeptsammlung); '
              'unter <b>Pinnwand</b>: <b>Spielräume &amp; Tische</b> (Räume, auf Wunsch eine Tischliste mit belegt-Anzeige, bis zu drei eigene Felder, „Regelerklärer benötigt“) und <b>Schnellauswahl</b> (Kneipenquiz, Clocktower, Fillergames, Werwölfe, eigene Spiele). Für Helfer unter <b>Admin</b>: <b>Orga-Links</b> (ohne Passwort); für die Küche unter <b>Essen › Küche</b> ein <b>Küchen-Link</b> nur zum Ansehen und Drucken. <b>„Springe zu …“</b> oben im Menü findet jeden Bereich. Versehentlich etwas verstellt? Unter <b>Con › Änderungshistorie</b> lässt sich jede geänderte Einstellung wiederherstellen. '
              'Auf der Startseite den Status setzen (Menü mit den drei Punkten an der Con): <b>Entwurf</b> sehen nur Admin und Orga, <b>aktiv</b> alle; nach der Con <b>„Archivieren“</b> – '
              'dann steht sie unter <b>„Archivierte Cons“</b> zum Nachlesen. Die Leiste oben führt mit <b>„Cons“</b> zurück.')
     y = B.breit(y - 2 * mm, 'module', 'Con › Module: „Schnell wählen“ stellt die Con passend ein, darunter lässt sich jedes Modul einzeln schalten.', 84 * mm)
-    y = step(y, 8, 'Anmeldung öffnen (wenn ihr sie nutzt)',
+    y = step(y, 9, 'Anmeldung öffnen (wenn ihr sie nutzt)',
              'Unter <b>Anmeldung einrichten</b>: Zeitraum, Plätze, Zimmer, Preise, Texte. Unter <b>Zahlung</b> wählst du die <b>Zahlungswege</b>: Überweisung (Kontodaten dort eintragen, Teilnehmende bekommen einen <b>QR-Code</b> für die Banking-App), PayPal, Wero oder eigene. Unter <b>Rechtliches</b> stehen Widerruf und Pauschalreise. Unter <b>Verpflegung &amp; Preise</b> legst du auf Wunsch <b>Tarife</b> an – frei benannt, z. B. „Vereinsmitglied“ 5 € weniger pro Nacht oder „Kind 6–13 Jahre“ 50 %; jede Person wählt bei der Anmeldung einen (wer keine braucht, lässt das leer). Halb- oder Vollpension: je eine Zimmerart, z. B. „Haus 1 · DZ · HP“ und „Haus 1 · DZ · VP“. Den '
              '<b>Datenschutzhinweis</b>: unter Texte <b>„Datenschutz-Vorlage einfügen“</b> und die übrigen Stellen in [eckigen Klammern] ausfüllen – vieles füllt die App aus den Einstellungen; <b>keine Rechtsberatung</b>, vor der Nutzung selbst prüfen oder prüfen lassen (Erklärungen: ' + link(REPO + '/blob/main/docs/Datenschutz-Vorlage.md', 'docs/Datenschutz-Vorlage.md')
              + '); Name und Zeitraum der Con setzt die App selbst ein. Dann <b>„Anmeldung ist offen“</b> einschalten – die <b>Vorabprüfung</b> zeigt vorher, was noch fehlt – und die Adresse <b>…/c/&lt;kürzel&gt;/anmeldung</b> verschicken. '
@@ -186,7 +191,7 @@ def build():
              'kommt automatisch die Zahlungsbestätigung mit dem <b>Pinnwand-Zugang</b> (gilt auch für künftige Cons).')
     y = B.breit(y - 2 * mm, 'zahlung', 'Anmeldung einrichten › Zahlung: Zahlungswege, Kontodaten und Verwendungszweck an einer Stelle.', 104 * mm)
     y = B.handys(y, [('h-anmeldung', 'Das Formular', 'Vier kurze Schritte: Kontakt, Aufenthalt, Essen, Abschluss.'), ('h-meine', 'Nach der Zusage', 'Betrag, Zahlungswege und Verwendungszweck stehen fertig da.'), ('h-pinnwand', 'Die Pinnwand', 'Nach der Zahlung kommt der Zugang zur Pinnwand per Mail.')], .8)
-    y = step(y, 9, 'Bekannt machen',
+    y = step(y, 10, 'Bekannt machen',
              'Unter <b>Pinnwand › Aushang &amp; Orga-Hinweise</b> den <b>Aushang</b> mit QR-Code zur Pinnwand und die <b>Orga-Hinweise</b> für Helfer '
              'öffnen – drucken oder als PDF sichern (geht auch am Handy). Unter <b>Teilnehmende</b> für frühere Teilnehmende: <b>Einladungen</b> (bei einer Einladungscon unter Anmeldung „Wer darf sich anmelden?“ einstellen); '
              'für alle Angemeldeten: <b>Rundmail</b> – beide mit <b>Textbausteinen</b> zum Wiederverwenden und Platzhaltern wie {Vorname} oder {Con-Datum}.')
@@ -276,7 +281,7 @@ def build():
         'dann sieht sie nur noch der Admin. Auf Wunsch löscht die Con-Verwaltung archivierte Cons <b>nach 3 Monaten</b> (Einstellungen › System › Archiv); Einwilligungen für Einladungen bleiben erhalten.',
         '<b>Daten und Datenschutz:</b> Alles liegt in deinem Cloudflare-Konto; ihr seid dafür verantwortlich. PINs und Passwörter nur als Prüfwert. '
         'Nach der Con unter <b>Admin › Daten nach der Con</b> löschen – vier Schritte, Reihenfolge frei: sensible Daten (z. B. Allergien), private Nachrichten, Anmelde- und Pinnwand-Daten (Name und E-Mail bleiben nur bei '
-        'Einwilligung für Einladungen; Teilnehmer-Konten bleiben, bis sie jemand löscht). Datenbank fest in der EU: vorher von Hand anlegen (siehe README).',
+        'Einwilligung für Einladungen; Teilnehmer-Konten bleiben, bis sie jemand löscht). Datenbank fest in der EU: siehe Schritt 3.',
         '<b>Fehler oder Wünsche:</b> In der Verwaltung unter <b>Admin › „Bug melden / Wunsch“</b> – geht direkt an den Entwickler '
         '(Antwort per E-Mail möglich). Oder: ' + link(REPO + '/issues', 'github.com/floppi77/con-verwaltung/issues') + '.',
     ])

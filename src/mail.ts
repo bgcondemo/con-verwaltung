@@ -206,6 +206,7 @@ async function cfgFromInput(env: Env, b: Record<string, unknown>, old: MailCfg |
     if (!HOST.test(c.host)) fail(400, 'Bitte den Postausgangsserver eingeben (z. B. mail.gmx.net).');
     if (![465, 587, 2525].includes(c.port)) fail(400, 'Port: 465 (SSL/TLS) oder 587 (STARTTLS). Port 25 sperrt Cloudflare.');
     if (!c.user) fail(400, 'Bitte den Benutzernamen eingeben (meist die E-Mail-Adresse).');
+    if (c.host === 'smtp.protonmail.ch' && /@(proton\.me|protonmail\.(com|ch)|pm\.me)$/i.test(c.user)) fail(400, 'Proton verschickt über SMTP nur von Adressen mit eigener Domain, z. B. orga@eure-con.de. Mit einer Adresse von Proton selbst geht es nicht.');
   } else if (kind === 'mailjet') {
     c.apiKey = t(b.apiKey);
     if (!/^[\w-]{16,}$/.test(c.apiKey)) fail(400, 'Bitte den API-Schlüssel (API Key) von Mailjet eingeben.');

@@ -71,8 +71,8 @@ ROWS = [
     ('Teilnehmer-Konten, Datenauskunft, Störungen, „Jetzt sichern“', 'Participant accounts, data requests, incidents, “Back up now”', '00011'),
     ('Updates einspielen (braucht den Zugang zum GitHub-Projekt)', 'Install updates (needs access to the GitHub project)', '00001'),
     ('Sicherungen herunterladen, hochladen, löschen, zurückspielen; Monatssicherungen einschalten', 'Download, upload, delete and restore backups; switch on monthly backups', '00001'),
-    ('Verbrauch bei Cloudflare ansehen', 'See the usage at Cloudflare', '00011'),
-    ('Lese-Schlüssel für die Verbrauchsanzeige hinterlegen', 'Add the read-only token for the usage page', '00001'),
+    ('Verbrauch ansehen', 'See the usage', '00011'),
+    ('Verbrauch: Lese-Schlüssel oder eigene Grenzen eintragen', 'Usage: add the read-only token or your own limits', '00001'),
     ('Admins einladen und entfernen', 'Invite and remove admins', '00001'),
 ]
 

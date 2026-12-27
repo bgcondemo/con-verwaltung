@@ -611,9 +611,9 @@ const routes: Record<string, Handler> = {
   'POST /api/admin/auskunft/senden': async (req, env) => { await requireAdmin(req, env); return reportSend(req, env); },
   'POST /api/admin/auskunft/erledigt': async (req, env) => { await requireAdmin(req, env); return reportDone(req, env); },
   // Sicherung (nur Admins; Dateien und Zurückspielen nur der Haupt-Admin): Liste, jetzt sichern, herunterladen, hochladen, zurückspielen
-  /** Verbrauch bei Cloudflare: ansehen dürfen alle Admins, den Schlüssel hinterlegen nur der Haupt-Admin. */
+  /** Verbrauch bei Cloudflare bzw. des eigenen Servers: ansehen dürfen alle Admins, Schlüssel oder eigene Grenzen ändern nur der Haupt-Admin. */
   'GET /api/admin/verbrauch': async (req, env) => usageStatus(env, !!(await requireAdmin(req, env)).owner, await langOf(req, env)),
-  'POST /api/admin/verbrauch': async (req, env) => { await requireOwner(req, env, 'Den Schlüssel von Cloudflare hinterlegt nur der Haupt-Admin.'); return saveUsageKey(env, await readBody(req), await langOf(req, env)); },
+  'POST /api/admin/verbrauch': async (req, env) => { await requireOwner(req, env, env.SELF_HOSTED ? 'Die Grenzen für die Verbrauchsanzeige ändert nur der Haupt-Admin.' : 'Den Schlüssel von Cloudflare hinterlegt nur der Haupt-Admin.'); return saveUsageKey(env, await readBody(req), await langOf(req, env)); },
   'GET /api/admin/sicherung': async (req, env) => listBackups(env, !!(await requireAdmin(req, env)).owner),
   'POST /api/admin/sicherung': async (req, env) => backupNow(env, !!(await requireAdmin(req, env)).owner),
   'GET /api/admin/sicherung/vergleich': async (req, env, url) => { await requireAdmin(req, env); return backupPreview(env, url.searchParams.get('id') || ''); },

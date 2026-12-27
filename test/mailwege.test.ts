@@ -171,6 +171,19 @@ it('SMTP: STARTTLS, Anmeldung, Nachricht mit Umlauten; Fehler mit Hinweis', asyn
   await expect(smtpSend(() => dead, smtp, 50)).rejects.toThrow(/Server, Port und Verschlüsselung/);
 });
 
+it('Proton Mail: Anmeldung mit SMTP-Token über STARTTLS; nur Adressen mit eigener Domain, Token nie zurück', async () => {
+  const s = fakeServer();
+  await smtpSend(s.open, { ...smtp, host: 'smtp.protonmail.ch', user: 'orga@eure-con.de', from: 'orga@eure-con.de', pass: 'TOKEN123' });
+  expect(s.written).toContain('AUTH PLAIN ' + btoa('\0orga@eure-con.de\0TOKEN123')); expect(s.written).toContain('MAIL FROM:<orga@eure-con.de>');
+  const base = { kind: 'smtp', preset: 'proton', host: 'smtp.protonmail.ch', port: 587, security: 'starttls', perDay: 100, secret: 'TOKEN123' };
+  for (const a of ['anna@proton.me', 'anna@protonmail.com', 'Anna@PM.me', 'anna@protonmail.ch']) {
+    const r = await call('admin/mail', { ...base, user: a, from: a }, T); expect(r.status).toBe(400); expect(r.data.error).toMatch(/eigener Domain/);
+  }
+  expect((await call('admin/mail', { ...base, user: 'anna@notproton.me', from: 'anna@notproton.me' }, T)).status).toBe(200); // nur ganze Domains, keine ähnlichen
+  const ok = await call('admin/mail', { ...base, user: 'orga@eure-con.de', from: 'orga@eure-con.de' }, T);
+  expect(ok.data.ok).toBe(true); const back = await call('admin/mail', undefined, T); expect(back.data).toMatchObject({ preset: 'proton', host: 'smtp.protonmail.ch', port: 587, security: 'starttls', hasSecret: true }); expect(JSON.stringify(back.data)).not.toContain('TOKEN123');
+});
+
 it('Nachrichtenkopf: Umlaute als encoded-word, keine eingeschleusten Zeilen', () => {
   expect(encodeWord('Hallo')).toBe('Hallo');
   expect(encodeWord('Grüße')).toBe('=?UTF-8?B?' + btoa(String.fromCharCode(...new TextEncoder().encode('Grüße'))) + '?=');

@@ -129,11 +129,11 @@ def build():
         ('Logo (recommended)', 'Square image, PNG or JPG, at least 512 × 512 pixels. Details below under “Images”.'),
         ('Favicon (optional)', 'Small square icon for the browser tab, PNG, 192 × 192 pixels.'),
         ('Mailbox (recommended)', 'For registration confirmations, <b>board access</b>, group emails, invitations, “forgot password/PIN”: '
-                                  'a mailbox (e.g. GMX, WEB.DE, Gmail), a sending service (Brevo, Mailjet, Mailgun) or a Google account. Without email, much only works via links to pass on.'),
+                                  'a mailbox (e.g. GMX, WEB.DE, Gmail, Proton Mail), a sending service (Brevo, Mailjet, Mailgun) or a Google account. Without email, much only works via links to pass on.'),
     ])
     y -= 2 * mm
     y = box(y, 'Costs and licence',
-            'Cloudflare\'s free plan is enough for a con with a few hundred participants (100,000 requests per day). '
+            'On Cloudflare\'s free plan we recommend up to around 120 participants, for larger cons the paid plan from US$5 a month. How much you use depends on how often the board is used. '
             '<b>PolyForm Noncommercial 1.0.0</b> allows free non-commercial use. Even clubs running a con for profit need '
             'a <b>commercial licence</b> unless PolyForm expressly permits their use. Contact: con@jpfa.eu.')
 
@@ -147,38 +147,43 @@ def build():
              'It will later appear publicly in the address: <b>con-verwaltung.&lt;subdomain&gt;.workers.dev</b>. If Cloudflare doesn\'t ask, '
              'it assigns a random name at the first publish; you can change it on the same page under '
              '<b>“Your subdomain” › “Change”</b>. Best do this right away, before anyone saves the board on their phone.')
-    y = step(y, 3, 'Press the deploy button',
+    y = step(y, 3, 'Create the database in the EU (recommended)',
+             'The database holds your guests\' names, addresses and allergies. Whether it always stays in the EU can <b>only be chosen when it is created</b>, not afterwards. '
+             'So do this now, <b>before</b> the deploy button: at Cloudflare open ' + link('https://dash.cloudflare.com/?to=/:account/workers/d1', 'D1 SQL database') + ' and click <b>“Create Database”</b>. '
+             'Name: <b>con-verwaltung</b>. Under <b>“Data location”</b> select <b>“Specify jurisdiction”</b>, then the EU <b>(“European Union”)</b> and <b>“Create”</b>. '
+             'Already installed? It still works, easiest right at the start: ' + link(REPO + '/blob/main/docs/EU-Datenbank.md#database-in-the-eu', 'docs/EU-Datenbank.md') + '. Not in the EU and no preference? Skip this step.')
+    y = step(y, 4, 'Press the deploy button',
              'On the project page ' + link(REPO) + ' click <b>“Deploy to Cloudflare”</b> (directly: ' + link(DEPLOY, 'deploy link') + '). '
              'Cloudflare asks for your GitHub account and creates your own copy there, plus a database and live connection. '
-             'Keep the suggested names (<b>con-verwaltung</b>). In the <b>SETUP_CODE</b> field enter your setup code. '
+             'Keep the suggested names (<b>con-verwaltung</b>). If you created the database yourself in step 3, use that existing one instead of a new one. In the <b>SETUP_CODE</b> field enter your setup code. '
              'Then let it publish – this takes a few minutes. At the end Cloudflare shows the address of your instance.')
-    y = step(y, 4, 'Set up in three steps',
+    y = step(y, 5, 'Set up in three steps',
              'Open the address <b>https://con-verwaltung.&lt;subdomain&gt;.workers.dev</b>. The start page guides you through it (the language button at the top switches to English): '
              '<b>1 · Access</b> – setup code and name of your Con-Verwaltung site; <b>2 · Admin access</b> – your username and a password with at least 10 characters; '
              '<b>3 · First con</b> – name, short name for the address (e.g. <b>summer-meet-2027</b>), period with start and end. '
              'You are then the <b>main admin</b> and signed in. On the start page, do <b>“Prepare updates”</b> right away: '
              'enter the GitHub address, <b>“Set up the update function”</b>, on GitHub <b>“Commit changes”</b> – once, one minute.')
     y = B.breit(y - 2 * mm, 'einrichten', 'This is how setup starts: setup code and the name of your site, then your admin access.', 78 * mm)
-    y = B.breit(y, 'assistent', 'Then the setup wizard takes you through country, language, colours and more. Each step can be skipped and done later.', 84 * mm)
-    y = step(y, 5, 'Secure your admin access',
+    y = B.breit(y, 'assistent', 'Then the setup wizard takes you through the location of the database, country, language, colours and more. Each step can be skipped and done later.', 84 * mm)
+    y = step(y, 6, 'Secure your admin access',
              'The board of the con is at <b>…/c/&lt;short name&gt;</b>. There at the very bottom <b>“Admin sign-in”</b>, then at the top '
              '<b>“Management”</b> – this opens the <b>management page</b>. At the top is the <b>Overview</b> (key figures, “To do”), on the left six groups: <b>Con</b>, <b>Set up registration</b>, '
              '<b>Participants</b>, <b>Food</b>, <b>Board</b> and <b>Admin</b>; a click opens a group (as a list on a phone). What applies to all cons is on the start page under <b>“Settings”</b>: there under '
              '<b>Access &amp; accounts › Your admin access</b> switch on <b>two-factor sign-in</b> with an authenticator app (also offered right after setup) '
              'and print the <b>recovery code</b>. More admins? Invite them under <b>Settings › Access &amp; accounts › Admins</b>: each person gets an '
              'invitation link and sets their own password. Under <b>Settings › Appearance › Language</b> you choose German or English for everyone.')
-    y = step(y, 6, 'Set up email sending',
-             'On the start page (as admin) <b>Settings › System › Email sending</b>: choose a route – <b>your own mailbox</b> (GMX, WEB.DE, T-Online, Gmail, Posteo …), '
+    y = step(y, 7, 'Set up email sending',
+             'On the start page (as admin) <b>Settings › System › Email sending</b>: choose a route – <b>your own mailbox</b> (GMX, WEB.DE, T-Online, Gmail, Posteo, Proton Mail …), '
              '<b>Brevo</b>, <b>Mailjet</b>, <b>Mailgun</b> or <b>Google account</b>. The page shows matching instructions with links and suggests the daily limit; '
              'send a <b>test email</b> first, then save. Emails go out in the language set for everyone.')
     y = B.breit(y - 2 * mm, 'mail', 'Email sending: choose how emails go out, the matching instructions appear below.', 88 * mm)
-    y = step(y, 7, 'Set up the con',
+    y = step(y, 8, 'Set up the con',
              'In Management under <b>Con</b>: <b>Modules</b> (what the con uses – e.g. board only, registration only or free without prices; default: everything), <b>Location &amp; dates</b> (also the time zone if the con takes place abroad), <b>Name &amp; appearance</b> (colour scheme with a preview in light and dark, also three colours of your own; logo, favicon); under <b>Food</b> the <b>meal plan</b> (meals at a set time or with start and end; for self-catering: cook / order / everyone for themselves per meal; shopping lists under Cooking &amp; shopping, 20 recipe templates with allergens under Recipe collection); '
              'under <b>Board</b>: <b>Game rooms &amp; tables</b> (rooms, optionally a table list showing what is taken, up to three custom fields, “Rules explainer needed”) and <b>Quick pick</b> (pub quiz, Clocktower, filler games, Werewolves, your own games). For helpers under <b>Admin</b>: <b>organiser links</b> (no password); for the kitchen, a <b>kitchen link</b> for viewing and printing only under <b>Food › Kitchen</b>. <b>“Jump to …”</b> at the top of the menu finds every section. Changed something by mistake? <b>Con › Change history</b> restores any changed setting. '
              'On the start page set the status (menu with the three dots on the con): <b>draft</b> is seen only by admin and organisers, <b>active</b> by everyone; after the con <b>“Archive”</b> – '
              'then it is listed under <b>“Archived cons”</b> to look back at. The bar at the top leads back with <b>“Cons”</b>.')
     y = B.breit(y - 2 * mm, 'module', 'Con › Modules: “Quick choice” sets the con up, below you can switch each module separately.', 84 * mm)
-    y = step(y, 8, 'Open registration (if you use it)',
+    y = step(y, 9, 'Open registration (if you use it)',
              'Under <b>Set up registration</b>: period, places, rooms, prices, texts. Under <b>Payment</b> you choose the <b>payment options</b>: bank transfer (enter the account there, participants get a <b>QR code</b> for the banking app), PayPal, Wero or your own. <b>Legal matters</b> covers the right to cancel and package travel. Under <b>Meals &amp; prices</b> you can create <b>rates</b> – freely named, e.g. “Club member” €5 less per night or “Child 6–13 years” 50 %; each person chooses one when registering (leave it empty if you don\'t need any). Half or full board: one room type each, e.g. “House 1 · double · HB” and “House 1 · double · FB”. For the '
              '<b>privacy notice</b>: under Texts <b>“Insert privacy template”</b> and fill in the remaining passages in [square brackets] – the app fills in much from your settings; <b>not legal advice</b>, check it yourself before use or have it checked (explanations: ' + link(REPO + '/blob/main/docs/Privacy-Template.md', 'docs/Privacy-Template.md')
              + '); the app fills in the name and period of the con itself. Then switch on <b>“Registration is open”</b> – the <b>pre-check</b> first shows what is still missing – and send out the address <b>…/c/&lt;short name&gt;/anmeldung</b>. '
@@ -187,7 +192,7 @@ def build():
              'the payment confirmation with <b>board access</b> comes automatically (also valid for future cons).')
     y = B.breit(y - 2 * mm, 'zahlung', 'Set up registration › Payment: payment options, account details and payment reference in one place.', 104 * mm)
     y = B.handys(y, [('h-anmeldung', 'The form', 'Four short steps: contact, stay, meals, finish.'), ('h-meine', 'After the acceptance', 'Amount, payment options and payment reference are ready.'), ('h-pinnwand', 'The board', 'After payment, access to the board arrives by email.')], .8)
-    y = step(y, 9, 'Spread the word',
+    y = step(y, 10, 'Spread the word',
              'Under <b>Board › Notice &amp; organiser notes</b> open the <b>notice</b> with a QR code to the board and the <b>organiser notes</b> for helpers '
              '– print them or save as PDF (works on a phone too). Under <b>Participants</b> for previous participants: <b>Invitations</b> (for an invitation con set “Who may register?” under Registration); '
              'for everyone registered: <b>Group email</b> – both with <b>text snippets</b> to reuse and placeholders such as {Vorname} or {Con-Datum}.')
@@ -277,7 +282,7 @@ def build():
         'then only the admin sees it. If you wish, Con-Verwaltung deletes archived cons <b>after 3 months</b> (Settings › System › Archive); consents for invitations are kept.',
         '<b>Data and privacy:</b> Everything is in your Cloudflare account; you are responsible for it. PINs and passwords only as a check value. '
         'After the con delete under <b>Admin › Data after the con</b> – four steps, in any order: sensitive data (e.g. allergies), private messages, registration and board data (name and email only remain with '
-        'consent to invitations; participant accounts remain until someone deletes them). Database firmly in the EU: create it by hand beforehand (see README).',
+        'consent to invitations; participant accounts remain until someone deletes them). Database always in the EU: see step 3.',
         '<b>Bugs or wishes:</b> In Management under <b>Admin › “Report bug / wish”</b> – goes directly to the developer '
         '(with device and browser, and your email address if you would like a reply). Or: ' + link(REPO + '/issues', 'github.com/floppi77/con-verwaltung/issues') + '.',
     ])

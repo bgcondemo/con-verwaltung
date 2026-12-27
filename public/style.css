@@ -242,6 +242,8 @@ dialog .card{box-shadow:none;border:0}
 .wiz-nav{margin-top:2px}
 .wiz-end{justify-self:center;font-size:13.5px;color:var(--muted)}
 .wiz .card{margin:0}
+.wiz-eu{margin:6px 0 10px;padding-left:22px;display:grid;gap:8px;font-size:14.5px;line-height:1.5}
+.wiz-code{display:block;margin-top:6px;padding:8px 10px;border-radius:10px;background:var(--surface-2);font-size:12.5px;line-height:1.5;overflow-wrap:anywhere;user-select:all}
 .wiz-picks{display:grid;gap:10px}
 .wiz-pick{align-items:flex-start}
 .wiz-pick input{margin-top:2px;flex:none}
