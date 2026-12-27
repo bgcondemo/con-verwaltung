@@ -33,6 +33,8 @@ import { lawTag, rechtlichesSection } from './verwaltung-rechtliches.js';
 import { meldungenSection, rulesCard } from './verwaltung-meldungen.js';
 const $ = id => document.getElementById(id);
 const SLUG = (location.pathname.match(/^\/c\/([a-z0-9-]{3,40})/) || [])[1] || '';
+// „/verwaltung“ ohne Con: Auf der Startseite stehen alle Cons, hier wäre es eine Sackgasse
+if (!SLUG) { location.replace('/'); await new Promise(() => { /* Seite wechselt */ }); }
 const API = '/api/c/' + SLUG + '/';
 const ls = k => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
 // Admin geht vor (darf mehr), wenn die Admin-Anmeldung noch gilt; sonst Orga-Link.

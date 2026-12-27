@@ -47,7 +47,12 @@ export function pinSections(k) {
   const plural = pluralT;
   /* Küche und Kochen: Mengen, Zählung und Ausdrucke (auch auf der Seite des Küchen-Links) */
   const { AL_NAMES, MEALN, TARGET, gName, pers, alsoTxt, sumTxt, countTxt, leftTxt, alTitle, howMany, whenTxt: eatDays, eatsOn, among, DIET: DIETS, dishTxt, overview, eaters, qtyTxt, scaled, slotTitle, shoppingLists, allergenTxt, printShopping, printCookPlan, printKitchen } =
-    kitchenKit(() => ({ kitchen: kitchenData, cooking, name: board.con.name, tz: tz(), toast }));
+    kitchenKit(() => ({ kitchen: kitchenData, cooking, name: board.con.name, tz: tz(), toast, stampMs: kitchenData && kitchenData.stampMs, fresh: freshKitchen }));
+  /** Vor jedem Ausdruck: Küche (und Kochplan) neu laden. Ein offenes Formular im Kochplan bleibt dabei stehen. */
+  async function freshKitchen(withCooking) {
+    const [a, b] = await Promise.all([api('orga/kueche'), withCooking ? api('orga/kochen') : null]);
+    kitchenData = a; kitchenAt = Date.now(); if (b) cooking = b; if (!recEdit && !teamFor && !pickFor) rerender();
+  }
   const btn = (label, cls, onclick, attrs) => el('button', { class: 'btn ' + cls, type: 'button', onclick, ...(attrs || {}) }, label);
   async function busy(b, fn) {
     b.disabled = true;
@@ -941,12 +946,16 @@ export function pinSections(k) {
   }
 
   /* ---------- Küche: wie viele essen wann mit ---------- */
-  let kitchenData = null, kitchenReq = null, kitchenErr = '';
+  let kitchenData = null, kitchenReq = null, kitchenErr = '', kitchenAt = 0;
   function loadKitchen() {
     if (kitchenReq) return;
     kitchenErr = '';
-    kitchenReq = api('orga/kueche').then(r => { kitchenData = r; }).catch(e => { kitchenErr = e.message; }).finally(() => { kitchenReq = null; rerender(); });
+    kitchenReq = api('orga/kueche').then(r => { kitchenData = r; kitchenAt = Date.now(); }).catch(e => { kitchenErr = e.message; }).finally(() => { kitchenReq = null; rerender(); });
   }
+
+  /** Bereich „Küche“ geöffnet oder Fenster wieder nach vorn geholt: neu laden, der bisherige Stand bleibt so lange stehen. */
+  const renewKitchen = after => { if (kitchenData && Date.now() - kitchenAt > after) loadKitchen(); };
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && location.hash === '#kueche' && !document.querySelector('dialog[open]')) renewKitchen(60e3); });
 
   /** Admin: Allergie-Angabe löschen (z. B. Spaßeinträge); danach Küche neu laden. */
   async function delAllergy(b, x) {
@@ -1001,9 +1010,11 @@ export function pinSections(k) {
       el('a', { class: 'btn btn-ghost btn-sm', href: link, target: '_blank', rel: 'noopener', text: T('Ansehen') }));
   }
   /** Zur Kontrolle: die Angaben genau so, wie sie ohne Namen weitergegeben werden. Spitznamen und Tippfehler erkennt nur ein Mensch. */
+  const plainOpen = new Map(); // offen oder zu, auch wenn die Küche im Hintergrund neu lädt
   function plainCheck(id, open) {
     const l = (kitchenData && kitchenData.allergies || []).filter(x => x.plain !== undefined); if (!l.length) return null;
-    return el('details', { class: 'more', id, open: open ? true : null }, el('summary', { text: tf('So stehen die Allergie-Angaben ohne Namen da ({*})', l.length) }),
+    const shown = document.getElementById(id); if (shown) plainOpen.set(id, shown.open); // gerade erst aufgeklappt: „toggle“ kommt einen Moment später
+    return el('details', { class: 'more', id, open: (plainOpen.has(id) ? plainOpen.get(id) : open) ? true : null, ontoggle: e => { plainOpen.set(id, e.target.open); } }, el('summary', { text: tf('So stehen die Allergie-Angaben ohne Namen da ({*})', l.length) }),
       el('ul', { class: 'plain-list' }, l.map(x => el('li', null, el('span', { translate: 'no', text: x.plain }), editAllergy(x)))),
       help(T('Bitte kurz durchsehen: Spitznamen, Tippfehler und Namen anderer Leute erkennt die App nicht. Was nicht hineingehört, berichtigen Admins hier mit „Ändern“.')));
   }
@@ -1014,7 +1025,7 @@ export function pinSections(k) {
     const pick = (v, t, sub) => el('label', { class: 'pick' }, el('input', { type: 'radio', name: 'k-names', checked: kNames === v ? true : null, onchange: () => { kNames = v; const c = document.getElementById('k-check'); if (c) c.hidden = v; } }), el('span', null, el('b', { text: t }), el('small', { text: sub })));
     const make = btn(T('Küchen-Link erstellen'), 'btn-primary', () => busy(make, async () => {
       const r = await api('orga/kueche/links', { names: kNames, label: label.value.trim() });
-      kLinks = r; kLabel = ''; kShown.set(r.links[r.links.length - 1].id, kUrl(r.key)); rerender(); toast(T('Link erstellt – jetzt kopieren und weitergeben.'), 5000);
+      kLinks = r; kLabel = ''; kShown.set(r.links[r.links.length - 1].id, kUrl(r.key)); rerender(); loadKitchen(); toast(T('Link erstellt – jetzt kopieren und weitergeben.'), 5000);
     }));
     const row = x => el('div', { class: 'type' }, el('div', { class: 'type-h' },
       el('span', { class: 'grow' }, el('b', { text: x.label || T('ohne Bezeichnung') }), el('small', { text: (x.names ? T('mit Namen') : T('ohne Namen')) + ' · ' + (x.lastMs ? tf('zuletzt geöffnet: {*}', fmtMs(x.lastMs)) : T('noch nicht geöffnet')) })),
@@ -1033,7 +1044,7 @@ export function pinSections(k) {
         el('fieldset', { class: 'picks' }, el('legend', { text: T('Was soll die Küche sehen?') }),
           pick(false, T('Ohne Namen'), T('Anzahlen und Wortlaut der Allergien, aber nicht, wer es ist. Reicht meistens, z. B. für eine fremde Küche. Namen, E-Mail-Adressen und Telefonnummern in der Allergie-Angabe werden verdeckt, soweit die App sie erkennt.')),
           pick(true, T('Mit Namen'), T('Auch, wer welche Allergie hat. Das sind Gesundheitsdaten – nur an Leute geben, die das zum Kochen wissen müssen.'))),
-        check ? el('div', { id: 'k-check', class: 'vw-sec', hidden: kNames ? true : null }, check, help(T('Neue Anmeldungen kommen später von selbst dazu.'))) : null,
+        check ? el('div', { id: 'k-check', class: 'vw-sec', hidden: kNames ? true : null }, check, help(T('Neue Anmeldungen kommen später von selbst dazu, auch ihr Wortlaut. Schau die Liste deshalb kurz vor der Con noch einmal durch.'))) : null,
         field(T('Bezeichnung'), label, T('Damit du die Links später unterscheiden kannst.'), 'optional'),
         el('div', { class: 'actions' }, make)));
   }
@@ -1045,7 +1056,7 @@ export function pinSections(k) {
       notes: c => [c.poll ? tf('davon {*} aus Abfrage', c.poll) : '', !c.offered && c.total ? T('nicht im Essensplan') : ''] });
     return el('div', { class: 'vw-sec' },
       el('div', { class: 'card vw-sec' }, table || help(T('Noch keine Mahlzeiten im Essensplan.')),
-        table ? el('p', { class: 'help', text: sumTxt() + ' ' + countTxt() }) : null, leftTxt() ? el('p', { class: 'warn', text: leftTxt() }) : null,
+        table ? el('p', { class: 'help', text: sumTxt() + ' ' + countTxt() + (kd.stampMs ? ' ' + tf('Stand: {*}', whenTxt(kd.stampMs)) : '') }) : null, leftTxt() ? el('p', { class: 'warn', text: leftTxt() }) : null,
         el('div', { class: 'actions' }, btn(T('Mit Namen drucken'), 'btn-primary', () => printKitchen(true)), btn(T('Ohne Namen drucken'), 'btn-soft', () => printKitchen(false)), btn(T('Neu laden'), 'btn-ghost', () => { kitchenData = null; rerender(); }),
           el('a', { class: 'btn btn-ghost', href: '#essensplan' }, T('Essensplan ändern'))), plainCheck('k-print')),
       allergyBox(), dietBox(), countCard(kd),
@@ -1480,7 +1491,7 @@ export function pinSections(k) {
       { id: 'con', group: 'con', ic: '🗓️', title: T('Ort & Zeitraum'), sub: T('Ort, erster und letzter Tag, Beginn und Ende'), render: secCon },
       { id: 'aussehen', group: 'con', ic: '🎨', title: T('Name & Aussehen'), sub: T('Name, Untertitel, Farbschema, Logo, Favicon'), render: secLook },
       { id: 'essensplan', group: 'food', ic: '🍽️', title: T('Essensplan'), sub: T('Welche Mahlzeiten an welchem Tag, mit Zeiten'), render: secPlan },
-      { id: 'kueche', group: 'food', ic: '🍳', title: T('Küche'), sub: T('Wie viele essen wann mit – zum Drucken'), render: secKitchen },
+      { id: 'kueche', group: 'food', ic: '🍳', title: T('Küche'), sub: T('Wie viele essen wann mit – zum Drucken'), render: secKitchen, refresh: () => renewKitchen(15e3) },
       { id: 'kochen', group: 'food', ic: '🧑‍🍳', title: T('Kochen & Einkaufen'), sub: T('Selbstversorger: wer kocht, Bestellungen, Rezepte, Einkaufsliste'), render: secCooking },
       { id: 'rezepte', group: 'food', ic: '📖', title: T('Rezeptsammlung'), sub: T('Vorlagen und eigene Rezepte, Allergene, Kochanleitung'), render: LIB.section },
       { id: 'rundmail', group: 'people', ic: '📨', title: T('Rundmail'), get sub() { return k.mods().zahlung === false ? T('Mail an alle mit zugesagtem Platz, z. B. Infos kurz vor der Con') : T('Mail an alle mit zugesagtem Platz, z. B. Zahlungserinnerung'); }, render: secMailing },

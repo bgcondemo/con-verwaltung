@@ -208,6 +208,18 @@ test('E-Mail-Versand: Proton Mail mit Server, Port und Schritten schon ausgefül
   await p.getByPlaceholder(/^deine Adresse mit eigener Domain/).fill('orga@eure-con.de'); await expect(p.locator('#mail-from')).toHaveValue('orga@eure-con.de'); expect(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });
 
+test('E-Mail-Versand: alle Postfach-Anbieter stehen in Schritt 1, ein Tipp wählt aus und führt zur Anleitung', async ({ open }) => {
+  const p = await open('admin', '/#/e-mail-versand'), pv = p.locator('.mail-pv'); await expect(pv.locator('button')).toHaveText(['GMX', 'WEB.DE', 'T-Online (Telekom)', 'Gmail', 'Posteo', 'Proton Mail', 'Anderer Anbieter']);
+  await pv.getByRole('button', { name: 'Proton Mail' }).click(); await expect(pv.getByRole('button', { name: 'Proton Mail' })).toHaveAttribute('aria-pressed', 'true'); await expect(p.locator('input[name=mailway]').first()).toBeChecked();
+  await expect(p.locator('#mail-step2')).toBeFocused(); await expect(p.locator('#mail-step2')).toBeInViewport(); await expect(p.getByLabel(/^Postausgangsserver/)).toHaveValue('smtp.protonmail.ch'); await expect(p.locator('select').first()).toHaveValue('proton');
+  await pv.getByRole('button', { name: 'Anderer Anbieter' }).click(); await expect(p.getByLabel(/^Postausgangsserver/)).toHaveValue(''); await expect(pv.locator('[aria-pressed=true]')).toHaveCount(1);
+  await p.getByLabel(/^Name des Anbieters/).fill('IONOS'); await pv.getByRole('button', { name: 'GMX' }).click(); await expect(p.getByLabel(/^Name des Anbieters/)).toHaveCount(0); await pv.getByRole('button', { name: 'Anderer Anbieter' }).click(); await expect(p.getByLabel(/^Name des Anbieters/)).toHaveValue('IONOS'); await expect(p.locator('main')).toContainText('Vorschlag für IONOS: 100');
+  // gespeichert: der Name steht oben und in den Einstellungen
+  await p.route('**/api/admin/mail', r => r.fulfill({ json: { configured: true, perDayDefaults: {}, kind: 'smtp', preset: 'other', label: 'IONOS', host: 'smtp.ionos.de', port: 465, security: 'tls', user: 'a@b.de', from: 'a@b.de', perDay: 100, hasSecret: true } }));
+  await p.reload(); await expect(p.locator('main .note').first()).toContainText('Zurzeit eingerichtet: IONOS'); await p.goto('/#/einstellungen/mail'); await expect(p.locator('main')).toContainText('Eingerichtet: IONOS · höchstens 100 am Tag'); await p.unrouteAll(); await p.goto('/#/e-mail-versand'); await expect(pv).toBeVisible();
+  for (const width of [320, 375, 768]) { await p.setViewportSize({ width, height: 700 }); expect(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'Breite ' + width).toBeLessThanOrEqual(0); } await clean(p);
+});
+
 /* Verbindung bricht mitten in der Antwort ab: Das zählt als Verbindungsfehler, nie als leere Antwort. */
 const cut = (p, url) => p.route(url, r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"li' }), { times: 1 });
 test('Abgebrochene Antwort – Startseite: verständliche Meldung statt Absturz', async ({ open }) => {
@@ -361,6 +373,35 @@ test('Allergien: der Ausdruck ohne Namen verliert keine Angabe und nennt niemand
   await expect(f.locator('.reg-al')).toBeVisible(); await expect(f.locator('.reg-al')).toContainText('auch, wenn du hier nichts einträgst'); await clean(f);
   await f.locator('.reg-steps button').first().click(); await f.locator('button:visible', { hasText: 'Begleitperson hinzufügen' }).click(); await expect(f.locator('.person')).toHaveCount(2); await expect(f.locator('.reg-al')).toHaveCount(1);
   const o = await open('gast', '/c/' + ohneEssen + '/anmeldung'); await expect(o.locator('[data-k=email]').first()).toBeVisible(); await expect(o.locator('.reg-al')).toHaveCount(0);
+});
+test('Küche: Ausdrucke holen immer den neuesten Stand; ohne Verbindung steht die alte Uhrzeit mit Hinweis darauf', async ({ open }) => {
+  const slug = await eigene(1, { meals: { offered: true, nightRule: 'optional', dayRule: 'optional', prices: {} } }), K = 'c/' + slug + '/', day = (await api(K + 'anmeldung')).con.firstDay;
+  const neu = async (firstName, allergies) => { await api(K + 'anmeldung', { email: firstName.toLowerCase() + '@example.org', inviteOk: false, persons: [{ firstName, lastName: 'Probe', stay: 'day', days: [day], meals: true, allergies }] });
+    const r = (await api(K + 'orga/anmeldung/liste', undefined, admin())).registrations.find(x => x.persons[0].firstName === firstName); await api(K + 'orga/anmeldung/entscheiden', { ids: [r.id], decision: 'zusage', subject: 'Zusage', body: 'Hallo {Vorname}, du bist dabei.' }, admin()); };
+  await neu('Olga', 'Sellerie');
+  const p = await open('admin', '/c/' + slug + '/verwaltung#kueche', { allow: [503] }), box = p.locator('.allergy-list').first(); await expect(box).toContainText('Sellerie');
+  const { key } = await api(K + 'orga/kueche/links', { names: false, label: 'Test' }, admin()), k = await open('gast', '/c/' + slug + '/kueche#k=' + key, { allow: [503] }); await expect(k.locator('main')).toContainText('Sellerie');
+  for (const x of [p, k]) await x.evaluate(() => { const o = window.open.bind(window); window.open = (...a) => { const w = o(...a); if (w) w.print = () => {}; return w; }; });
+  const print = async (x, label) => { const [w] = await Promise.all([x.waitForEvent('popup'), x.getByRole('button', { name: label, exact: true }).click()]); await expect(w.locator('h1')).toBeVisible(); const t = await w.locator('body').innerText(); await w.close(); return t; };
+  await p.locator('#k-print summary').click(); await neu('Paul', 'Lupine'); await expect(box).not.toContainText('Lupine'); // die offene Seite kennt Paul noch nicht
+  for (const [x, label] of [[p, 'Ohne Namen drucken'], [p, 'Mit Namen drucken'], [k, 'Übersicht drucken']]) { const t = await print(x, label); expect(t).toContain('Lupine'); expect(t).not.toContain('Achtung'); }
+  await expect(box).toContainText('Lupine'); await expect(k.locator('main')).toContainText('Lupine');
+  await expect(p.locator('#k-print')).toHaveAttribute('open', ''); // aufgeklappte Liste bleibt beim Neuladen offen
+  for (const x of [p, k]) await x.route(/\/(orga\/)?kueche$/, r => r.request().resourceType() === 'document' ? r.fallback() : r.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"Kurz überlastet"}' }));
+  await neu('Rita', 'Sesam');
+  for (const [x, label] of [[p, 'Ohne Namen drucken'], [k, 'Übersicht drucken']]) { const t = await print(x, label); expect(t).toMatch(/Achtung: Stand von .+\. Der neueste Stand ließ sich gerade nicht laden\./); expect(t).toContain('Lupine'); expect(t).not.toContain('Sesam'); }
+});
+test('Kochplan und Einkaufsliste: beide Ausdrucke öffnen sich mit Uhrzeit, in der Verwaltung und über den Küchen-Link', async ({ open }) => {
+  const slug = await eigene(1, { meals: { offered: true, nightRule: 'optional', dayRule: 'optional', prices: {} } }), K = 'c/' + slug + '/', day = (await api(K + 'anmeldung')).con.firstDay;
+  await api(K + 'orga/meals', { essen: { [day]: { abend: '18:00' } }, selfCater: true }, admin());
+  await api(K + 'orga/kochen/rezept', { day, meal: 'abend', title: 'Nudeln mit Tomaten', base: 4, target: 'alle', items: [{ name: 'Nudeln', amount: '500', unit: 'g' }], steps: ['Wasser kochen'] }, admin());
+  const { key } = await api(K + 'orga/kueche/links', { names: false, label: 'Test' }, admin()), p = await open('admin', '/c/' + slug + '/verwaltung#kochen'), k = await open('gast', '/c/' + slug + '/kueche#k=' + key);
+  for (const [x, labels] of [[p, ['Einkaufsliste drucken', 'Kochplan & Bestellungen drucken']], [k, ['Einkaufsliste drucken', 'Kochplan drucken']]]) for (const label of labels) {
+    await expect(x.getByRole('button', { name: label, exact: true })).toBeVisible(); await x.evaluate(() => { window.__o ||= window.open.bind(window); window.open = (...a) => { const w = window.__o(...a); if (w) w.print = () => {}; return w; }; });
+    const [w] = await Promise.all([x.waitForEvent('popup'), x.getByRole('button', { name: label, exact: true }).click()]); await expect(w.locator('h1')).toContainText(label.startsWith('Einkauf') ? 'Einkaufsliste – ' : 'Kochplan und Bestellungen – ');
+    const t = await w.locator('body').innerText(); expect(t).toMatch(/Stand \d{1,2}\.\d{1,2}\.\d{4}, \d{2}:\d{2}/); expect(t).not.toMatch(/undefined|\{\*\}|Achtung: Stand/); expect(t).toContain('Nudeln'); await w.close();
+  }
+  await clean(p); await clean(k);
 });
 test('Küche: gleiche Allergien in einer Zeile mit Anzahl, Namen und Tage erst unter „Mehr“', async ({ open }) => {
   const p = await open('admin', '/c/demo/verwaltung#kueche'), box = p.locator('.allergy-list').first(), row = box.locator('.al > li', { hasText: 'Nüsse' }).first();
@@ -791,4 +832,16 @@ test('Allergie-Angabe ändern: in der Küche berichtigen, die Einordnung steht d
   await expect(p.locator('details#k-print li', { hasText: text })).toHaveCount(1); await clean(p);
   await p.goto(V + '#anmeldungen'); await expect(p.locator('.allergy-tag').first()).toBeVisible(); await p.locator('main details').evaluateAll(l => l.forEach(d => { d.open = true; }));
   await expect(p.locator('.per', { hasText: name }).locator('.allergy-box').first()).toContainText(text); await clean(p);
+});
+test('Adresse ohne Con: Verwaltung und Anmeldung führen zur Startseite statt in eine Sackgasse', async ({ open }) => {
+  for (const [who, path] of [['gast', '/verwaltung'], ['gast', '/anmeldung'], ['admin', '/verwaltung']]) {
+    const p = await open(who, path); await expect.poll(() => new URL(p.url()).pathname, { message: who + ' ' + path }).toBe('/'); await expect(p.locator('main')).toContainText('Demo'); await clean(p);
+  }
+});
+test('Pinnwand: Filterzeile endet auf schmalen Handys am Rand, Textknöpfe unten sind mit dem Finger gut zu treffen', async ({ open }) => {
+  const p = await open('admin', '/c/demo'), touch = await p.evaluate(() => matchMedia('(pointer:coarse)').matches); await expect(p.locator('#open-rules')).toBeAttached();
+  for (const width of [320, 340, 359, 360, 375, 768, 1024]) {
+    await p.setViewportSize({ width, height: 700 }); expect(await p.locator('.f-row').evaluate(e => Math.round(e.getBoundingClientRect().right) - innerWidth), 'Breite ' + width).toBeLessThanOrEqual(0);
+    if (touch || width <= 760) for (const id of ['#open-rules', '#open-device']) expect(await p.locator(id).evaluate(e => e.getBoundingClientRect().height), id + ' ' + width).toBeGreaterThanOrEqual(44);
+  }
 });

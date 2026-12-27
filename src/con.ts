@@ -147,6 +147,8 @@ export async function reauthAllLive(env: Env) {
 export const CLOSED_VIEW_MSG = 'Diese Pinnwand sehen nur angemeldete Teilnehmende. Bitte einloggen.';
 /** Name + PIN auf der geschlossenen Pinnwand: dieselbe Antwort, egal ob es den Namen gibt. */
 export const CLOSED_PIN_MSG = 'Name oder PIN stimmt nicht. Diese Pinnwand ist nur für angemeldete Teilnehmende: Bitte öffne den Link aus deiner Zugangs-Mail oder lass dir hier einen neuen schicken. Mit Name und PIN geht es nur für Personen, die die Orga angelegt hat.';
+/** Nur das Ende der Con – ohne die übrigen Zeitpunkte von range() auszurechnen (Listen mit vielen Cons). */
+export const endMsOf = (c: Pick<ConRow, 'last_day' | 'end_time' | 'time_zone'>) => zonedMs(c.last_day, c.end_time, c.time_zone);
 export function range(c: ConRow) {
   const s = settingsOf(c), tz = c.time_zone, days: { date: string; wd: number }[] = [];
   for (let d = c.first_day; d <= c.last_day; d = datePlus(d, 1)) days.push({ date: d, wd: new Date(d + 'T12:00:00Z').getUTCDay() });
@@ -174,7 +176,7 @@ export const ARCHIVE_CON_AFTER_MS = 7 * 864e5;
 /** Wann eine aktive Con archiviert wird (null: nie automatisch – Entwurf, schon archiviert oder bewusst wieder aktiv). */
 export function archiveAtMs(c: ConRow): number | null {
   if (c.status !== 'active' || settingsOf(c).keepActive) return null;
-  return range(c).endMs + ARCHIVE_CON_AFTER_MS;
+  return endMsOf(c) + ARCHIVE_CON_AFTER_MS;
 }
 export const dueForArchive = (c: ConRow, now = Date.now()) => { const at = archiveAtMs(c); return at !== null && now >= at; };
 /** Fällige Cons gelten sofort als archiviert. Lesen schreibt nichts, das macht allein der Wartungslauf (autoArchive); Demo: nie. */

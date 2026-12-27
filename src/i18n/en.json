@@ -2575,7 +2575,6 @@
 "Drucken / als PDF sichern": "Print / save as PDF",
 "Einkaufsliste – {*}": "Shopping list – {1}",
 "Einkaufsliste": "Shopping list",
-"Mengen hochgerechnet auf die Mitessenden (Stand jetzt). Gerundet auf handliche Mengen.": "Quantities scaled up to the people eating (as of now). Rounded to handy amounts.",
 "Alles zusammen": "Everything together",
 "Noch keine Rezepte.": "No recipes yet.",
 "Aus dem Vorrat – vorher prüfen": "From stock – check beforehand",
@@ -6768,7 +6767,6 @@
   "[Kontakt]": "[Contact]",
   "So stehen die Allergie-Angaben ohne Namen da ({*})": "How the allergy details look without names ({*})",
   "Bitte kurz durchsehen: Spitznamen, Tippfehler und Namen anderer Leute erkennt die App nicht. Was nicht hineingehört, berichtigen Admins hier mit „Ändern“.": "Please look through them briefly: the app does not recognise nicknames, typos or other people’s names. Admins can correct anything that does not belong here with “Change”.",
-  "Neue Anmeldungen kommen später von selbst dazu.": "New registrations are added automatically later.",
   "Probemail mit Beispieldaten: Durch diesen Versand wurde niemand angemeldet.": "Test email with sample data: nobody was registered by sending this.",
   "Bitte auswählen.": "Please choose.",
   "Bitte bestätigen.": "Please confirm.",
@@ -7608,7 +7606,6 @@
   "Allergien:": "Allergies:",
   "die Allergie-Angabe": "the allergy details",
   "(zählt als keine)": "(counts as none)",
-"GMX, WEB.DE, T-Online, Gmail, Posteo, Proton Mail oder das Postfach eures Vereins bzw. Webhosters. Die Mails kommen von dieser Adresse. Etwa 5 Minuten.": "GMX, WEB.DE, T-Online, Gmail, Posteo, Proton Mail or the mailbox of your club or web host. The emails come from this address. About 5 minutes.",
 "Proton Mail": "Proton Mail",
 "deine Adresse mit eigener Domain (z. B. orga@eure-con.de)": "your address on your own domain (e.g. orga@your-con.org)",
 "das SMTP-Token von Proton": "the SMTP token from Proton",
@@ -7690,5 +7687,13 @@
 "Hier zählt alles zusammen: Cons, Anmeldungen und Pinnwand. Die Sicherungen liegen daneben als eigene Dateien.": "This covers everything: cons, registrations and the board. Backups are kept next to it as separate files.",
 "So geht es": "How to change that",
 "Bitte „{*}“ kürzen (höchstens {*} Zeichen).": "Please shorten “{1}” (at most {2} characters).",
-"Angaben in Prozent": "Figures in per cent"
+"Angaben in Prozent": "Figures in per cent",
+"Achtung: Stand von {*}. Der neueste Stand ließ sich gerade nicht laden.": "Caution: as of {1}. The latest figures could not be loaded just now.",
+"Mengen hochgerechnet auf die Mitessenden (Stand {*}). Gerundet auf handliche Mengen.": "Quantities scaled up to the people eating (as of {1}). Rounded to handy amounts.",
+"Neue Anmeldungen kommen später von selbst dazu, auch ihr Wortlaut. Schau die Liste deshalb kurz vor der Con noch einmal durch.": "New registrations are added automatically later, including their exact wording. So please look through the list once more shortly before the con.",
+"Ein vorhandenes Postfach, auch das eures Vereins oder Webhosters. Die Mails kommen von dieser Adresse. Etwa 5 Minuten.": "An existing mailbox, including that of your club or web host. The emails come from this address. About 5 minutes.",
+"Welcher Anbieter?": "Which provider?",
+"Name des Anbieters": "Name of the provider",
+"z. B. IONOS": "e.g. IONOS",
+"Freiwillig, nur zur Übersicht: So siehst du später, über wen die Mails laufen.": "Optional, just for reference: this way you can see later which provider sends the emails."
 }

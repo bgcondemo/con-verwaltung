@@ -400,7 +400,7 @@ function mailCard() {
     st, el('div', { class: 'row', style: 'justify-content:flex-start' }, go));
   api('admin/mail').then(r => {
     if (r.configured) {
-      st.replaceChildren(el('span', { style: 'display:inline-flex;align-items:center;gap:8px;background:var(--brand-soft);color:var(--brand-ink);font-weight:700;border-radius:999px;padding:6px 14px' }, el('span', { 'aria-hidden': 'true', style: 'font-size:18px', text: '✓' }), 'Eingerichtet: ' + (KIND_NAME[r.kind] || 'E-Mail') + ' · höchstens ' + r.perDay + ' am Tag'));
+      st.replaceChildren(el('span', { style: 'display:inline-flex;align-items:center;gap:8px;background:var(--brand-soft);color:var(--brand-ink);font-weight:700;border-radius:999px;padding:6px 14px' }, el('span', { 'aria-hidden': 'true', style: 'font-size:18px', text: '✓' }), 'Eingerichtet: ' + mailName(r) + ' · höchstens ' + r.perDay + ' am Tag'));
       go.textContent = 'E-Mail-Versand ändern'; go.className = 'btn btn-ghost btn-sm';
     } else st.textContent = 'Noch nicht eingerichtet.';
   }).catch(e => { st.textContent = e.message; });
@@ -817,7 +817,7 @@ function timeCard() {
 
 /* ---------- E-Mail-Versand einrichten: Weg wählen, Schritt für Schritt, erst testen, dann speichern ---------- */
 const MAIL_WAYS = [
-  { kind: 'smtp', title: 'Eigenes Postfach (SMTP)', sub: 'GMX, WEB.DE, T-Online, Gmail, Posteo, Proton Mail oder das Postfach eures Vereins bzw. Webhosters. Die Mails kommen von dieser Adresse. Etwa 5 Minuten.' },
+  { kind: 'smtp', title: 'Eigenes Postfach (SMTP)', sub: 'Ein vorhandenes Postfach, auch das eures Vereins oder Webhosters. Die Mails kommen von dieser Adresse. Etwa 5 Minuten.' },
   { kind: 'brevo', title: 'Brevo', sub: 'Versanddienst mit Servern in der EU. Gratis bis 300 Mails am Tag, gute Zustellung. Konto anlegen und Absender bestätigen, etwa 10 Minuten.' },
   { kind: 'mailjet', title: 'Mailjet', sub: 'Versanddienst aus Frankreich. Gratis bis 200 Mails am Tag (6.000 im Monat). Konto anlegen und Absender bestätigen, etwa 10 Minuten.' },
   { kind: 'mailgun', title: 'Mailgun', sub: 'Versanddienst mit EU-Region. Gratis bis 100 Mails am Tag. Braucht eine eigene Domain mit DNS-Einträgen – eher für Erfahrene.' },
@@ -867,6 +867,8 @@ const SERVICE_GUIDES = {
   ], help: ['Mailgun-Dokumentation', 'https://documentation.mailgun.com/'] },
 };
 const KIND_NAME = { appsscript: 'Google-Konto (Apps Script)', smtp: 'Eigenes Postfach (SMTP)', brevo: 'Brevo', mailjet: 'Mailjet', mailgun: 'Mailgun' };
+/** Worüber die Mails laufen, für Menschen: beim eigenen Postfach der Anbieter („GMX“, eigener Name, sonst der Server). */
+const mailName = c => c.kind !== 'smtp' ? KIND_NAME[c.kind] || 'E-Mail' : (c.preset !== 'other' && SMTP_PRESETS[c.preset] ? SMTP_PRESETS[c.preset].name : c.label || c.host) || KIND_NAME.smtp; // i18n-ok: Kennungen
 
 async function renderMailSetup(main) {
   if (!adminToken) { location.hash = '#/'; return; }
@@ -877,12 +879,12 @@ async function renderMailSetup(main) {
   const a = (text, href) => el('a', { href, target: '_blank', rel: 'noopener', text });
   const p = (...kids) => el('p', { class: 'help', style: 'margin:0' }, ...kids.map(k => Array.isArray(k) ? a(k[0], k[1]) : k));
   const lbl = (text, input, hint) => el('label', { style: 'display:grid;gap:4px' }, el('b', { style: 'font-size:14px', text }), input, hint ? el('span', { class: 'help', style: 'margin:0', text: hint }) : null);
-  const step = (n, title, ...kids) => el('div', { class: 'card', style: 'display:grid;gap:8px' }, el('h3', { style: 'margin:0;font-size:16px', text: n + ' · ' + title }), ...kids);
+  const step = (n, title, ...kids) => el('div', { class: 'card', style: 'display:grid;gap:8px' }, el('h3', { id: 'mail-step' + n, tabindex: '-1', style: 'margin:0;font-size:16px;outline:0', text: n + ' · ' + title }), ...kids);
   let cur = {};
   try { cur = await api('admin/mail'); } catch { /* unten Hinweis */ }
   const defaults = cur.perDayDefaults || { appsscript: 90, smtp: 100, brevo: 300, mailjet: 200, mailgun: 100 };
   // Formularstand: aus der gespeicherten Einstellung, sonst leer
-  const f = { kind: cur.configured ? cur.kind : '', preset: cur.preset || 'gmx', host: cur.host || '', port: cur.port || 587, security: cur.security || 'starttls', user: cur.user || '',
+  const f = { kind: cur.configured ? cur.kind : '', preset: cur.preset || 'gmx', host: cur.host || '', port: cur.port || 587, security: cur.security || 'starttls', user: cur.user || '', label: cur.label || '',
     from: cur.from || '', fromName: cur.fromName || '', apiKey: cur.apiKey || '', domain: cur.domain || '', region: cur.region || 'eu', url: cur.url || '', perDay: cur.perDay || null, secret: '' };
   // Ein kopierter, noch nicht gespeicherter Schlüssel bleibt erhalten (auch nach Neuladen) – sonst hätte das Skript einen anderen als die App
   const PENDING = 'cv.relaySecret', pending = sessionStorage.getItem(PENDING);
@@ -913,24 +915,28 @@ async function renderMailSetup(main) {
     const per = String(f.perDay ?? '').trim() === '' ? defaultPerDay() : Number(f.perDay); // 0 nicht still ersetzen: das meldet der Server
     if (f.kind === 'appsscript') return { kind: 'appsscript', url: f.url.trim(), secret: appsSecretNew ? appsSecret : '', perDay: per };
     const base = { kind: f.kind, from: f.from.trim(), fromName: f.fromName.trim(), secret: f.secret, perDay: per };
-    if (f.kind === 'smtp') return { ...base, preset: f.preset, host: f.host.trim(), port: Number(f.port), security: f.security, user: f.user.trim() };
+    if (f.kind === 'smtp') return { ...base, preset: f.preset, host: f.host.trim(), port: Number(f.port), security: f.security, user: f.user.trim(), label: f.preset === 'other' ? f.label.trim() : '' };
     if (f.kind === 'mailjet') return { ...base, apiKey: f.apiKey.trim() };
     if (f.kind === 'mailgun') return { ...base, domain: f.domain.trim(), region: f.region };
     return base;
   };
+  const tested = body => JSON.stringify({ ...body, label: '' }); // der Name des Anbieters ändert am Versand nichts
   const wrap = el('div', { style: 'display:grid;gap:14px' });
   main.replaceChildren(...[wizBackLink(el)].filter(Boolean), wrap);
   function draw() {
     const err = el('div', { class: 'err', role: 'alert' });
     const status = cur.configured
-      ? el('div', { class: 'note' }, el('b', { text: '✓ Zurzeit eingerichtet: ' + (KIND_NAME[cur.kind] || cur.kind) }),
+      ? el('div', { class: 'note' }, el('b', { text: '✓ Zurzeit eingerichtet: ' + mailName(cur) }),
         el('span', { text: (cur.from ? ' · Absender ' + cur.from : '') + ' · höchstens ' + cur.perDay + ' am Tag. Bis du unten speicherst, bleibt alles, wie es ist.' }))
       : el('p', { class: 'help', style: 'margin:0', text: 'Noch nicht eingerichtet. Ohne E-Mail-Versand gehen keine Anmeldebestätigungen, Zusagen, Rundmails, Einladungen oder „PIN vergessen“-Links raus.' });
     // 1) Weg wählen
-    const ways = el('div', { style: 'display:grid;gap:8px' }, MAIL_WAYS.map(w => el('label', { class: 'card', style: 'display:flex;gap:12px;align-items:flex-start;cursor:pointer;padding:12px;' + (f.kind === w.kind ? 'outline:2px solid var(--brand)' : '') },
+    const ways = el('div', { style: 'display:grid;gap:8px' }, MAIL_WAYS.map(w => el('div', { class: 'card', style: 'display:grid;gap:10px;padding:12px;' + (f.kind === w.kind ? 'outline:2px solid var(--brand)' : '') }, el('label', { style: 'display:flex;gap:12px;align-items:flex-start;cursor:pointer' },
       el('input', { type: 'radio', name: 'mailway', checked: f.kind === w.kind, style: 'margin-top:4px;width:20px;height:20px;flex:none', onchange: () => {
-        f.kind = w.kind; f.secret = ''; if (!perDayTouched || cur.kind !== w.kind) { f.perDay = defaultPerDay(); perDayTouched = false; } draw(); } }),
-      el('span', { style: 'display:grid;gap:2px' }, el('b', { text: w.title }), el('span', { class: 'help', style: 'margin:0', text: w.sub })))));
+        pickWay(w.kind); draw(); } }),
+      el('span', { style: 'display:grid;gap:2px' }, el('b', { text: w.title }), el('span', { class: 'help', style: 'margin:0', text: w.sub }))),
+      // Postfach: Anbieter gleich hier zeigen – in der Liste von Schritt 2 allein übersieht man sie
+      w.kind === 'smtp' ? el('div', { class: 'mail-pv', role: 'group', 'aria-labelledby': 'mail-pv-t' }, el('b', { id: 'mail-pv-t', text: 'Welcher Anbieter?' }), Object.entries(SMTP_PRESETS).map(([k, q]) => el('button', { class: 'btn btn-sm ' + (f.kind === 'smtp' && f.preset === k ? 'btn-primary' : 'btn-ghost'), type: 'button', 'aria-pressed': String(f.kind === 'smtp' && f.preset === k), text: q.name,
+        onclick: () => { if (f.kind !== 'smtp') pickWay('smtp'); pickPreset(k); draw(); const h = document.getElementById('mail-step2'); if (h) { h.focus({ preventScroll: true }); h.scrollIntoView({ block: 'center', behavior: window.CV.scrollBehavior() }); } } }))) : null)));
     const nodes = [
       el('div', null, el('a', { href: '#/', class: 'btn btn-ghost btn-sm', text: '‹ Zur Übersicht' })),
       el('h2', { style: 'margin:0', text: 'E-Mail-Versand' }), status, relayBox,
@@ -940,6 +946,13 @@ async function renderMailSetup(main) {
     if (f.kind) nodes.push(...guide(err), limitStep(), testStep(err));
     wrap.replaceChildren(...nodes);
   }
+  const pickWay = kind => { f.kind = kind; f.secret = ''; if (!perDayTouched || cur.kind !== kind) { f.perDay = defaultPerDay(); perDayTouched = false; } };
+  const pickPreset = key => {
+    f.preset = key; const q = SMTP_PRESETS[key];
+    if (q.host || key === 'other') { f.host = q.host; f.port = q.port; f.security = q.security; }
+    if (q.lock) f.from = f.user.trim();
+    if (!perDayTouched) f.perDay = defaultPerDay();
+  };
   /** Anleitung und Eingaben je nach Weg. */
   function guide(err) {
     const bind = (key, input) => { input.addEventListener('input', () => { f[key] = input.value; if (key === 'user' && SMTP_PRESETS[f.preset]?.lock) { f.from = input.value.trim(); const fr = document.getElementById('mail-from'); if (fr) fr.value = f.from; } }); return input; };
@@ -956,12 +969,7 @@ async function renderMailSetup(main) {
     if (f.kind === 'appsscript') return appsScriptSteps(err);
     if (f.kind === 'smtp') {
       const pr = SMTP_PRESETS[f.preset] || SMTP_PRESETS.other;
-      const sel = el('select', { style: field, onchange: e => {
-        f.preset = e.target.value; const q = SMTP_PRESETS[f.preset];
-        if (q.host || f.preset === 'other') { f.host = q.host; f.port = q.port; f.security = q.security; }
-        if (q.lock) f.from = f.user.trim();
-        if (!perDayTouched) f.perDay = defaultPerDay();
-        draw(); } }, Object.entries(SMTP_PRESETS).map(([k, q]) => el('option', { value: k, selected: f.preset === k ? true : null, text: q.name })));
+      const sel = el('select', { style: field, onchange: e => { pickPreset(e.target.value); draw(); } }, Object.entries(SMTP_PRESETS).map(([k, q]) => el('option', { value: k, selected: f.preset === k ? true : null, text: q.name })));
       if (!f.host && pr.host) { f.host = pr.host; f.port = pr.port; f.security = pr.security; }
       const port = el('select', { style: field, onchange: e => { f.port = Number(e.target.value); f.security = f.port === 465 ? 'tls' : 'starttls'; } },
         [[465, '465 – SSL/TLS'], [587, '587 – STARTTLS']].map(([v, t]) => el('option', { value: v, selected: Number(f.port) === v ? true : null, text: t })));
@@ -969,6 +977,7 @@ async function renderMailSetup(main) {
         step(2, 'Postfach vorbereiten', lbl('Anbieter', sel), ...pr.steps.map(t => p(t)), pr.links.length ? p(...pr.links.flatMap((l, i) => [i ? ' · ' : '', l])) : null,
           pr.steps.length ? null : p('Hier ist nichts vorzubereiten – weiter mit Schritt 3.')),
         step(3, 'Zugangsdaten eintragen',
+          f.preset === 'other' ? lbl('Name des Anbieters', (() => { const i = bind('label', inp('z. B. IONOS', 'text', f.label)); i.maxLength = 40; return i; })(), 'Freiwillig, nur zur Übersicht: So siehst du später, über wen die Mails laufen.') : null,
           lbl('Postausgangsserver (SMTP)', bind('host', inp('z. B. smtp.example.de', 'text', f.host)), f.preset === 'other' ? null : 'Für ' + pr.name + ' schon eingetragen.'),
           lbl('Port und Verschlüsselung', port, 'Port 25 geht nicht (sperrt Cloudflare).'),
           lbl('Benutzername', bind('user', inp(pr.user, 'email', f.user))),
@@ -1017,7 +1026,7 @@ async function renderMailSetup(main) {
   function limitStep() {
     const n = f.kind === 'appsscript' ? 5 : 4, per = inp('', 'number', f.perDay || defaultPerDay());
     per.min = 1; per.max = 5000; per.addEventListener('input', () => { f.perDay = per.value; perDayTouched = true; });
-    const preset = f.kind === 'smtp' ? (SMTP_PRESETS[f.preset]?.name || 'dein Postfach') : KIND_NAME[f.kind];
+    const preset = f.kind === 'smtp' ? (f.preset !== 'other' && SMTP_PRESETS[f.preset]?.name || f.label.trim() || 'dein Postfach') : KIND_NAME[f.kind];
     return step(n, 'Wie viele Mails am Tag?', lbl('Höchstens so viele Mails am Tag', per,
       'Vorschlag für ' + preset + ': ' + defaultPerDay() + (f.kind === 'smtp' ? ' (die Grenzen der Postfach-Anbieter sind meist nicht veröffentlicht – lieber vorsichtig)' : f.kind === 'appsscript' ? ' (Google erlaubt mit einem normalen Konto etwa 100 Mails am Tag)' : ' (Gratis-Tarif laut Anbieter, Stand Dezember 2026 – bitte beim Anbieter prüfen)') + '. Darüber warten Rundmails und Einladungen bis zum nächsten Tag; ein Teil bleibt immer für Bestätigungen und Zusagen frei.'),
       b('Vorschlag übernehmen', 'btn-ghost', () => { f.perDay = defaultPerDay(); perDayTouched = false; per.value = f.perDay; }));
@@ -1029,15 +1038,15 @@ async function renderMailSetup(main) {
       err,
       el('div', { class: 'row', style: 'justify-content:flex-start' }, to, b('Testmail senden', 'btn-soft', async e => {
         err.textContent = ''; e.target.disabled = true;
-        try { const body = payload(); await api('admin/mail/test', { to: to.value.trim(), candidate: body }); lastTested = JSON.stringify(body); toast('Testmail verschickt – bitte Posteingang (und Spam-Ordner) prüfen. Kommt sie an: Speichern.', 7000); }
+        try { const body = payload(); await api('admin/mail/test', { to: to.value.trim(), candidate: body }); lastTested = tested(body); toast('Testmail verschickt – bitte Posteingang (und Spam-Ordner) prüfen. Kommt sie an: Speichern.', 7000); }
         catch (x) { err.textContent = x.message; } finally { e.target.disabled = false; }
       })),
       el('div', { class: 'row', style: 'justify-content:flex-start' },
         b('Speichern', 'btn-primary', async () => {
           err.textContent = '';
           const body = payload();
-          if (JSON.stringify(body) !== lastTested && !confirm('Mit diesen Angaben wurde noch keine Testmail verschickt. Trotzdem speichern?\n\nKlappt der Versand nicht, gehen Anmeldebestätigungen und Zusagen nicht raus.')) return;
-          try { const r = await api('admin/mail', body); toast(r.perDay === 1 ? 'Gespeichert – Versand über ' + KIND_NAME[r.kind] + ', höchstens eine Mail am Tag.' : 'Gespeichert – Versand über ' + KIND_NAME[r.kind] + ', höchstens ' + r.perDay + ' Mails am Tag.', 6000); cur = await api('admin/mail'); perDayTouched = true; appsSecretNew = false; sessionStorage.removeItem(PENDING); f.secret = ''; relay = null; drawRelay(); draw(); }
+          if (tested(body) !== lastTested && !confirm('Mit diesen Angaben wurde noch keine Testmail verschickt. Trotzdem speichern?\n\nKlappt der Versand nicht, gehen Anmeldebestätigungen und Zusagen nicht raus.')) return;
+          try { const r = await api('admin/mail', body); toast(r.perDay === 1 ? 'Gespeichert – Versand über ' + mailName(body) + ', höchstens eine Mail am Tag.' : 'Gespeichert – Versand über ' + mailName(body) + ', höchstens ' + r.perDay + ' Mails am Tag.', 6000); cur = await api('admin/mail'); perDayTouched = true; appsSecretNew = false; sessionStorage.removeItem(PENDING); f.secret = ''; relay = null; drawRelay(); draw(); }
           catch (x) { err.textContent = x.message; }
         }),
         cur.configured ? b('E-Mail-Versand ausschalten', 'btn-ghost', async () => {

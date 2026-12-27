@@ -211,3 +211,11 @@ it('Gespeichertes Passwort geht nie an einen anderen Server; Speichern schaltet 
   await call('admin/mail', { ...base, secret: '', perDay: 150 }, T);
   expect(await mailLeft(env as any)).toBe(150);
 });
+it('Eigenes Postfach: Name des Anbieters nur bei „Anderer Anbieter“, gekürzt und ohne Zeilenumbrüche; das Passwort bleibt dabei gespeichert', async () => {
+  const base = { kind: 'smtp', preset: 'other', host: 'smtp.example.org', port: 465, security: 'tls', user: 'orga@example.org', from: 'orga@example.org', perDay: 100 };
+  expect((await call('admin/mail', { ...base, label: ' Mein\nHoster ', secret: 'GEHEIM-1' }, T)).status).toBe(200); const get = async () => (await call('admin/mail', undefined, T)).data;
+  expect(await get()).toMatchObject({ preset: 'other', label: 'Mein Hoster', hasSecret: true });
+  expect((await call('admin/mail', { ...base, label: 'x'.repeat(90) }, T)).status).toBe(200); expect((await get()).label).toBe('x'.repeat(40)); // ohne neues Passwort
+  await call('admin/mail', { ...base }, T); expect((await get()).label).toBe('');
+  await call('admin/mail', { ...base, preset: 'gmx', label: 'Falsch' }, T); expect((await get()).label).toBe('');
+});

@@ -877,7 +877,7 @@ export async function kitchen(req: Request, env: Env, con: ConRow) {
   await requireOrga(req, env, con);
   const lang = await langOf(req, env), d = await kitchenData(env, con, lang);
   // plain: Wortlaut mit verdeckten Namen und Kontaktdaten, für den Ausdruck ohne Namen und zur Kontrolle vor dem Weitergeben
-  return json({ ...d, allergies: d.allergies.map(({ words, ...a }) => ({ ...a, plain: hideNames(a.text, words, t('[verdeckt – bei der Orga nachfragen]', lang), t('[Kontakt]', lang)) as string })) });
+  return json({ ...d, stampMs: Date.now(), allergies: d.allergies.map(({ words, ...a }) => ({ ...a, plain: hideNames(a.text, words, t('[verdeckt – bei der Orga nachfragen]', lang), t('[Kontakt]', lang)) as string })) });
 }
 /** Zählung aus der Anmeldung (bestätigt, mit Essen) plus aktive Essensabfragen, ohne doppelt zu zählen. words: Namen der Person, um sie im Freitext zu verdecken. */
 export async function kitchenData(env: Env, con: ConRow, lang: Lang) {

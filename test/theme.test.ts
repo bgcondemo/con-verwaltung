@@ -108,3 +108,9 @@ it('Farbschema: speichern, in die Pinnwand eingebettet, Symbol und CSS je Con', 
   expect(await (await fetchIt('/c/farb-con/icon.svg')).text()).toContain(palette(own).light['--brand']);
   expect((await call('admin/theme', { theme: own }, admin)).data).toEqual({ theme: own, auto: false }); expect((await call('status')).data.theme).toBe(own); expect((await call('admin/theme', { theme: '#aa3355,#1155aa' }, admin)).status).toBe(400);
 });
+it('Farben werden je Schema gemerkt: gleiche Werte, nicht veränderbar, viele eigene Farben verdrängen nichts Falsches', () => {
+  const a = palette('blau'), vorher = JSON.stringify(a); expect(palette('blau')).toBe(a); expect(palette('gibt es nicht')).toBe(palette('gruen'));
+  expect(() => { (a.dark as Record<string, string>)['--brand'] = '#000000'; }).toThrow();
+  for (let i = 0; i < 120; i++) palette('#' + (0x102030 + i * 4099).toString(16).padStart(6, '0'));
+  expect(JSON.stringify(palette('blau'))).toBe(vorher); expect(palette('#aa3355').base).not.toBe(palette('blau').base);
+});

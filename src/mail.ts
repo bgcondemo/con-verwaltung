@@ -177,7 +177,7 @@ export async function getMailCfg(env: Env) {
   const c = await mailCfg(env);
   if (!c) return json({ configured: false, perDayDefaults: DEFAULT_PER_DAY });
   return json({ configured: true, perDayDefaults: DEFAULT_PER_DAY, kind: c.kind, perDay: c.perDay, url: c.kind === 'appsscript' ? c.url : '',
-    preset: c.preset || '', host: c.host || '', port: c.port || null, security: c.security || '', user: c.user || '',
+    preset: c.preset || '', host: c.host || '', port: c.port || null, security: c.security || '', user: c.user || '', label: c.label || '',
     apiKey: c.kind === 'mailjet' ? c.apiKey || '' : '', region: c.region || '', domain: c.domain || '', from: c.from || '', fromName: c.fromName || '',
     hasSecret: c.kind === 'appsscript' ? !!c.secret : !!c.enc });
 }
@@ -203,6 +203,7 @@ async function cfgFromInput(env: Env, b: Record<string, unknown>, old: MailCfg |
   if (kind === 'smtp') {
     c.preset = t(b.preset).slice(0, 20); c.host = t(b.host).toLowerCase(); c.port = Number(b.port); c.user = t(b.user);
     c.security = b.security === 'starttls' ? 'starttls' : 'tls';
+    if (c.preset === 'other' && t(b.label)) c.label = t(b.label).slice(0, 40);
     if (!HOST.test(c.host)) fail(400, 'Bitte den Postausgangsserver eingeben (z. B. mail.gmx.net).');
     if (![465, 587, 2525].includes(c.port)) fail(400, 'Port: 465 (SSL/TLS) oder 587 (STARTTLS). Port 25 sperrt Cloudflare.');
     if (!c.user) fail(400, 'Bitte den Benutzernamen eingeben (meist die E-Mail-Adresse).');

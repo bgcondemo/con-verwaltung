@@ -2,6 +2,22 @@
 
 Neue Versionen übernehmen: siehe [docs/Update.md](docs/Update.md).
 
+## 0.93.7 – 27. Dezember 2026
+
+### Behoben
+
+- **Küche, Ausdrucke:** War die Seite schon länger offen, druckte die Verwaltung den alten Stand, schrieb aber die aktuelle Uhrzeit darauf. Neue Anmeldungen und Allergien konnten so fehlen, ohne dass es auffiel. Jetzt holt jeder Ausdruck (Küche, Kochplan, Einkaufsliste) zuerst den neuesten Stand. Geht das gerade nicht, stehen die echte Uhrzeit und ein deutlicher Hinweis auf dem Blatt.
+- **Küche, Anzeige:** Beim Öffnen des Bereichs und beim Zurückkehren ins Fenster lädt die Verwaltung die Zahlen neu. Unter der Tabelle steht, von wann sie sind.
+- **E-Mail-Versand, Anbieter:** Dass es unter „Eigenes Postfach“ mehrere Anbieter gibt, war leicht zu übersehen. Jetzt stehen GMX, WEB.DE, T-Online, Gmail, Posteo, Proton Mail und „Anderer Anbieter“ gleich in Schritt 1 als Knöpfe. Ein Tipp darauf führt zur passenden Anleitung. Bei „Anderer Anbieter“ lässt sich ein Name eintragen, und unter „Zurzeit eingerichtet“ steht jetzt, welcher Anbieter es ist.
+- **Küche ohne Namen:** E-Mail-Adressen mit Leerzeichen um das @ werden jetzt ebenfalls verdeckt.
+- **Adresse ohne Con:** Wer nur `/verwaltung` oder `/anmeldung` aufrief, landete in einer Sackgasse („Nur für die Orga“ oder „Unbekannte Adresse“). Jetzt öffnet sich die Startseite mit allen Cons.
+- **Pinnwand auf Tablets:** „Anmelden & Benachrichtigungen“ und „Regeln & Melden“ unten auf der Seite waren für den Finger zu niedrig. Sie sind jetzt so hoch wie auf dem Handy.
+- **Pinnwand auf sehr schmalen Handys:** Die Filterzeile ragte drei Pixel über den Rand.
+
+### Sonstiges
+
+- **Startseite bei vielen Cons:** Ob die Anmeldung offen ist, wird für alle Cons mit einer einzigen Abfrage gelesen statt mit einer je Con. Die Farben eines Schemas rechnet die App nur noch einmal aus und merkt sie sich. Das spart auch bei jedem Seitenaufruf Rechenzeit.
+
 ## 0.93.6 – 27. Dezember 2026
 
 ### Behoben

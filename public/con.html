@@ -245,7 +245,7 @@
     @keyframes sh{to{background-position:-200% 0}}
     a.impressum-link[hidden]{display:none!important}
     .foot-links{display:flex;flex-wrap:wrap;gap:4px 0;margin-top:6px}.foot-links a{color:var(--muted);padding:4px 0}.foot-links a:not([hidden])~a::before{content:"·";display:inline-block;padding:0 8px;color:var(--faint)}
-    @media (pointer:coarse){.foot-links{gap:0;margin-top:0}.foot-links a{padding:13px 0}#infos-body :where(p,div) a:not(.btn){padding-block:4px}}
+    @media (pointer:coarse){.footer-note .more{min-height:44px}.foot-links{gap:0;margin-top:0}.foot-links a{padding:13px 0}#infos-body :where(p,div) a:not(.btn){padding-block:4px}}
     .footer-note{margin:32px 0 0;padding:16px 0 calc(110px + env(safe-area-inset-bottom));border-top:1px solid var(--border);color:var(--faint);font-size:12.5px;line-height:1.55}
     .demo{background:var(--gold-soft);color:var(--gold);font-size:13px;font-weight:600;text-align:center;padding:8px 12px}
 
@@ -961,7 +961,7 @@
       .wrap{padding-left:11px;padding-right:11px}
       .bar-inner{padding-left:11px;padding-right:11px}
       .day small{font-size:10px}
-      .filters .chip{font-size:11.5px;padding:0 5px;letter-spacing:-.01em}.f-row{gap:4px}
+      .filters .chip{font-size:11.5px;padding:0 5px;letter-spacing:-.01em}.f-row{gap:4px;margin-right:-11px;padding-right:11px;scroll-padding:0 11px}
       .mobile-dock{grid-template-columns:repeat(4,minmax(0,50px)) minmax(max-content,1fr);gap:4px;padding-left:8px;padding-right:8px}
       .mobile-dock .btn{font-size:13px;padding:0 6px}
       .mobile-dock .dock-side{font-size:11px;padding:0 1px}

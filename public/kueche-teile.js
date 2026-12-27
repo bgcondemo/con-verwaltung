@@ -1,5 +1,6 @@
 // Küche: alles, was Verwaltung und Küchen-Link gemeinsam brauchen – Mengen hochrechnen, Einkaufsliste, Kochplan, Zählung und die Ausdrucke dazu.
-// C() liefert den jetzigen Stand: { kitchen, cooking, name, tz, toast, names } (names: false = Seite ohne Namen).
+// C() liefert den jetzigen Stand: { kitchen, cooking, stampMs, name, tz, toast, names, fresh } (names: false = Seite ohne Namen; stampMs: von wann die Zahlen sind;
+// fresh(mitKochen) lädt neu, false = ging nicht, der alte Stand bleibt).
 import { ALLERGEN_NOTE, scaleNote } from './verwaltung-rezepte.js';
 import { combos, groupAllergies, persons } from './allergiegruppen.js';
 import { PAPER, T, tf, pluralT, tH, htmlLang, printBar, pageFootCss, clk } from './verwaltung-i18n.js';
@@ -57,39 +58,49 @@ export function kitchenKit(C) {
   }
   /** Allergene einer Zeile für die Druckseiten: „Milch, Ei · kann enthalten: Sesam“ (Namen der Allergene übersetzt). */
   const allergenTxt = r => [r.allergens.map(T).join(', '), r.maybe.length ? tf('kann enthalten: {*}', r.maybe.map(T).join(', ')) : ''].filter(Boolean).join(' · ');
-  function printShopping() {
-    const w = window.open('', '_blank'); if (!w) { C().toast(T('Bitte Pop-ups für diese Seite erlauben.'), 6000); return; }
-    const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const stampTxt = () => clk(new Date(C().stampMs || Date.now()).toLocaleString((window.CV?.locale || 'de-DE'), { timeZone: C().tz, day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' }));
+  /**
+   * Ausdruck immer mit dem neuesten Stand: Das Fenster öffnet sich sofort (sonst sperrt es der Browser), dann kommen frische Daten.
+   * Ohne Verbindung wird der ältere Stand gedruckt – mit seiner echten Uhrzeit und einem Hinweis auf dem Blatt.
+   */
+  async function printFresh(withCooking, write) {
+    const { toast, fresh } = C(), w = window.open('', '_blank'); if (!w) { toast(T('Bitte Pop-ups für diese Seite erlauben.'), 6000); return; }
+    w.document.write('<!doctype html><html lang="' + htmlLang() + '"><head><meta charset="utf-8"><title>' + esc(T('Lädt …')) + '</title></head><body><p style="font:12pt system-ui,sans-serif;margin:16px">' + esc(T('Lädt …')) + '</p></body></html>'); w.document.close();
+    let old = false, timer = 0;
+    try { old = (await Promise.race([fresh(withCooking), new Promise(ok => { timer = setTimeout(() => ok(false), 10e3); })])) === false; }
+    catch (e) { if (e.status && e.status < 500) { w.close(); toast(e.message, 6000); return; } old = true; } // gesperrt oder abgemeldet: nichts drucken
+    clearTimeout(timer); if (w.closed) return;
+    w.document.open(); write(w, old ? '<p style="border:2px solid #b00020;color:#b00020;padding:6px 8px;margin:0 0 10px;font-size:11pt"><b>' + esc(tf('Achtung: Stand von {*}. Der neueste Stand ließ sich gerade nicht laden.', stampTxt())) + '</b></p>' : '');
+    w.document.close(); w.focus(); setTimeout(() => { try { w.print(); } catch { /* Knopf */ } }, 300);
+  }
+  const printShopping = () => printFresh(true, (w, note) => {
     const L = shoppingLists(), row = it => '<tr><td class="box">☐</td><td>' + esc(qtyTxt(it.amount, it.unit)) + '</td><td>' + esc(it.name) + (it.pantry ? ' ' + tH('<span class="m">(Vorrat)</span>') : '') + '</td></tr>';
     const al = r => r.allergens && (r.allergens.length || r.maybe.length) ? tH('<p class="m">Allergene: {*}</p>', allergenTxt(r)) : '';
     const table = items => '<table><tbody>' + items.map(row).join('') + '</tbody></table>';
-    w.document.write('<!doctype html><html lang="' + htmlLang() + '"><head><meta charset="utf-8"><title>' + esc(T('Einkaufsliste')) + '</title><style>body{font:11pt system-ui,sans-serif;margin:14mm}.m{color:#555}h1{font-size:16pt;margin:0 0 4px}h2{font-size:13pt;margin:16px 0 4px}h3{font-size:11pt;margin:10px 0 2px}table{border-collapse:collapse;width:100%}td{border-bottom:1px solid #ccc;padding:4px 6px;vertical-align:top}td.box{width:18px}td:nth-child(2){width:110px;white-space:nowrap}.noprint{margin-bottom:10px}@media print{.noprint{display:none}body{margin:0}}@page{size:' + PAPER.size + ';margin:12mm}</style></head><body>' + printBar() +
-      tH('<h1>Einkaufsliste – {*}</h1><p>Mengen hochgerechnet auf die Mitessenden (Stand jetzt). Gerundet auf handliche Mengen.</p>', C().name) +
+    w.document.write('<!doctype html><html lang="' + htmlLang() + '"><head><meta charset="utf-8"><title>' + esc(T('Einkaufsliste')) + '</title><style>body{font:11pt system-ui,sans-serif;margin:14mm}.m{color:#555}h1{font-size:16pt;margin:0 0 4px}h2{font-size:13pt;margin:16px 0 4px}h3{font-size:11pt;margin:10px 0 2px}table{border-collapse:collapse;width:100%}td{border-bottom:1px solid #ccc;padding:4px 6px;vertical-align:top}td.box{width:18px}td:nth-child(2){width:110px;white-space:nowrap}.noprint{margin-bottom:10px}@media print{.noprint{display:none}body{margin:0}}@page{size:' + PAPER.size + ';margin:12mm}</style></head><body>' + printBar() + note +
+      tH('<h1>Einkaufsliste – {*}</h1><p>Mengen hochgerechnet auf die Mitessenden (Stand {*}). Gerundet auf handliche Mengen.</p>', C().name, stampTxt()) +
       (L.per.length ? '<p class="m">' + esc(ALLERGEN_NOTE) + '</p>' : '') +
       '<h2>' + esc(T('Alles zusammen')) + '</h2>' + (L.total.length ? table(L.total) : tH('<p>Noch keine Rezepte.</p>')) +
       (L.pantry.length ? tH('<h2>Aus dem Vorrat – vorher prüfen</h2><p class="m">Salz, Öl, Gewürze … meist schon da; nur kaufen, was fehlt.</p>') + table(L.pantry) : '') +
       (L.general.length ? '<h2>' + esc(T('Allgemein')) + '</h2>' + L.general.map(g => '<h3>' + esc(g.r.title) + '</h3>' + table(g.items)).join('') : '') +
       (L.per.length ? '<h2>' + esc(T('Je Mahlzeit')) + '</h2>' + L.per.map(p => '<h3>' + esc(slotTitle(p.x)) + '</h3>' + p.recipes.map(q => tH('<p><b>{*}</b> – für {*} ({*}; Rezept für {*})</p>', q.r.title, pluralT(q.n, 'Person', 'Personen'), TARGET[q.r.target], q.r.base) + al(q.r) + table(q.items)).join('')).join('') : '') +
       '</body></html>');
-    w.document.close(); w.focus(); setTimeout(() => { try { w.print(); } catch { /* Knopf */ } }, 300);
-  }
-  function printCookPlan() {
-    const w = window.open('', '_blank'); if (!w) { C().toast(T('Bitte Pop-ups für diese Seite erlauben.'), 6000); return; }
-    const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  });
+  const printCookPlan = () => printFresh(true, (w, note) => {
     const MODE = { kochen: T('Wir kochen gemeinsam'), bestellen: T('Wird bestellt'), selbst: T('Jeder für sich') };
     const recs = x => C().cooking.recipes.filter(r => r.day === x.day && r.meal === x.meal).map(r => { const n = eaters(x.day, x.meal, r.target);
       return '<div class="rec">' + tH('<h3>{*} <span class="m">– für {*} ({*})</span></h3>', r.title, n, TARGET[r.target]) +
         (r.allergens.length || r.maybe.length ? tH('<p class="al">Allergene: {*}</p>', allergenTxt(r)) : '') +
         '<p>' + scaled(r, n).map(it => esc((qtyTxt(it.amount, it.unit) ? qtyTxt(it.amount, it.unit) + ' ' : '') + it.name)).join(' · ') + '</p>' +
         (r.steps.length ? '<ol>' + r.steps.map(t => '<li>' + esc(t) + '</li>').join('') + '</ol>' : '') + (r.note ? '<p class="m">' + esc(scaleNote(r.note, r.base, n)) + '</p>' : '') + '</div>'; }).join('');
-    w.document.write('<!doctype html><html lang="' + htmlLang() + '"><head><meta charset="utf-8"><title>' + esc(T('Kochplan')) + '</title><style>body{font:11pt system-ui,sans-serif;margin:14mm}h1{font-size:16pt;margin:0 0 6px}h2{font-size:12pt;margin:14px 0 2px}h3{font-size:11pt;margin:8px 0 2px}.rec{border-left:3px solid #ccc;padding-left:8px;margin:6px 0;break-inside:avoid}.al{border:1px solid #e0a040;border-radius:6px;padding:2px 6px;display:inline-block;margin:2px 0}ol{margin:4px 0 0 18px;padding:0}ul{margin:4px 0 0 18px;padding:0}.m{color:#555}.noprint{margin-bottom:10px}@media print{.noprint{display:none}body{margin:0}}@page{size:' + PAPER.size + ';margin:12mm}</style></head><body>' + printBar() +
-      tH('<h1>Kochplan und Bestellungen – {*}</h1>', C().name) + '<p class="m">' + esc(ALLERGEN_NOTE) + '</p>' +
+    w.document.write('<!doctype html><html lang="' + htmlLang() + '"><head><meta charset="utf-8"><title>' + esc(T('Kochplan')) + '</title><style>body{font:11pt system-ui,sans-serif;margin:14mm}h1{font-size:16pt;margin:0 0 6px}h2{font-size:12pt;margin:14px 0 2px}h3{font-size:11pt;margin:8px 0 2px}.rec{border-left:3px solid #ccc;padding-left:8px;margin:6px 0;break-inside:avoid}.al{border:1px solid #e0a040;border-radius:6px;padding:2px 6px;display:inline-block;margin:2px 0}ol{margin:4px 0 0 18px;padding:0}ul{margin:4px 0 0 18px;padding:0}.m{color:#555}.noprint{margin-bottom:10px}@media print{.noprint{display:none}body{margin:0}}@page{size:' + PAPER.size + ';margin:12mm}</style></head><body>' + printBar() + note +
+      tH('<h1>Kochplan und Bestellungen – {*}</h1>', C().name) + '<p class="m">' + esc(tf('Stand {*}', stampTxt())) + ' · ' + esc(ALLERGEN_NOTE) + '</p>' +
       C().cooking.slots.map(x => tH('<h2>{*} <span class="m">· {*} · {*} essen mit</span></h2>', slotTitle(x), MODE[x.mode], eaters(x.day, x.meal, 'alle')) + (x.note ? '<p>' + esc(x.note) + '</p>' : '') +
         (x.mode === 'kochen' ? (x.cooks.length ? '<ul>' + x.cooks.map(c => '<li>' + (c.team ? tH('<b>Kochteam:</b>') + ' ' : '') + esc(c.name) + (c.text ? ' – ' + esc(c.text) : '') + '</li>').join('') + '</ul>' : tH('<p class="m">Noch niemand eingetragen.</p>')) + recs(x) : '') +
         (x.mode === 'bestellen' ? (x.orders.length ? '<ul>' + x.orders.map(o => '<li>' + esc(o.name) + (o.text ? ': ' + esc(o.text) : '') + '</li>').join('') + '</ul>' : tH('<p class="m">Noch keine Bestellwünsche.</p>')) : '')).join('') +
       '</body></html>');
-    w.document.close(); w.focus(); setTimeout(() => { try { w.print(); } catch { /* Knopf */ } }, 300);
-  }
+  });
   const cellTxt = c => !c.offered && !c.total ? '–' : c.total + (c.veg || c.vegan ? ' (' + [c.veg ? tf('{*} veg.', c.veg) : '', c.vegan ? tf('{*} vegan', c.vegan) : ''].filter(Boolean).join(', ') + ')' : '');
   const gName = g => g.text || AL_NAMES[g.key];
   const pers = n => pluralT(n, 'Person', 'Personen');
@@ -186,21 +197,18 @@ export function kitchenKit(C) {
       (ds.length ? tab(T('🌱 Vegan und 🥕 vegetarisch'), '#2e6b1f', '#eaf5e4', ['vegan', 'veg'].map(d => { const l = ds.filter(x => x.diet === d), s = persons(l.filter(x => sick.has(x.who))); return [d === 'vegan' ? T('vegan') : T('vegetarisch'), persons(l) ? cnt(persons(l), DIET[d]) : null, s ? [tf('{*} davon mit Allergie', s)] : []]; }).filter(x => x[1])) : ''); /* i18n-ok: Datenwert */
   }
   /** Ausdruck der Küche: mit Namen (Listen je Person) oder ohne (nur Gruppe und Anzahl, z. B. für fremdes Küchenpersonal). */
-  function printKitchen(names) {
-    const w = window.open('', '_blank'); if (!w) { C().toast(T('Bitte Pop-ups für diese Seite erlauben.'), 6000); return; }
+  const printKitchen = names => printFresh(false, (w, note) => {
     const plainA = nameless();
-    const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-    const stamp = clk(new Date().toLocaleString((window.CV?.locale || 'de-DE'), { timeZone: C().tz, day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' }));
+    const stamp = stampTxt();
     w.document.write('<!doctype html><html lang="' + htmlLang() + '"><head><meta charset="utf-8"><title>' + esc(T('Küche')) + '</title><style>@page{size:' + PAPER.size + ' landscape;margin:12mm 12mm 14mm;' + pageFootCss(tf('{*} · Küche · Stand {*}', C().name, stamp)) + '}tr{break-inside:avoid}body{font:11pt/1.35 system-ui,sans-serif;color:#111;margin:16px}h1{font-size:17pt;margin:0 0 2px}p{margin:0 0 12px;color:#555;font-size:9.5pt}' + /* i18n-ok: Druckseite */
       'table{width:100%;border-collapse:collapse}th,td{border:1px solid #999;padding:7px;text-align:left}th{background:#eee}td.na{color:#999;text-align:center}.noprint{margin:0 0 12px}@media print{.noprint{display:none}body{margin:0}}</style></head><body>' +
-      tH('<div class="noprint"><script src="/druckseite.js" defer></script><button data-drucken>Drucken / als PDF sichern</button> <span style="font-size:12px;color:#555">{*} quer. Zeigt der Druckdialog hochkant (z. B. Safari am iPad), dort „Querformat“ wählen.</span></div><h1>Küche: Essen je Mahlzeit</h1><p>{*} · Stand {*} · normal + vegetarisch + vegan = gesamt</p>', PAPER.size, C().name, stamp) +
+      tH('<div class="noprint"><script src="/druckseite.js" defer></script><button data-drucken>Drucken / als PDF sichern</button> <span style="font-size:12px;color:#555">{*} quer. Zeigt der Druckdialog hochkant (z. B. Safari am iPad), dort „Querformat“ wählen.</span></div>', PAPER.size) + note + tH('<h1>Küche: Essen je Mahlzeit</h1><p>{*} · Stand {*} · normal + vegetarisch + vegan = gesamt</p>', C().name, stamp) +
       '<table><thead><tr><th>' + esc(T('Tag')) + '</th>' + Object.values(KNAMES).map(n => '<th>' + esc(n) + '</th>').join('') + '</tr></thead><tbody>' +
       C().kitchen.days.map(d => '<tr><th>' + esc(dayLong(d.date)) + '</th>' + d.meals.map(c => cellTxt(c) === '–' ? '<td class="na">–</td>' : '<td><b>' + c.total + '</b>' + (c.total ? '<br><small>' + esc(tf('{*} normal · {*} veg. · {*} vegan', c.normal, c.veg, c.vegan)) + '</small>' : '') + (!names && mealAllergies(c, plainA) ? '<br><small>🌾 ' + esc(pers(mealAllergies(c, plainA).n) + ': ' + mealAllergies(c, plainA).txt) + '</small>' : '') + '</td>').join('') + '</tr>').join('') +
       '</tbody></table><p style="margin:10px 0 0;color:#111"><b>' + esc(sumTxt()) + '</b> ' + esc([countTxt(), leftTxt()].filter(Boolean).join(' ')) + (!names && plainA.length ? ' ' + esc(T('Genaue Angaben zu den Allergien stehen weiter unten.')) : '') + '</p>' + (!names ? countsHtml(esc) : ((C().kitchen.allergies || []).length ? '<h2 style="font-size:14pt;margin:16px 0 6px;color:#7a3e00">' + esc(alTitle(C().kitchen.allergies)) + '</h2><table><thead><tr><th>' + esc(T('Name')) + '</th><th>' + esc(T('Allergie')) + '</th><th>' + esc(T('Wann / Essen')) + '</th></tr></thead><tbody>' +
         C().kitchen.allergies.map(x => '<tr><td><b>' + esc(x.name) + '</b></td><td style="background:#fff3e0"><b>' + esc(x.text) + '</b></td><td>' + esc(x.info) + '</td></tr>').join('') + '</tbody></table>' : tH('<p>Keine Allergien angegeben.</p>')) +
       ((C().kitchen.diets || []).length ? '<h2 style="font-size:14pt;margin:16px 0 6px;color:#2e6b1f">' + esc(T('🌱 Vegan und 🥕 vegetarisch')) + '</h2><table><thead><tr><th>' + esc(T('Name')) + '</th><th>' + esc(T('Essen')) + '</th><th>' + esc(T('Wann')) + '</th></tr></thead><tbody>' +
         C().kitchen.diets.map(x => '<tr><td><b>' + esc(x.name) + '</b></td><td style="background:#eaf5e4"><b>' + esc(x.diet === 'vegan' ? T('vegan') : T('vegetarisch')) + '</b></td><td>' + esc(x.info) + '</td></tr>').join('') + '</tbody></table>' : '')) + '</body></html>');
-    w.document.close(); w.focus(); setTimeout(() => { try { w.print(); } catch { /* Knopf */ } }, 300);
-  }
+  });
   return { AL_NAMES, KNAMES, MEALN, TARGET, dayLong, gName, pers, alsoTxt, sumTxt, countTxt, leftTxt, alTitle, howMany, whenTxt, eatsOn, among, DIET, dishTxt, overview, wording, mealAllergies, eaters, qtyTxt, scaled, slotTitle, shoppingLists, allergenTxt, printShopping, printCookPlan, printKitchen };
 }

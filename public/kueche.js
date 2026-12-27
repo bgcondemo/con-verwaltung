@@ -14,7 +14,8 @@ const el = (tag, a, ...kids) => {
 };
 let d = null, offline = false, endTimer = 0, tick = 0, msg = '';
 const toast = (t, ms = 3500) => { const x = $('toast'); x.textContent = t; x.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { x.hidden = true; }, ms); };
-const K = kitchenKit(() => ({ kitchen: d.kitchen, cooking: d.cooking, name: d.con.name, tz: d.con.timeZone, toast, names: d.names }));
+const K = kitchenKit(() => ({ kitchen: d.kitchen, cooking: d.cooking, name: d.con.name, tz: d.con.timeZone, toast, names: d.names, stampMs: d.stampMs,
+  fresh: async () => { await load(); if (!d) throw Object.assign(new Error(msg), { status: 410 }); return !offline; } }));
 const key = () => new URLSearchParams(location.hash.slice(1)).get('k') || '';
 const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: d.con.timeZone }); // i18n-ok: JJJJ-MM-TT
 

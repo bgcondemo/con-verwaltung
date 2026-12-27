@@ -61,8 +61,8 @@ const NAME = '[Name]', HIDDEN = /^\[(?:Name|Kontakt|Contact)\]$/; // i18n-ok: �
 const PARTICLE = 'von|vom|van|zu|zum|zur|de|der|den|di|da|del|la|le'; // i18n-ok: Suchmuster
 const TIGHT = new RegExp('^\\s*[-–]?\\s*(?:(?:' + PARTICLE + ')\\s+)*$', 'iu'), LOOSE = /^\s*(?:[,/&+]|und|and)\s*$/iu; // i18n-ok: Suchmuster
 const AGAINST = /(?<!\p{L})(?:kein(?:e[mnrs]?)?|ohne|gegen|auf|no|without|against|to)\s+$/iu, BEARS = /^(?:\s*:|\s+(?:verträgt|leidet|reagiert|hat|ist|tolerates|suffers|has|is)(?!\p{L}))/iu, TITLE = /(?<!\p{L})(?:Frau|Herrn?|Familie|Mrs?|Ms)\.?\s+$/iu; // i18n-ok: Suchmuster
-/* Kontaktdaten: Webadresse, E-Mail (auch „(at)“), @Name, Telefonnummer (mit +/0 am Anfang, amerikanisch, nach „Tel.“ oder ab 7 Ziffern am Stück) */
-const CONTACT = new RegExp(['(?:https?:\\/\\/|www\\.)[^\\s,;]+', '[\\p{L}\\d._%+-]+(?:@|\\s?[(\\[{]\\s?at\\s?[)\\]}]\\s?)[\\p{L}\\d-]+(?:\\.[\\p{L}\\d-]+)*', W + '(?<!\\d)@[\\p{L}\\d._]{2,}', // i18n-ok: Suchmuster
+/* Kontaktdaten: Webadresse, E-Mail (auch „(at)“ und mit Leerzeichen um das @), @Name, Telefonnummer (mit +/0 am Anfang, amerikanisch, nach „Tel.“ oder ab 7 Ziffern am Stück) */
+const CONTACT = new RegExp(['(?:https?:\\/\\/|www\\.)[^\\s,;]+', '[\\p{L}\\d._%+-]+\\s{0,3}@\\s{0,3}[\\p{L}\\d-]+(?:\\.[\\p{L}\\d-]+)*\\.\\p{L}{2,}', '[\\p{L}\\d._%+-]+(?:@|\\s?[(\\[{]\\s?at\\s?[)\\]}]\\s?)[\\p{L}\\d-]+(?:\\.[\\p{L}\\d-]+)*', W + '(?<!\\d)@[\\p{L}\\d._]{2,}', // i18n-ok: Suchmuster
   W + '(?<!\\d)(?:\\+|\\(?0)\\d?(?:[ \\u00a0()/.–-]{0,3}\\d){6,}', W + '(?<!\\d)\\(?\\d{3}\\)?[ .-]\\d{3}[ .-]\\d{4}(?!\\d)', W + '(?<!\\d)\\d{7,}(?!\\d)', // i18n-ok: Suchmuster
   '(?<=' + W + '(?:tel|telefon|handy|mobil|mobile|phone|whatsapp)[.: ]{0,3})\\d[\\d ()/.-]{2,}\\d'].join('|'), 'giu'); // i18n-ok: Suchmuster
 const DATE = /^\d{1,2}\.\d{1,2}(?:\.(?:\d{4}|\d{2})?)?(?:\s*[-–]\s*\d{1,2}\.\d{1,2}(?:\.(?:\d{4}|\d{2})?)?)?$/; // „01.02.2027“, „09.30-12.00“ // i18n-ok: Suchmuster

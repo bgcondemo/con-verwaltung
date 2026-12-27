@@ -110,7 +110,16 @@ export const defaultRegSettings = (con: Pick<ConRow, 'slug'>): RegSettings => ({
 
 /** raw: so wie gespeichert (für die Verwaltung); sonst wirksam, d. h. mit den Folgen ausgeschalteter Module. */
 export async function loadRegSettings(env: Env, con: ConRow, raw = false): Promise<RegSettings> {
-  const r = await env.DB.prepare('SELECT data FROM reg_settings WHERE con_id = ?').bind(con.id).first<{ data: string }>();
+  return regSettingsFrom(con, await env.DB.prepare('SELECT data FROM reg_settings WHERE con_id = ?').bind(con.id).first<{ data: string }>(), raw);
+}
+/** Wirksame Einstellungen mehrerer Cons mit einer einzigen Abfrage (Startseite), Schlüssel = Con-ID. */
+export async function loadRegSettingsOf(env: Env, cons: ConRow[]): Promise<Map<string, RegSettings>> {
+  if (!cons.length) return new Map();
+  const { results } = await env.DB.prepare('SELECT con_id, data FROM reg_settings WHERE con_id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(cons.map(c => c.id))).all<{ con_id: string; data: string }>();
+  const rows = new Map(results.map(x => [x.con_id, x]));
+  return new Map(cons.map(c => [c.id, regSettingsFrom(c, rows.get(c.id) || null)]));
+}
+function regSettingsFrom(con: ConRow, r: { data: string } | null, raw = false): RegSettings {
   const d = defaultRegSettings(con);
   let out = d;
   if (r) {

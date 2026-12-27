@@ -19,6 +19,7 @@ export interface MailCfg {
   url?: string; secret?: string;                     // Apps Script (geteiltes Geheimnis mit dem Skript)
   next?: string[];                                   // Apps Script: Schlüssel aus kopiertem Code; gilt, sobald das Skript ihn verlangt (mail.ts)
   preset?: string; host?: string; port?: number; security?: 'tls' | 'starttls'; user?: string; // SMTP
+  label?: string;                                    // SMTP „Anderer Anbieter“: Name zum Wiedererkennen, sonst ohne Bedeutung
   apiKey?: string; region?: 'eu' | 'us'; domain?: string; // Dienste (Mailjet: öffentlicher Schlüssel; Mailgun: Region, Domain)
   from?: string; fromName?: string;                  // Absender
   enc?: string;                                      // verschlüsselt: SMTP-Passwort bzw. API-Schlüssel / geheimer Schlüssel

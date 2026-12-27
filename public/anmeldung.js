@@ -11,6 +11,8 @@ const $ = id => document.getElementById(id);
 const inPreview = () => /^#vorschau(-con)?$/.test(location.hash), PREVIEW = inPreview(), SAVED = location.hash === '#vorschau-con';
 addEventListener('hashchange', () => { if (PREVIEW !== inPreview()) location.reload(); });
 const SLUG = (location.pathname.match(/^\/c\/([a-z0-9-]{3,40})/) || [])[1] || '';
+// „/anmeldung“ ohne Con: Auf der Startseite stehen alle Cons mit offener Anmeldung
+if (!SLUG) { location.replace('/'); await new Promise(() => { /* Seite wechselt */ }); }
 const API = '/api/c/' + SLUG + '/';
 const KEY = 'cv.' + SLUG + '.reg';
 const store = { get: () => { try { return localStorage.getItem(KEY) || ''; } catch { return ''; } }, set: v => { try { v ? localStorage.setItem(KEY, v) : localStorage.removeItem(KEY); } catch { /* privat */ } } };

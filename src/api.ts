@@ -30,9 +30,9 @@ import { PBKDF2_ITERATIONS, hashPassword, randomToken, safeEqual, sha256Hex, ver
 import { conInput, password, text } from './validate';
 import { attempt, checkLock, clearFails, clearPrefixStmt, clientIp, giveBack, recordFail } from './lock';
 import { handleConApi } from './conapi';
-import { archiveAtMs, archiveDeleteMonths, asArchived, deleteAtMs, deleteConStmts, dueForArchive, range, reauthAllLive, reauthLive, bump, settingsOf, type ConRow } from './con';
+import { archiveAtMs, archiveDeleteMonths, asArchived, deleteAtMs, deleteConStmts, dueForArchive, endMsOf, reauthAllLive, reauthLive, bump, settingsOf, type ConRow } from './con';
 import { inviteOnly, stateOf } from './module/anmeldung/signup';
-import { loadRegSettings } from './module/anmeldung/registration';
+import { loadRegSettingsOf } from './module/anmeldung/registration';
 import { pushKey } from './module/pinnwand/push';
 import { checkMail, rememberKey, getMailCfg, mailBudget, mailCfg, saveMailCfg, sendMail, testMail } from './mail';
 import { base32Encode, groupSecret, newSecret, otpauthUri, verifyCode } from './totp';
@@ -675,8 +675,8 @@ const routes: Record<string, Handler> = {
     const results = rows.results.map(c => asArchived(env, c)).filter(c => admin || c.status === 'active');
     const months = admin ? await archiveDeleteMonths(env) : 0;
     // „Anmelden“ auf der Startseite nur, wenn die Anmeldung gerade offen ist und keine Einladung braucht
-    const signup = new Map(await Promise.all(results.filter(c => c.status === 'active' && modulesOf(c).anmeldung && range(c).endMs > Date.now()).map(async c => {
-      const s = await loadRegSettings(env, c), st = stateOf(s, c); return [c.id, st === 'open' && inviteOnly(s, c) ? 'invite' : st] as const; })));
+    const upcoming = results.filter(c => c.status === 'active' && modulesOf(c).anmeldung && endMsOf(c) > Date.now()), regs = await loadRegSettingsOf(env, upcoming);
+    const signup = new Map(upcoming.map(c => { const s = regs.get(c.id)!, st = stateOf(s, c); return [c.id, st === 'open' && inviteOnly(s, c) ? 'invite' : st] as const; }));
     return json({ cons: results.map(c => ({ ...publicCon(c), signup: signup.get(c.id) || null, ...(admin ? { signups: modulesOf(c).anmeldung, logoUrl: settingsOf(c).logoUrl, color: barColor(settingsOf(c).theme), place: settingsOf(c).place, archiveAtMs: archiveAtMs(c), deleteAtMs: deleteAtMs(c, months) } : {}) })),
       ...(admin ? { archiveDeleteMonths: months } : {}) });
   },

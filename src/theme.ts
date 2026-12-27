@@ -128,8 +128,18 @@ function schemeOf(t: string): Scheme {
   return { label: '', ...pale(main), second, third, ground: [h, Math.min(30, s * 0.6)] };
 }
 
+const palettes = new Map<string, Palette>();
+/** Farben eines Schemas. Das Ausrechnen dauert (viele Kontrastschritte), das Ergebnis hängt nur vom Schema ab: im Arbeitsspeicher merken, höchstens 50. */
 export function palette(theme: string): Palette {
-  const t = themeOf(theme), c = schemeOf(t), own = mainColors(c.main), dark = mainColors(c.dark || c.main).dark, a = tone(c.second), b = tone(c.third), [h, s] = c.ground, [mh, ms] = toneOf(c.main), sat = Math.min(ms, 52);
+  const t = themeOf(theme), known = palettes.get(t);
+  if (known) return known;
+  const p = makePalette(t); Object.freeze(p.light); Object.freeze(p.dark); Object.freeze(p.icon);
+  if (palettes.size >= 50) palettes.clear();
+  palettes.set(t, Object.freeze(p));
+  return p;
+}
+function makePalette(t: string): Palette {
+  const c = schemeOf(t), own = mainColors(c.main), dark = mainColors(c.dark || c.main).dark, a = tone(c.second), b = tone(c.third), [h, s] = c.ground, [mh, ms] = toneOf(c.main), sat = Math.min(ms, 52);
   // Kästen heben sich vom Hintergrund ab: feste Mindestabstände statt fester Helligkeit, denn Gelb- und Grüntöne wirken bei gleicher Helligkeit viel heller als Blau
   const surface = hslToHex([h, s, 99.2]), bg = tune([h, Math.min(40, s * 0.85), 96], surface, 1.17, -0.25), field = tune([h, Math.min(34, s * 0.7), 98], surface, 1.06, -0.25), surface2 = tune([h, Math.min(32, s * 0.65), 94], surface, 1.27, -0.25), border = tune([h, Math.min(30, s * 0.55), 86], bg, 1.45, -0.25), strong = tune([h, s * 0.4, 62], surface, 3, -0.25);
   const dBg = hslToHex([h, Math.min(16, s * 0.35), 6.5]), dSurface = tune([h, Math.min(14, s * 0.3), 9], dBg, 1.16, 0.25), dBorder = tune([h, Math.min(13, s * 0.28), 18], dSurface, 1.65, 0.25);
