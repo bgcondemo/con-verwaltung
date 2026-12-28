@@ -2,6 +2,67 @@
 
 Neue Versionen übernehmen: siehe [docs/Update.md](docs/Update.md). · [English version](CHANGELOG.en.md)
 
+## 0.97.2 – 28. Dezember 2026
+
+### Neu
+
+- Module: „Kernmodul“ kennzeichnet, was alle anderen Module eines Bereichs brauchen, zum Beispiel „Pinnwand“.
+- Vorlagen: Der Vergleich ist neu gestaltet. Was es nur auf einer Seite gibt, steht gesammelt da, und die Auswahl lässt sich tauschen.
+
+### Behoben
+
+- Module: Der Hinweis beim Ausschalten sagt jetzt, dass mit ausgeschaltete Module einzeln wieder eingeschaltet werden müssen.
+- Verwaltung: Wer gleich nach dem Öffnen einer Seite tippt, verliert das Feld nicht mehr, wenn weitere Daten ankommen.
+- Statistiken und Überblick: Die Zahlenfelder füllen die ganze Breite.
+
+<br>
+
+## 0.97.1 – 28. Dezember 2026
+
+### Behoben
+
+- Rechnungen: Das Formular mit aufgeteilten Preisen reagierte in Safari träge.
+- Rechnungsliste: Namen und Kennzeichen brechen auf schmalen Fenstern nicht mehr mitten im Wort um.
+
+### Sonstiges
+
+- Hinweise zu Recht und Steuern sagen jetzt klar: Alle Vorlagen und Vorschläge der App sind rechtlich ungeprüft, nicht nur die markierten.
+
+<br>
+
+## 0.97.0 – 28. Dezember 2026
+
+### Neu
+
+- „Land & Recht“ und der Einrichtungsassistent fragen nach Rechtsform und Steuerstatus und machen dazu Vorschläge.
+- Rechnungen: Eine Beispielrechnung zeigt die Einstellungen als PDF, auch bevor es Anmeldungen gibt.
+- Rechnungen: Mehrere lassen sich auf einmal erstellen, auf Wunsch gleich mit Versand per Mail.
+- Rechnungen: Getränke lassen sich beim Aufteilen der Preise auch als fester Betrag eintragen.
+- „Gewinn & Verlust“ zeigt auf Wunsch eine einzelne Con über alle Jahre, mit offenen Posten.
+- Anmeldung: Ein Hinweis der Küche kann bei Ernährung und Allergien stehen, etwa was sie kochen kann.
+- Wechselst du den Bereich, ohne zu speichern, fragt die Verwaltung nach.
+- Ausgaben: Hat ein Bon keine Nummer, trägt ein Knopf ein Kürzel aus Datum und Zahl ein.
+- Belege auslagern: Fotos und PDFs lassen sich als ZIP herunterladen und danach aus der Datenbank entfernen. Die Ausgaben bleiben.
+- Vorlagen haben einen eigenen Menüpunkt unter „Con“. Dort lassen sich zwei Cons oder Vorlagen vergleichen.
+- „Als Vorlage sichern“ steht jetzt auch im Menü „⋯“ jeder Con auf der Startseite.
+- Hinweise in der Verwaltung verlinken direkt auf den genannten Bereich, beim Datenschutztext bis zum Feld.
+
+### Behoben
+
+- Der Schalter „Bezahlt“ sprang manchmal zurück, wenn gerade ein Betrag eingetippt war.
+- Anmeldungen mit 0 €, die vor dem Eintragen der Preise eingingen, fallen jetzt auf und lassen sich nachrechnen.
+
+### Sonstiges
+
+- „Rechnungen“ ist neu gegliedert. Fehlt etwas für eine Rechnung, steht dort der Grund mit Link.
+- Ausgaben: Das Feld „Belegnummer“ erklärt, wo die Nummer steht. Eine doppelte Nummer wird direkt am Feld gemeldet.
+- „Module“ zeigt je Modul einen kurzen Satz, am PC in zwei Spalten. Einzelheiten stehen unter „Mehr“.
+- „Anmeldung“ ist kürzer: vier Kästen statt sechs, alle Fristen stehen zusammen.
+- Kästen in der Verwaltung haben links einen blassen Streifen in der Farbe des Farbschemas.
+- Demo: Jede Ausgabe hat einen passenden Beleg. Neu sind auch Kartenzahlung und eine Con mit fester Platzzahl.
+
+<br>
+
 ## 0.96.0 – 28. Dezember 2026
 
 ### Neu

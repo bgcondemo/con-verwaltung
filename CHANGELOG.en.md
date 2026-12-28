@@ -2,6 +2,67 @@
 
 Installing new versions: see [docs/Update.md](docs/Update.md) (German). · [Deutsche Fassung](CHANGELOG.md)
 
+## 0.97.2 – 28 December 2026
+
+### New
+
+- Modules: “Core module” marks what all other modules in a section need, for example “Board”.
+- Templates: the comparison has a new design. Items that exist on one side only are listed together, and you can swap the selection.
+
+### Fixed
+
+- Modules: the message shown when switching off now says that modules switched off along with it must be switched on again one by one.
+- Management: if you type right after opening a page, the field no longer loses focus when more data arrives.
+- Statistics and overview: the number tiles fill the full width.
+
+<br>
+
+## 0.97.1 – 28 December 2026
+
+### Fixed
+
+- Invoices: the form with split prices was slow to respond in Safari.
+- Invoice list: names and labels no longer break in the middle of a word in narrow windows.
+
+### Other
+
+- Notes on law and tax now say clearly: all templates and suggestions in the app are legally unchecked, not just the marked ones.
+
+<br>
+
+## 0.97.0 – 28 December 2026
+
+### New
+
+- “Country & law” and the setup assistant ask for legal form and tax status and make suggestions.
+- Invoices: A sample invoice shows your settings as a PDF, even before there are any registrations.
+- Invoices: You can create several at once and have them emailed straight away if you like.
+- Invoices: When splitting prices, drinks can also be entered as a fixed amount.
+- “Profit & loss” can show a single con across all years, including open items.
+- Registration: A note from the kitchen can appear next to diet and allergies, for example what it can cook.
+- If you switch sections without saving, the management asks what to do.
+- Expenses: If a receipt has no number, a button enters a reference made of the date and a counter.
+- Moving receipts out: Photos and PDFs can be downloaded as a ZIP and then removed from the database. The expenses stay.
+- Templates have their own menu item under “Con”. You can compare two cons or templates there.
+- “Save as template” is now also in the “⋯” menu of every con on the start page.
+- Notes in the management link straight to the section they mention, for the privacy text right to the field.
+
+### Fixed
+
+- The “Paid” switch sometimes jumped back if an amount had just been typed in.
+- Registrations with an amount of 0 made before prices were entered now stand out and can be recalculated.
+
+### Other
+
+- “Invoices” has a new layout. If something is missing for an invoice, the reason is shown with a link.
+- Expenses: The “Receipt number” field explains where to find the number. A duplicate is reported right at the field.
+- “Modules” shows one short sentence per module, in two columns on a PC. Details are under “More”.
+- “Registration” is shorter: four boxes instead of six, with all deadlines together.
+- Boxes in the management have a pale stripe on the left in the colour of the colour scheme.
+- Demo: Every expense has a matching receipt. Card payment and a con with a fixed number of places are new as well.
+
+<br>
+
 ## 0.96.0 – 28 December 2026
 
 ### New
