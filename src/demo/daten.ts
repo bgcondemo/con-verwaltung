@@ -30,7 +30,7 @@ const TZ = 'Europe/Berlin';
 
 /** Stand der Demo-Daten – erhöhen, wenn neue Funktionen Demo-Daten bekommen: Nach einem Update setzt sich die Demo dann beim
  *  nächsten Zeitplan-Lauf (alle 20 Minuten) von selbst neu auf, statt erst in der nächsten Nacht. */
-export const DEMO_DATA_VERSION = '0.98.4';
+export const DEMO_DATA_VERSION = '0.98.6';
 
 /** Beleg als Base64 mit Prüfsumme, wie beim Hochladen */
 async function receiptFile(r: DemoReceipt) {
@@ -97,7 +97,7 @@ export async function demoSeed(env: Env, now = Date.now()): Promise<D1PreparedSt
     // Rechnungen: in der Demo eingeschaltet, alles ausdrücklich als MUSTER gekennzeichnet (Aussteller siehe unten)
     modules: { rechnung: true, ausgaben: true },
     // Die Aufteilung nach Leistung ruht ohne Umsatzsteuer; wer in der Demo „Mit Umsatzsteuer“ wählt, sieht sie gleich ausgefüllt
-    rechnung: { variant: 'de', taxMode: 'none', taxRate: 19, nightRate: 7, margin: { rate: 19, stay: 2800, meals: 900 }, split: { night: { meals: { kind: 'fixed', amount: 1500, rate: 7, drinks: 3000, drinksRate: 19 } }, day: { meals: { kind: 'fixed', amount: 1200, rate: 7, drinks: 3000, drinksRate: 19 } } }, taxNote: 'MUSTER: Hier stünde z. B. der Hinweis „Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.“', dueDays: 14, auto: 'off',
+    rechnung: { variant: 'de', auto: 'confirm', approve: true, taxMode: 'none', taxRate: 19, nightRate: 7, margin: { rate: 19, stay: 2800, meals: 900 }, split: { night: { meals: { kind: 'fixed', amount: 1500, rate: 7, drinks: 3000, drinksRate: 19 } }, day: { meals: { kind: 'fixed', amount: 1200, rate: 7, drinks: 3000, drinksRate: 19 } } }, taxNote: 'MUSTER: Hier stünde z. B. der Hinweis „Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.“', dueDays: 14,
       intro: 'MUSTER-Rechnung mit erfundenen Daten. Bitte nichts überweisen. Vielen Dank für Ihre Anmeldung zur Demo-Con. Wir stellen Ihnen die Teilnahme wie folgt in Rechnung:', outro: 'Das ist nur ein Muster, damit du siehst, wie eine Rechnung aussieht.' } };
   add(`INSERT INTO cons (id, slug, name, subtitle, first_day, last_day, start_time, end_time, time_zone, status, settings, created_ms, rev)
        VALUES (?, ?, 'Demo-Con', 'Zum Ausprobieren, wird jede Nacht zurückgesetzt', ?, ?, '15:00', '14:00', ?, 'active', ?, ?, ?)`,
@@ -129,7 +129,7 @@ export async function demoSeed(env: Env, now = Date.now()): Promise<D1PreparedSt
     paymentText: 'Bitte bezahle den Betrag bis eine Woche vor der Con (nur ein Beispiel, bitte nichts bezahlen, die Konten gibt es nicht).',
     payHolder: 'Demo-Verein', payIban: 'DE66 0000 0000 0000 0000 42', payBic: '',
     // Nur Adressen, die es nicht geben kann – ein PayPal.Me-Name würde zu einem echten Konto führen
-    payPaypal: true, paypalTo: 'kasse@demo-con.invalid', payWero: true, weroTo: 'kasse@demo-con.invalid', payByCard: true, cardLink: 'https://zahlung.demo-con.invalid/karte', payOther: true, otherWays: [{ name: 'Bar vor Ort', info: 'Am Einlass, bitte möglichst passend.' }],
+    payPaypal: true, paypalTo: 'kasse@demo-con.invalid', payWero: true, weroTo: 'kasse@demo-con.invalid', payByCard: true, cardLink: 'https://zahlung.demo-con.invalid/karte', payOther: true, otherWays: [{ name: 'SEPA-Lastschrift', info: 'Das Mandat steht in der Zusage-Mail. Bitte unterschrieben zurückschicken.' }],
     wayDiscounts: { transfer: { kind: 'percent' as const, amount: 200 } }, // so fragt die Anmeldung nach der Zahlungsart
     meals: { offered: true, overnight: 'included' as const, dayGuests: 'optional' as const, veg: true, vegan: true, kitchenNote: 'Wir kochen mit Fleisch, vegetarisch und vegan. Glutenfrei geht nach Absprache. Spuren von Nüssen können wir nicht ausschließen.' },
     prices: { dayGuest: 1000, dayGuestMeals: 2200, night: 0, nightMeals: 0 },
@@ -560,7 +560,7 @@ export async function demoSeed(env: Env, now = Date.now()): Promise<D1PreparedSt
   // passend zur Größe der Demo-Con: langsam gewachsen
   pastCon('demo-vorjahr', 'Demo-Con (Vorjahr)', 365, 0.36);
   pastCon('demo-vor-zwei-jahren', 'Demo-Con (vor zwei Jahren)', 730, 0.3);
-  // Einnahmen und Ausgaben früherer Cons: füllen „Gewinn & Verlust“ (Kalender- und Geschäftsjahr) und „Daten fürs Finanzamt“.
+  // Einnahmen und Ausgaben früherer Cons: füllen „Gewinn & Verlust“ (Kalender- und Geschäftsjahr) und „Daten für die Steuer“.
   // Das Vorjahr endet mit einem kleinen Gewinn und einer Rückzahlung, das Jahr davor mit einem Verlust.
   const pastMoney = async (key: string, name: string, back: number, paid: number[], refund: number, costs: [Expense['category'], string, number, number, string][], vat = false) => {
     const first = datePlus(today, -back), noon = (d: string) => zonedMs(d, '12:00', TZ);

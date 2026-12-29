@@ -1,6 +1,6 @@
 /**
  * Demo: Muster-Rechnungen für die Demo-Con (nach dem Anlegen der Demo-Daten). Einige bezahlte Anmeldungen bekommen eine Rechnungsadresse und
- * eine Rechnung (zwei davon „per Mail verschickt“, eine storniert), die anderen bleiben ohne – so zeigt „Daten fürs Finanzamt“ gleich etwas
+ * eine Rechnung (zwei davon „per Mail verschickt“, eine storniert), die anderen bleiben ohne – so zeigt „Daten für die Steuer“ gleich etwas
  * Sinnvolles. Alles ist ausdrücklich als MUSTER gekennzeichnet (Aussteller, Nummernkreis, Wasserzeichen auf dem PDF).
  */
 import type { Env } from '../env';
@@ -19,6 +19,7 @@ const RECIPIENTS = [
   { name: 'Tom Test', company: 'Sample Games', address: '9 Example Avenue\nNew York, NY, USA', vatId: '', reference: 'Order 4711' },
   { name: 'Eva Entwurf', company: '', address: 'Entwurfsallee 5\n12345 Musterstadt', vatId: '', reference: '' },
   { name: 'Alex Vorschau', company: 'Musterclub', address: 'Spielweg 7\n12345 Musterstadt', vatId: '', reference: '' },
+  { name: 'Nora Nachlass', company: '', address: 'Rabattgasse 2\n12345 Musterstadt', vatId: '', reference: '' },
 ];
 
 interface Example {
@@ -73,5 +74,7 @@ export async function demoInvoices(env: Env, con: ConRow) {
     jurisdiction: 'New York City (sample)' }, {}, seller));
   const cancelled = await issueDraft(env, con, draft(4, cfg));
   await cancelInvoice(env, con, cancelled.id);
-  // Die sechste Rechnungsadresse ist für die Vorschau vorbelegt und hat noch keine Rechnung.
+  // Die fünfte (storniert), sechste und siebte Anmeldung warten auf die Freigabe. Bei der siebten ist der Betrag von Hand festgelegt, sie fällt in der Prüfliste auf.
+  const fixed = results[6];
+  if (fixed && fixed.amount > 1000) await env.DB.prepare('UPDATE registrations SET amount_override = ?, paid_amount = ? WHERE id = ?').bind(fixed.amount - 1000, fixed.amount - 1000, fixed.id).run();
 }

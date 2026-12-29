@@ -1,6 +1,6 @@
 import { receivedOf } from '../../geldfluss';
 import { addedTotals, totals, taxOptions, invoiceDate, manualLines, deductAdvance, optionalRate, type TaxOptions } from './tax';
-import { currency } from '../../currency';
+import { currency, money } from '../../currency';
 /**
  * Modul „Rechnungen“: ordentliche Rechnungen als PDF (deutsch, englisch für Großbritannien oder USA).
  *  - Aussteller (Verein/Firma) gilt für die ganze Instanz (settings 'rechnung_aussteller'), Steuer, Ausführung und Texte je Con (cons.settings.rechnung).
@@ -10,12 +10,13 @@ import { currency } from '../../currency';
  * Keine Steuerberatung: Die Angaben (Steuerart, Hinweistexte) prüft der Aussteller selbst.
  */
 import type { Env } from '../../env';
+import { sha256Hex } from '../../crypto';
 import { ApiError, json, readBody } from '../../http';
 import { type ConRow, orgaOf, requireOrga } from '../../con';
 import { line, multiline } from '../../rules';
 import { datePlus, zonedParts } from '../../tz';
-import { note } from '../protokoll/protokoll';
-import { refText, regOf, registrationForInvoice, billOf, typesOf } from '../anmeldung/signup';
+import { actorOf, note } from '../protokoll/protokoll';
+import { refText, regOf, registrationsForInvoice, billOf, typesOf } from '../anmeldung/signup';
 import { loadRegSettings } from '../anmeldung/registration';
 import { type InvLine, type Issuer, type Recipient, type Snapshot, type Variant, VARIANTS, invoicePdf } from './layout';
 import { checkCode } from './echtheit';
@@ -29,16 +30,21 @@ import { addedTax, basePersonCost, mealRule, personCost } from '../anmeldung/reg
 import { type MarginCfg, type Rates, type TaxSplit, TRAVEL, coverOf, marginIn, ratedLines, ratesIn, sharesFor, splitIn, spread, travelOf } from './leistung';
 import { slipOf } from './zahlteil';
 import { eInvoiceHint } from './erechnung';
+import pkg from '../../../package.json';
+import { unprintable } from '../../pdf';
 import { isDemo } from '../../demo/demo-basis';
 import { marginCsv, marginFile } from '../../finanzamt';
 import { marginView } from '../../marge';
+import { keptTax, taxChange, taxOnCancel, taxShift } from '../../euer';
 import { EMAIL, mailBudget, mailCfg, sendMail } from '../../mail';
 
 /* ---------- Einstellungen ---------- */
 const ISSUER_KEY = 'rechnung_aussteller';
 export interface IssuerCfg extends Issuer { numberPrefix: string }
 const EMPTY_ISSUER: IssuerCfg = { name: '', address: '', email: '', phone: '', website: '', taxNo: '', vatId: '', bank: '', iban: '', bic: '', footer: '', sortCode: '', accountNo: '', routing: '', numberPrefix: 'RE-{JJJJ}-' };
-export interface InvoiceCfg extends TaxOptions { variant: Variant; taxMode: 'none' | 'rate' | 'margin'; taxRate: number; taxNote: string; zeroNote?: string; dueDays: number; intro: string; outro: string; auto: 'off' | 'confirm' | 'paid'; split?: TaxSplit; margin?: MarginCfg }
+export interface InvoiceCfg extends TaxOptions { variant: Variant; taxMode: 'none' | 'rate' | 'margin'; taxRate: number; taxNote: string; zeroNote?: string; dueDays: number; intro: string; outro: string; auto: 'off' | 'confirm' | 'paid';
+  /** Automatik: true = vorbereiten und auf die Freigabe warten, false = gleich raus (nur mit gültigem autoOk), leer = Con von vor 0.98.5, rechnet weiter wie bisher */
+  approve?: boolean; autoOk?: string; split?: TaxSplit; margin?: MarginCfg }
 const DEFAULT_CFG: InvoiceCfg = { variant: 'de', taxMode: 'none', taxRate: 19, taxNote: '', dueDays: 14, intro: '', outro: '', auto: 'off' };
 /** Vorgaben, solange nichts gespeichert ist: Ausführung und Steuersatz passend zum Land des Veranstalters. */
 const defaultCfg = (): InvoiceCfg => ({ ...DEFAULT_CFG, variant: land() === 'GB' ? 'en-GB' : land() === 'US' ? 'en-US' : 'de', taxRate: rules().tax.rate || DEFAULT_CFG.taxRate });
@@ -57,6 +63,40 @@ export function cfgOf(con: Pick<ConRow, 'settings'>): InvoiceCfg {
   try { r = JSON.parse(con.settings || '{}').rechnung || {}; } catch { /* Standard */ }
   const d = defaultCfg();
   return { ...d, ...r, variant: VARIANTS.includes(r.variant as Variant) ? r.variant as Variant : d.variant, auto: r.auto === 'confirm' || r.auto === 'paid' ? r.auto : 'off' };
+}
+/** Schlüssel gleich sortiert, leere Angaben weggelassen: gleicher Inhalt ergibt immer denselben Text. */
+const canon = (x: unknown): string => JSON.stringify(x, (_, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).filter(e => e[1] !== undefined).sort((a, b) => a[0] < b[0] ? -1 : 1)) : v);
+const shortHash = async (x: unknown) => (await sha256Hex(canon(x))).slice(0, 24);
+/**
+ * Worauf sich „Beispielrechnung geprüft“ bezieht: Rechnungs-Einstellungen, Aussteller, Preise, Land und Steuerstatus. Ändert sich davon etwas,
+ * passt die Bestätigung nicht mehr, und neue Rechnungen warten wieder auf die Freigabe.
+ */
+async function setupHash(env: Env, con: ConRow, cfg: InvoiceCfg, issuer: IssuerCfg) {
+  const s = await loadRegSettings(env, con), { night, day } = await priceList(env, con, s);
+  const { auto: _a, approve: _b, autoOk: _c, ...rest } = cfgOf({ settings: JSON.stringify({ rechnung: cfg }) }), { numberPrefix: _d, ...from } = issuer; void [_a, _b, _c, _d];
+  return shortHash([con.id, landChosen() ? land() : '', currency(), (await loadForm(env))?.steuer || '', rest, from, night, day, s.tariffs, s.wayDiscounts, s.salesTax]);
+}
+/** Was die Automatik gerade tut: aus · wartet auf Freigabe · schickt gleich · Bestätigung veraltet (wartet) · von früher, schickt ohne Bestätigung. */
+export type AutoState = 'off' | 'review' | 'send' | 'stale' | 'legacy';
+export async function autoState(env: Env, con: ConRow, cfg = cfgOf(con), issuer?: IssuerCfg): Promise<AutoState> {
+  if (cfg.auto === 'off') return 'off';
+  if (cfg.approve === undefined) return 'legacy';
+  if (cfg.approve) return 'review';
+  return cfg.autoOk && cfg.autoOk === await setupHash(env, con, cfg, issuer ?? await loadIssuer(env)) ? 'send' : 'stale';
+}
+/**
+ * Rechnungen, die nach der Automatik schon entstanden sein müssten und noch fehlen: Sie warten auf die Freigabe. Nichts wird dafür gespeichert,
+ * die Liste ergibt sich aus den Anmeldungen und ist damit nie veraltet. advance: Teilzahlung, es entsteht die Anzahlungsrechnung.
+ */
+export async function waitingInvoices(env: Env, con: ConRow, auto = cfgOf(con).auto): Promise<Map<string, { advance: boolean }>> {
+  if (auto === 'off') return new Map();
+  const { results } = await env.DB.prepare(`SELECT r.id, r.paid_ms IS NOT NULL AND r.refund_ms IS NULL AND r.paid_amount < COALESCE(r.amount_override, r.amount) AS partial
+    FROM registrations r WHERE r.con_id = ?1 AND r.status = 'confirmed' AND COALESCE(r.billing, '') != '' AND COALESCE(r.amount_override, r.amount) > 0
+      AND NOT EXISTS (SELECT 1 FROM invoices i WHERE i.registration_id = r.id AND i.kind = 'invoice' AND i.cancelled_by IS NULL)
+      AND (?2 = 'confirm' OR (r.paid_ms IS NOT NULL AND r.refund_ms IS NULL AND COALESCE(r.paid_amount, 1) > 0 AND (COALESCE(r.paid_amount, r.amount_override, r.amount) >= COALESCE(r.amount_override, r.amount)
+        OR NOT EXISTS (SELECT 1 FROM invoices i WHERE i.advance_for = r.id AND i.kind = 'invoice' AND i.cancelled_by IS NULL))))
+    ORDER BY r.ref_no LIMIT 2000`).bind(con.id, auto).all<{ id: string; partial: number | null }>();
+  return new Map(results.map(x => [x.id, { advance: auto === 'paid' && !!x.partial }]));
 }
 /** Margenbesteuerung für Reiseleistungen kennt die App für Deutschland (§ 25 UStG) und Österreich (§ 23 UStG 1994). */
 const marginLand = () => land() === 'DE' || land() === 'AT';
@@ -84,6 +124,13 @@ function needIssuerNo(variant: Variant, cfg: InvoiceCfg, i: IssuerCfg, amount: n
   if (c === 'AT' && rate && !vat && amount > 40000) throw new ApiError(400, 'Rechnungen über 400 € mit Umsatzsteuer brauchen in Österreich die UID-Nummer des Ausstellers. Bitte trag sie oben beim Aussteller ein.');
   if (c === 'CH' && rate && !vat) throw new ApiError(400, 'Mehrwertsteuer darf nur ausweisen, wer im Register der Steuerpflichtigen eingetragen ist. Bitte die MWST-Nummer beim Aussteller eintragen oder „Ohne Steuer“ wählen.');
   if (c === 'GB' && landChosen() && rate && !vat) throw new ApiError(400, 'VAT darf nur ausweisen, wer dafür registriert ist. Bitte die VAT-Nummer beim Aussteller eintragen oder „Ohne Steuer“ wählen.');
+}
+/**
+ * Wer unter „Land & Recht“ angibt, keine Umsatzsteuer auszuweisen (Kleinunternehmer, nicht registriert), darf sie nicht auf Rechnungen schreiben: Er schuldet sie trotzdem
+ * (§ 14c Abs. 2 UStG, § 11 Abs. 14 UStG 1994, Art. 27 Abs. 2 MWSTG). Bis der Widerspruch geklärt ist, entsteht keine Rechnung.
+ */
+function noForbiddenTax(cfg: InvoiceCfg, status = '') {
+  if (status === 'klein' && cfg.taxMode !== 'none') throw new ApiError(409, 'Unter „Land & Recht“ steht, dass du keine Umsatzsteuer ausweist, in den Rechnungseinstellungen dieser Con ist aber eine Steuer eingestellt. Bitte berichtige eines von beiden, dann geht es weiter.');
 }
 /** Steht irgendwo 0 %? Dann gehört der Grund auf die Rechnung (§ 14 Abs. 4 Nr. 8 UStG, § 11 Abs. 1 UStG 1994, Art. 226 Nr. 11 MwStSystRL). In den USA steht die Steuer nicht im Preis. */
 const needsZeroNote = (c: InvoiceCfg) => land() !== 'US' && (c.taxMode === 'rate' || isMargin(c)) && ratesIn(ratesFor(c)).includes(0);
@@ -137,6 +184,18 @@ function offersOf(s: Awaited<ReturnType<typeof loadRegSettings>>, prices: Awaite
   const of = (on: boolean, list: unknown[]) => !on ? 'off' : list.length ? 'ok' : 'none';
   return { night: of(s.overnight !== false, prices.night), day: of(s.overnight === false || !!s.dayGuests, prices.day) };
 }
+/* Hinweis vor der ersten Rechnung: Wer die Steuer einordnet und Rechnungen prüft. Einmal je Instanz und Fassung des Textes, mit Name, Zeitpunkt und Version der App. */
+const NOTICE_KEY = 'rechnungHinweis', NOTICE = 1; // Fassung: erhöhen, wenn sich der Text in public/rechnung-hinweis.js inhaltlich ändert
+interface Notice { v: number; ms: number; by: string; app: string }
+const notices = async (env: Env): Promise<Notice[]> => { try { return JSON.parse(await env.DB.prepare('SELECT value FROM settings WHERE key = ?').bind(NOTICE_KEY).first<string>('value') || '[]'); } catch { return []; } };
+export async function rechnungNotice(req: Request, env: Env, con: ConRow) {
+  const who = await requireOrga(req, env, con), b = await readBody(req); if (!who.admin) throw new ApiError(403, 'Das bestätigt nur ein Admin.');
+  if (b.ok !== true || b.v !== NOTICE) throw new ApiError(400, 'Bitte lies den Hinweis und setz den Haken. Hat er sich geändert, lade die Seite neu.');
+  const entry: Notice = { v: NOTICE, ms: Date.now(), by: (await actorOf(req, env))?.name || 'Admin', app: pkg.version };
+  await env.DB.prepare("INSERT INTO settings (key, value) VALUES (?1, json_array(json(?2))) ON CONFLICT(key) DO UPDATE SET value = json_insert(value, '$[#]', json(?2))").bind(NOTICE_KEY, JSON.stringify(entry)).run();
+  note(env, 'Fassung ' + NOTICE + ' des Hinweises, Version ' + pkg.version);
+  return json({ ok: true, notice: entry }, 201);
+}
 export async function rechnungOverview(req: Request, env: Env, con: ConRow) {
   const who = await requireOrga(req, env, con), issuer = await loadIssuer(env), cfg = cfgOf(con);
   const { results } = await env.DB.prepare('SELECT * FROM invoices WHERE con_id = ? ORDER BY issued_ms DESC, seq DESC LIMIT 2000').bind(con.id).all<InvRow>();
@@ -147,7 +206,7 @@ export async function rechnungOverview(req: Request, env: Env, con: ConRow) {
     , r.billing FROM registrations r WHERE r.con_id = ? AND r.status = 'confirmed' AND COALESCE(r.amount_override, r.amount) > 0
       AND NOT EXISTS (SELECT 1 FROM invoices i WHERE i.registration_id = r.id AND i.kind = 'invoice' AND i.cancelled_by IS NULL)
     ORDER BY r.ref_no LIMIT 2000`).bind(con.id).all<{ id: string; ref_no: number; partial: number | null; email: string; amount: number; name: string; billing: string }>();
-  const regs = await loadRegSettings(env, con);
+  const regs = await loadRegSettings(env, con), state = regs.payment === false ? 'off' : await autoState(env, con, cfg, issuer), waiting = state === 'off' ? new Map() : await waitingInvoices(env, con, cfg.auto);
   const status = (await loadForm(env))?.steuer || '', warnings = Object.fromEntries(VARIANTS.map(v => [v, invoiceWarnings(v, cfg, issuer, status)]));
   // Rechnungen, die nicht mehr zur Anmeldung passen (Betrag geändert, storniert): Anzahlung und Schlussrechnung zählen zusammen
   const amounts = new Map((await env.DB.prepare(`SELECT id, status, COALESCE(amount_override, amount) AS amount FROM registrations WHERE con_id = ?1 AND id IN (SELECT COALESCE(registration_id, advance_for) FROM invoices WHERE con_id = ?1)`)
@@ -163,9 +222,10 @@ export async function rechnungOverview(req: Request, env: Env, con: ConRow) {
       COALESCE(SUM(status = 'confirmed' AND EXISTS (SELECT 1 FROM invoices i WHERE i.registration_id = r.id AND i.kind = 'invoice' AND i.cancelled_by IS NULL)), 0) AS invoiced,
       COALESCE(SUM(status IN ('pending', 'waitlist', 'ghost')), 0) AS open
     FROM registrations r WHERE con_id = ?`).bind(con.id).first<{ zero: number; invoiced: number; open: number }>();
-  return json({ canEdit: who.admin, issuer, cfg: who.admin ? cfg : { ...cfg, margin: undefined }, prices, offers: offersOf(regs, prices), why: { ...why, payOff: regs.payment === false }, land: landChosen() ? land() : '', salesTax: addedTax(regs), warnings, ready: issuerReady(issuer), defaults: { intro: INTRO }, invoices: results.map(i => ({ ...summary(i), ...mismatch(i) })), mailReady: !!(await mailCfg(env)),
+  const seen = isDemo(env) ? undefined : (await notices(env)).filter(n => n.v === NOTICE).pop();
+  return json({ canEdit: who.admin, notice: isDemo(env) ? null : { v: NOTICE, seen: seen ? { ms: seen.ms, by: seen.by, app: seen.app } : null }, taxKept: who.admin ? await keptTax(env, con.id) : 0, issuer, cfg: who.admin ? cfg : { ...cfg, margin: undefined }, prices, offers: offersOf(regs, prices), why: { ...why, payOff: regs.payment === false }, land: landChosen() ? land() : '', salesTax: addedTax(regs), warnings, ready: issuerReady(issuer), defaults: { intro: INTRO }, autoState: state, invoices: results.map(i => ({ ...summary(i), ...mismatch(i) })), mailReady: !!(await mailCfg(env)),
     fingerprint: who.admin ? await certFingerprint(env, issuer.name || 'Con-Verwaltung').catch(() => '') : '',
-    candidates: regs.payment === false ? [] : cand.results.map(c => ({ id: c.id, partial: c.partial, ref: refText(regs, c.ref_no), email: c.email, amount: c.amount, name: c.name || '', billing: billingOf(c.billing) })) });
+    candidates: regs.payment === false ? [] : cand.results.map(c => ({ id: c.id, partial: c.partial, ref: refText(regs, c.ref_no), email: c.email, amount: c.amount, name: c.name || '', billing: billingOf(c.billing), ...(waiting.has(c.id) ? { waiting: waiting.get(c.id)!.advance ? 'advance' : 'whole' } : {}) })) });
 }
 
 /** Grober Aufbau einer USt-IdNr.: bekanntes Länderkürzel und passende Länge – ob es sie gibt, prüft die App nicht. */
@@ -200,11 +260,35 @@ export async function rechnungMarge(req: Request, env: Env, con: ConRow) {
   const v = cfgOf(con).variant; return marginView(env, con, r => ({ name: marginFile(v), csv: marginCsv(r, v, con.name, isDemo(env)) }));
 }
 
+/** Einstellungen der Con mit neuen Rechnungs-Einstellungen. */
+const withCfg = (con: Pick<ConRow, 'settings'>, cfg: InvoiceCfg) => JSON.stringify({ ...JSON.parse(con.settings || '{}'), rechnung: cfg });
+/** Der Teil der Einstellungen, aus dem sich Steuerbeträge ergeben. */
+const taxOf = (c: InvoiceCfg) => canon(c.taxMode === 'none' ? 'none' : [c.taxMode, ratesFor(c)]);
+const taxNote = (years: [string, number][]) => 'Neue Steuer gilt auch für bisherige Zahlungen ohne Rechnung' + (years.length ? ' (Umsatzsteuer ' + yearSums(years) + ')' : '');
+const yearSums = (years: [string, number][]) => years.map(([y, c]) => y + ': ' + (c < 0 ? '−' : '+') + money(Math.abs(c))).join(', ');
 export async function rechnungSaveCfg(req: Request, env: Env, con: ConRow) {
   if (!(await orgaOf(req, env, con)).admin) throw new ApiError(403, 'Die Rechnungs-Einstellungen ändert nur ein Admin.');
-  const next = await cfgFrom(env, con, await readBody(req));
+  const b = await readBody(req);
+  if (b.recalc === true) { // früher festgehaltene Steuer aufheben: Alle Zahlungen ohne Rechnung rechnen mit den heutigen Einstellungen
+    const change = await taxChange(env, con.id, con.settings || '{}');
+    if (b.ask === true) return json({ ok: false, years: change?.years || [] }); // erst zeigen, was sich ändert
+    if (change) { await env.DB.batch(change.stmts('all')); note(env, taxNote(change.years)); }
+    return json({ ok: true });
+  }
+  const next = await cfgFrom(env, con, b);
+  if (next.auto !== 'off' && next.approve === false) {
+    // Ohne Freigabe erst, wenn jemand die Beispielrechnung mit genau diesen Angaben geprüft hat
+    const hash = await setupHash(env, con, next, await loadIssuer(env));
+    if (b.checked !== true && cfgOf(con).autoOk !== hash) throw new ApiError(400, 'Bitte sieh dir zuerst die Beispielrechnung an und bestätige, dass sie stimmt. Erst dann gehen Rechnungen ohne Freigabe raus.');
+    next.autoOk = hash;
+  }
+  // Zahlungen ohne vollständige Rechnung: Die EÜR rechnet ihre Steuer aus diesen Einstellungen. Ob frühere mitziehen, entscheidet der Admin.
+  const change = await taxChange(env, con.id, withCfg(con, next)), other = taxOf(cfgOf(con)) !== taxOf(next), asked = b.taxFor === 'all' || b.taxFor === 'new' ? b.taxFor : null, who = asked ?? (other ? 'auto' : null);
+  if (change?.count && other && !asked) throw new ApiError(409, 'Für bisherige Zahlungen fehlt noch die Angabe, welche Steuer gilt.', { taxFor: { count: change.count, sum: change.sum, years: change.years } });
   // nur diesen Teil schreiben: gleichzeitig gespeicherte andere Einstellungen der Con bleiben
-  await env.DB.prepare("UPDATE cons SET settings = json_set(COALESCE(NULLIF(settings, ''), '{}'), '$.rechnung', json(?)), rev = rev + 1 WHERE id = ?").bind(JSON.stringify(next), con.id).run();
+  await env.DB.batch([env.DB.prepare("UPDATE cons SET settings = json_set(COALESCE(NULLIF(settings, ''), '{}'), '$.rechnung', json(?)), rev = rev + 1 WHERE id = ?").bind(JSON.stringify(next), con.id),
+    ...(change && who ? change.stmts(who) : [])]);
+  if (change?.count && who && who !== 'auto') note(env, who === 'all' ? taxNote(change.years) : 'Bisherige Zahlungen ohne Rechnung behalten ihre Steuer');
   return json({ ok: true, cfg: next });
 }
 /** Einstellungen der Con prüfen (Speichern und Beispielrechnung). */
@@ -218,7 +302,7 @@ async function cfgFrom(env: Env, con: ConRow, b: Record<string, unknown>): Promi
   if (margin && !marginLand()) throw new ApiError(400, 'Die Margenbesteuerung für Reiseleistungen gibt es hier nur für Deutschland und Österreich.');
   const added = addedTax(await loadRegSettings(env, con)); // USA: Der Satz kommt aus „Preise“, damit Anmeldung und Rechnung dasselbe rechnen
   const next: InvoiceCfg = { ...taxOptions(added ? { ...b, taxMode: 'rate', dayRate: '', nightRate: '' } : taxed ? { ...b, taxMode: 'rate' } : b), variant, taxMode: added ? 'rate' : margin ? 'margin' : taxed ? 'rate' : 'none', taxRate: added || (taxed ? rate! : defaultCfg().taxRate), taxNote: multiline(b.taxNote, 400), zeroNote: multiline(b.zeroNote, 200), dueDays,
-    intro: multiline(b.intro, 600), outro: multiline(b.outro, 600), auto: b.auto === 'confirm' || b.auto === 'paid' ? b.auto : 'off',
+    intro: multiline(b.intro, 600), outro: multiline(b.outro, 600), auto: b.auto === 'confirm' || b.auto === 'paid' ? b.auto : 'off', approve: b.approve !== false,
     // Aufteilung nach Leistung: ohne Umsatzsteuer ruht sie, bleibt aber für später stehen; fehlt sie in der Anfrage, ebenso
     split: added ? undefined : taxed && b.split !== undefined ? splitIn(b.split) : cfgOf(con).split || undefined,
     margin: margin && !added ? marginIn(b.margin) : cfgOf(con).margin || undefined };
@@ -228,8 +312,11 @@ async function cfgFrom(env: Env, con: ConRow, b: Record<string, unknown>): Promi
 /* ---------- Rechnung aufbauen ---------- */
 const LABEL_EN: Record<string, string> = { 'Übernachtung': 'Overnight stay', 'Tagesgast': 'Day guest', 'Teilnahme': 'Participation', Verpflegung: 'Meals', Speisen: 'Food', 'Getränke': 'Drinks', Programm: 'Programme' };
 /** Zeile der Kostenübersicht („Haupthaus inkl. Verpflegung pro Nacht“) in der Sprache der Rechnung; Namen von Zimmerarten und Tarifen bleiben. */
-function lineText(label: string, v: Variant): string {
+export function lineText(label: string, v: Variant): string {
   if (v === 'de') return label;
+  // Ermäßigung: „Student (−15 %)“, „Student (−7,57 £ pro Nacht/Tag)“, „Student (−10,00 £ einmal)“; Beträge haben immer zwei Nachkommastellen
+  const t = /^(.*) \(−(\d+ %|.*\d.*?( pro Nacht\/Tag| einmal))\)$/.exec(label);
+  if (t) return lineText(t[1], v) + ' (−' + (t[3] ? money(Number(t[2].replace(/\D/g, '')), 'en') + (t[3] === ' einmal' ? ' once' : ' per night/day') : t[2].replace(' ', '')) + ')';
   const off = /^Rabatt: (.*)$/.exec(label); if (off) return 'Discount: ' + ({ 'Überweisung': 'Bank transfer', Karte: 'Card' }[off[1]] || off[1]);
   const m = /^(.*?)( inkl\. Verpflegung| mit Verpflegung)? pro (Nacht|Tag)$/.exec(label);
   if (!m) return label;
@@ -244,7 +331,7 @@ const cleanRecipient = (b: Record<string, unknown>): Recipient => {
 const sign = (n: number) => -n;
 
 /** Neue Rechnung (oder Stornorechnung) anlegen: Nummer vergeben und Schnappschuss speichern – in einem Schritt. */
-async function insertInvoice(env: Env, con: Pick<ConRow, 'id' | 'name'>, o: { registrationId: string | null; snap: Omit<Snapshot, 'number'>; kind: 'invoice' | 'cancellation'; cancels?: InvRow; prefix: string; recipient: string }) {
+async function insertInvoice(env: Env, con: Pick<ConRow, 'id' | 'name'>, o: { registrationId: string | null; snap: Omit<Snapshot, 'number'>; kind: 'invoice' | 'cancellation'; cancels?: InvRow; prefix: string; recipient: string; also?: D1PreparedStatement[] }) {
   const id = crypto.randomUUID(), now = Date.now(), year = Number(o.snap.issueDate.slice(0, 4));
   const prefix = o.prefix.replace(/\{(JJJJ|YYYY)\}/g, String(year));
   const stmts = [
@@ -259,10 +346,10 @@ async function insertInvoice(env: Env, con: Pick<ConRow, 'id' | 'name'>, o: { re
     // sie wird gleich in den Schnappschuss geschrieben
     env.DB.prepare(`INSERT INTO invoices (id, con_id, con_name, registration_id, number, year, seq, kind, cancels_id, variant, issued_ms, total, recipient, data, created_ms, advance_for)
       SELECT ?1, ?2, ?3, ?4, ?5 || printf('%04d', c.last), ?6, c.last, ?7, ?8, ?9, ?10, ?11, ?12, json_set(?14, '$.currency', COALESCE((SELECT json_extract(value,'$') FROM settings WHERE key='currency'),'EUR'), '$.number', ?5 || printf('%04d', c.last)), ?13, ?15 FROM invoice_counters c WHERE c.year = ?6`)
-      .bind(id, con.id, con.name, o.snap.phase === 'advance' ? null : o.registrationId, prefix, year, o.kind, o.cancels?.id ?? null, o.snap.variant, now, o.snap.gross, o.recipient, now, JSON.stringify(o.snap), o.snap.phase === 'advance' ? o.registrationId : null),
+      .bind(id, con.id, con.name, o.snap.phase === 'advance' ? null : o.registrationId, prefix, year, o.kind, o.cancels?.id ?? null, o.snap.variant, now, o.snap.gross, o.recipient, now, JSON.stringify({ ...o.snap, app: pkg.version }), o.snap.phase === 'advance' ? o.registrationId : null),
   ];
   if (o.cancels) stmts.push(env.DB.prepare('UPDATE invoices SET cancelled_by = ? WHERE id = ? AND cancelled_by IS NULL').bind(id, o.cancels.id));
-  try { await env.DB.batch(stmts); }
+  try { await env.DB.batch([...stmts, ...(o.also || [])]); }
   catch (e) {
     const m = String((e as Error)?.message || e);
     if (m.includes('advance conflict')) throw new ApiError(409, 'Bitte zuerst die Schlussrechnung stornieren oder die Seite neu laden.');
@@ -275,41 +362,106 @@ async function insertInvoice(env: Env, con: Pick<ConRow, 'id' | 'name'>, o: { re
   return { id, number: row!.number };
 }
 
-type InvoiceInput = { registrationId: string; recipient: Recipient; variant?: Variant; advance?: boolean; items?: unknown; taxPoint?: unknown; periodFrom?: unknown; periodTo?: unknown };
-type Registration = NonNullable<Awaited<ReturnType<typeof registrationForInvoice>>>;
+type InvoiceInput = { registrationId: string; recipient: Recipient; variant?: Variant; advance?: boolean; ask?: boolean; check?: string; items?: unknown; taxPoint?: unknown; periodFrom?: unknown; periodTo?: unknown };
+type Registration = NonNullable<ReturnType<Awaited<ReturnType<typeof registrationsForInvoice>>['get']>>;
 type InvoiceData = Pick<Registration, 'ref' | 'amount' | 'persons' | 'exact'> & {
   ways?: Snapshot['ways'];
   reg: Pick<Registration['reg'], 'paid_ms' | 'paid_amount' | 'refund_ms' | 'email'>;
 };
 
-/** Alle Lesezugriffe für Vorschau und Ausstellung. Keine Nummernvergabe und keine Archivierung. */
-async function prepareInvoice(env: Env, con: ConRow, o: InvoiceInput) {
+/**
+ * Alle Lesezugriffe für Vorschau, Prüfliste und Ausstellung. Keine Nummernvergabe und keine Archivierung. Für viele Anmeldungen gemeinsam, damit
+ * die Prüfliste wenige Abfragen braucht; eine einzelne Rechnung geht denselben Weg, Prüfung und Rechnung rechnen also immer gleich.
+ */
+async function prepareInvoices(env: Env, con: ConRow, list: InvoiceInput[]): Promise<(InvoiceDraft | ApiError)[]> {
   const issuer = await loadIssuer(env), cfg = cfgOf(con);
   if (!issuerReady(issuer)) throw new ApiError(400, 'Bitte zuerst die Angaben zum Rechnungsaussteller eintragen (Name und Anschrift).');
-  const variant = o.variant && VARIANTS.includes(o.variant) ? o.variant : cfg.variant;
-  const regId = o.registrationId, d = await registrationForInvoice(env, con, regId);
-  if (!d) throw new ApiError(404, 'Diese Anmeldung gibt es nicht (mehr).');
-  if (d.reg.status !== 'confirmed') throw new ApiError(409, 'Eine Rechnung gibt es erst nach der Zusage.');
-  needIssuerNo(variant, cfg, issuer, d.amount);
-  if (d.amount <= 0) throw new ApiError(409, 'Diese Anmeldung kostet nichts, eine Rechnung ist nicht nötig.');
-  const dup = await env.DB.prepare("SELECT number FROM invoices WHERE registration_id = ? AND kind = 'invoice' AND cancelled_by IS NULL").bind(regId).first<{ number: string }>();
-  if (dup) throw new ApiError(409, 'Es gibt schon die Rechnung ' + dup.number + ' für diese Anmeldung. Für eine neue erst diese stornieren.');
-  if (d.reg.paid_ms) {
-    // paid_ms bleibt bei Nachzahlungen das Datum der ersten Zahlung.
-    const last = await env.DB.prepare(`SELECT recorded_ms, details FROM payment_events WHERE registration_id=? AND source='change'
-      AND paid=? AND seq > (SELECT MIN(seq) FROM payment_events WHERE registration_id=?) ORDER BY seq DESC LIMIT 1`)
-      .bind(regId,d.reg.paid_amount ?? d.amount,regId).first<{recorded_ms:number;details:string|null}>();
-    if (last) d.reg.paid_ms = receivedOf(last.details) ?? last.recorded_ms;
+  const ids = JSON.stringify(list.map(o => o.registrationId)), IN = '(SELECT value FROM json_each(?))'; // i18n-ok: SQL
+  const [regs, made, events, form, kept] = await Promise.all([registrationsForInvoice(env, con, list.map(o => o.registrationId)),
+    env.DB.prepare(`SELECT number, registration_id, advance_for, CASE WHEN advance_for IS NOT NULL THEN data END AS data FROM invoices WHERE kind = 'invoice' AND cancelled_by IS NULL AND (registration_id IN ${IN} OR advance_for IN ${IN})`)
+      .bind(ids, ids).all<{ number: string; registration_id: string | null; advance_for: string | null; data: string | null }>(),
+    env.DB.prepare(`SELECT registration_id, recorded_ms, details, source, paid FROM payment_events WHERE registration_id IN ${IN} ORDER BY seq`).bind(ids)
+      .all<{ registration_id: string; recorded_ms: number; details: string | null; source: string; paid: number }>(), loadForm(env),
+    env.DB.prepare(`SELECT id FROM payment_tax_fixed WHERE id IN ${IN}`).bind(ids).all<{ id: string }>()]);
+  const drafts = list.map(o => {
+    try {
+      const variant = o.variant && VARIANTS.includes(o.variant) ? o.variant : cfg.variant, regId = o.registrationId, found = regs.get(regId);
+      if (!found) throw new ApiError(404, 'Diese Anmeldung gibt es nicht (mehr).');
+      const d = { ...found, reg: { ...found.reg } };
+      if (d.reg.status !== 'confirmed') throw new ApiError(409, 'Eine Rechnung gibt es erst nach der Zusage.');
+      needIssuerNo(variant, cfg, issuer, d.amount); if (!isDemo(env)) noForbiddenTax(cfg, form?.steuer); // Demo: Land & Recht steht fest, Rechnungen mit Steuer darf jeder ausprobieren
+      if (d.amount <= 0) throw new ApiError(409, 'Diese Anmeldung kostet nichts, eine Rechnung ist nicht nötig.');
+      const dup = made.results.find(i => i.registration_id === regId);
+      if (dup) throw new ApiError(409, 'Es gibt schon die Rechnung ' + dup.number + ' für diese Anmeldung. Für eine neue erst diese stornieren.');
+      if (d.reg.paid_ms) {
+        // paid_ms bleibt bei Nachzahlungen das Datum der ersten Zahlung: maßgeblich ist die letzte Buchung nach der ersten mit genau diesem Stand
+        const last = events.results.filter(e => e.registration_id === regId).slice(1).filter(e => e.source === 'change' && e.paid === (d.reg.paid_amount ?? d.amount)).at(-1);
+        if (last) d.reg.paid_ms = receivedOf(last.details) ?? last.recorded_ms;
+      }
+      const row = made.results.find(i => i.advance_for === regId), prior: Snapshot | null = row?.data ? JSON.parse(row.data) : null;
+      return { ...invoiceDraft(con, o, d, cfg, issuer, prior, isDemo(env), form?.steuer), exact: d.exact, fixed: d.reg.amount_override !== null, prior };
+    } catch (e) { if (e instanceof ApiError) return e; throw e; }
+  });
+  // Die Steuer dieser Rechnung gilt auch für Geld, das schon da ist. Weicht sie von der bisherigen Auswertung ab, ändern sich vielleicht gemeldete Zeiträume: vorher sagen.
+  const own = new Set(list.filter(o => Array.isArray(o.items) && o.items.length).map(o => o.registrationId)), look = new Map<string, { groups: NonNullable<Snapshot['groups']>; margin?: Snapshot['margin'] }[] | null>();
+  for (const d of drafts) if (!(d instanceof ApiError) && (own.has(d.registrationId) || kept.results.some(k => k.id === d.registrationId)))
+    look.set(d.registrationId, d.snap.phase === 'advance' ? null : [...(d.prior ? [{ groups: d.prior.groups || [], margin: d.prior.margin }] : []), { groups: d.snap.groups || [], margin: d.snap.margin }]);
+  const shift = look.size ? await taxShift(env, con.id, zonedParts(Date.now(), con.time_zone).date.slice(0, 8) + '01', look) : new Map<string, [string, number][]>();
+  for (const d of drafts) {
+    const years = d instanceof ApiError ? null : shift.get(d.registrationId); if (!years || d instanceof ApiError) continue;
+    const text = 'Diese Rechnung ändert die Steuer schon gebuchter Zahlungen (' + yearSums(years) + '). Hast du diese Zeit schon gemeldet, klär das vorher mit deiner Steuerberatung.';
+    d.hints.push(text); d.warnings.push(text);
   }
-  const row = await env.DB.prepare("SELECT data FROM invoices WHERE advance_for=? AND cancelled_by IS NULL AND kind='invoice'").bind(regId).first<{data:string}>();
-  const prior: Snapshot | null = row ? JSON.parse(row.data) : null;
-  return invoiceDraft(con, o, d, cfg, issuer, prior, isDemo(env), (await loadForm(env))?.steuer);
+  return drafts;
+}
+type InvoiceDraft = ReturnType<typeof invoiceDraft> & { exact: boolean; fixed: boolean; prior: Snapshot | null };
+export async function prepareInvoice(env: Env, con: ConRow, o: InvoiceInput): Promise<InvoiceDraft> {
+  const [d] = await prepareInvoices(env, con, [o]);
+  if (d instanceof ApiError) throw d;
+  return d;
+}
+/** Fingerabdruck der geprüften Rechnung ohne die Angaben, die sich allein durch das Datum ändern. */
+const draftCheck = (d: InvoiceDraft) => { const { issueDate: _i, dueDate: _d, taxPoint: _t, ...snap } = d.snap; void [_i, _d, _t]; return shortHash(snap); };
+
+/** Was an einer Rechnung einen zweiten Blick verdient. „look“: gehört in jedem Fall vorher angesehen, auch bei eingeschalteter Automatik. Hinweise, die für alle Rechnungen gelten, zählen nicht dazu, sie stehen schon bei den Einstellungen. */
+export type Flag = 'fixed' | 'prices' | 'over' | 'zero' | 'discount' | 'advance' | 'final' | 'company';
+export function reviewOf(d: InvoiceDraft): { flags: Flag[]; look: boolean } {
+  const s = d.snap, own = s.phase !== 'advance', flags: Flag[] = [];
+  if (d.fixed) flags.push('fixed'); else if (!d.exact) flags.push('prices');
+  if (own && s.paid && s.paid.amount > s.gross) flags.push('over');
+  if (s.groups?.some(g => g.rate === 0)) flags.push('zero');
+  if (s.phase === 'regular' && s.lines.some(l => l.total < 0)) flags.push('discount');
+  if (s.phase === 'advance' || s.phase === 'final') flags.push(s.phase);
+  if (s.recipient.company.trim() || s.recipient.vatId.trim()) flags.push('company');
+  return { flags, look: d.hints.length > 0 || flags.some(f => f === 'fixed' || f === 'prices' || f === 'over') };
+}
+/** Prüfliste vor dem Erstellen: je Anmeldung Betrag, Steuer, Empfänger und Auffälliges. Schreibt nichts und vergibt keine Nummer. */
+export async function rechnungCheck(req: Request, env: Env, con: ConRow) {
+  await requireOrga(req, env, con);
+  const b = await readBody(req), list = (Array.isArray(b.items) ? b.items : []).slice(0, 50).map(x => (x && typeof x === 'object' ? x : {}) as Record<string, unknown>);
+  const inputs = list.map(x => ({ registrationId: String(x.registrationId ?? ''), advance: x.advance === true, variant: b.variant as Variant, recipient: {} as Recipient }));
+  if (!inputs.length) return json({ items: [] });
+  const billing = new Map((await env.DB.prepare('SELECT id, billing FROM registrations WHERE con_id = ? AND id IN (SELECT value FROM json_each(?))').bind(con.id, JSON.stringify(inputs.map(i => i.registrationId))).all<{ id: string; billing: string }>()).results.map(x => [x.id, billingOf(x.billing)]));
+  for (const i of inputs) i.recipient = billing.get(i.registrationId) || i.recipient;
+  const drafts = await prepareInvoices(env, con, inputs);
+  return json({ items: await Promise.all(drafts.map(async (d, n) => {
+    const id = inputs[n].registrationId;
+    if (d instanceof ApiError) return { id, error: d.message };
+    const s = d.snap;
+    return { id, gross: s.gross, tax: s.tax, taxMode: s.taxMode, addOn: !!s.addOn, margin: !!s.margin, groups: (s.groups || []).map(g => ({ rate: g.rate, gross: g.gross, tax: g.tax })), from: s.periodFrom, to: s.periodTo,
+      paid: s.paid?.amount ?? null, recipient: [s.recipient.company, s.recipient.name].filter(Boolean).join(', '), warnings: d.hints, ...reviewOf(d), check: await draftCheck(d) };
+  })) });
 }
 
 /** Die Demo benutzt dieselbe Berechnung mit Beispieldaten und eigenen Steuersätzen je Beleg. */
 export function invoiceDraft(con: ConRow, o: InvoiceInput, d: InvoiceData, cfg: InvoiceCfg, issuer: IssuerCfg, prior: Snapshot | null, sample: boolean, status = '') {
   const variant = o.variant && VARIANTS.includes(o.variant) ? o.variant : cfg.variant;
   const recipient = cleanRecipient(o.recipient as unknown as Record<string, unknown>);
+  // Name und Anschrift sind Pflichtangaben. Kann das PDF sie nicht darstellen, entsteht keine Rechnung mit Fragezeichen.
+  for (const [who, x] of [['beim Empfänger', recipient], ['beim Rechnungsaussteller', pickIssuer(issuer)]] as const) {
+    const field = Object.keys(x).find(f => typeof x[f as keyof typeof x] === 'string' && unprintable(x[f as keyof typeof x] as string).length), lost = field ? unprintable(x[field as keyof typeof x] as string) : [];
+    if (lost.length) throw new ApiError(400, 'Das PDF kann diese Schriftzeichen nicht darstellen: ' + lost.slice(0, 12).join(' ') + '. Bitte trag Name und Anschrift ' + who + ' in lateinischen Buchstaben ein.', { letters: field, of: x === recipient ? 'recipient' : 'issuer' });
+  }
   // Positionen wie auf der Anmeldeseite; weicht der Betrag ab (von Hand geändert), eine Pauschalzeile über den Betrag
   const margin = isMargin(cfg), taxable = cfg.taxMode === 'rate' || margin, rates = ratesFor(cfg);
   if (cfg.taxMode === 'margin' && !(margin && marginLand())) throw new ApiError(409, 'Die Margenbesteuerung passt nicht zum Land des Veranstalters. Bitte die Steuer in den Rechnungs-Einstellungen neu wählen.');
@@ -340,7 +492,10 @@ export function invoiceDraft(con: ConRow, o: InvoiceInput, d: InvoiceData, cfg: 
   const issueDate = zonedParts(Date.now(), con.time_zone).date;
   let paid = d.reg.paid_ms ? { date: zonedParts(d.reg.paid_ms, con.time_zone).date, amount: d.reg.paid_amount ?? d.amount } : null;
   const de = variant === 'de';
-  let groups = addOn ? addedTotals(lines, all.reduce((n, l) => n + (l.tax ? l.sum : 0), 0), d.amount) : totals(lines);
+  const addedSum = all.reduce((n, l) => n + (l.tax ? l.sum : 0), 0);
+  let groups = addOn ? addedTotals(lines, addedSum, d.amount) : totals(lines);
+  // Schlussrechnung USA: Anzahlung und Schluss ergeben zusammen genau die Steuer, die bei der Anmeldung je Person aufgeschlagen wurde
+  if (added && taxable && !own && prior) for (const x of [groups[0], lines[0]]) { x.tax = addedSum; x.net = d.amount - addedSum; }
   // Margenbesteuerung: Preis der Reiseleistung und der durch Einkauf gedeckte Teil. Beides steht nur im Datensatz, nicht auf der Rechnung.
   const travel = margin ? groups.find(g => g.rate === null)?.gross || 0 : 0;
   let cover = travel ? coverOf(own ? spread(travelOf(rates, d.persons, d.amount).trips, travel) : travelOf(rates, d.persons, d.amount).trips) : 0;
@@ -377,7 +532,14 @@ export function invoiceDraft(con: ConRow, o: InvoiceInput, d: InvoiceData, cfg: 
     issuer: pickIssuer(issuer), recipient, lines, taxMode: taxable && (!travel || groups.some(g => g.rate !== null)) ? 'rate' : 'none', taxRate: cfg.taxRate, ...(travel ? { margin: { rate: cfg.margin!.rate, cover } } : {}),
     taxNote: travel ? marginNote(variant, groups.some(g => g.rate !== null)) : taxable ? '' : cfg.basis === 'small' ? (de ? rules().tax.smallNote : rules().tax.smallNoteEn) : cfg.taxNote,
     gross, net: gross-tax, tax, paid, ...(groups.some(g => g.rate === 0) && cfg.zeroNote?.trim() && land() !== 'US' ? { zeroNote: cfg.zeroNote.trim() } : {}), intro: cfg.intro || INTRO[variant], outro: cfg.outro, payInfo: '', ...(sample ? { sample: true } : {}), ...(d.ways ? { ways: d.ways } : {}) };
-  return { snap, registrationId: o.registrationId, prefix: issuer.numberPrefix, email: d.reg.email, warnings: [...invoiceWarnings(variant, cfg, issuer, status), eInvoiceHint(snap as unknown as Snapshot)].filter(Boolean) };
+  // Eigene Positionen: Sätze, die in den Einstellungen nicht vorkommen, und 0 % ohne Begründung verdienen einen zweiten Blick
+  const odd = own && taxable ? own.filter(l => l.rate != null && l.rate !== 0 && !ratesIn(rates).includes(l.rate)) : [];
+  const hints = [eInvoiceHint(snap as unknown as Snapshot),
+    odd.length ? 'Eine Position hat einen Steuersatz, den es in den Rechnungseinstellungen dieser Con nicht gibt. Bitte prüf, ob er stimmt.' : '',
+    land() !== 'US' && groups.some(g => g.rate === 0) && !cfg.zeroNote?.trim() && !needsZeroNote(cfg) ? 'Eine Position steht mit 0 % auf der Rechnung, der Grund dafür fehlt. Er gehört dazu, zum Beispiel die Steuerbefreiung. Trag ihn in den Rechnungseinstellungen unter „Steuer“ ein.' : '',
+    unprintable(lines.map(l => l.desc).join(' ')).length ? 'In den Positionen stehen Schriftzeichen, die das PDF nicht darstellen kann. Dort erscheinen Fragezeichen.' : '',
+  ].filter(Boolean); // nur für diese Rechnung, der Rest gilt für alle
+  return { snap, registrationId: o.registrationId, prefix: issuer.numberPrefix, email: d.reg.email, hints, warnings: [...invoiceWarnings(variant, cfg, issuer, status), ...hints] };
 }
 
 export async function issueDraft(env: Env, con: ConRow, draft: ReturnType<typeof invoiceDraft>) {
@@ -388,12 +550,14 @@ export async function issueDraft(env: Env, con: ConRow, draft: ReturnType<typeof
 }
 
 export async function createInvoice(env: Env, con: ConRow, o: InvoiceInput) {
-  return issueDraft(env, con, await prepareInvoice(env, con, o));
+  const draft = await prepareInvoice(env, con, o);
+  if (o.check && o.check !== await draftCheck(draft)) throw new ApiError(409, 'Seit der Prüfung hat sich etwas geändert, zum Beispiel der Betrag, eine Zahlung oder die Einstellungen. Bitte sieh dir diese Rechnung noch einmal an.');
+  return issueDraft(env, con, draft);
 }
 
 async function invoiceInput(req: Request): Promise<InvoiceInput> {
   const b = await readBody(req);
-  return { registrationId: String(b.registrationId ?? ''), variant: b.variant as Variant, advance: b.advance === true, items: b.items, taxPoint: b.taxPoint, periodFrom: b.periodFrom, periodTo: b.periodTo, recipient: (b.recipient && typeof b.recipient === 'object' ? b.recipient : {}) as Recipient };
+  return { registrationId: String(b.registrationId ?? ''), variant: b.variant as Variant, advance: b.advance === true, ask: b.ask === true, check: typeof b.check === 'string' ? b.check : undefined, items: b.items, taxPoint: b.taxPoint, periodFrom: b.periodFrom, periodTo: b.periodTo, recipient: (b.recipient && typeof b.recipient === 'object' ? b.recipient : {}) as Recipient };
 }
 
 export async function rechnungPreview(req: Request, env: Env, con: ConRow) {
@@ -441,7 +605,9 @@ function previewPdf(snap: Snapshot) {
 
 export async function rechnungCreate(req: Request, env: Env, con: ConRow) {
   await requireOrga(req, env, con);
-  const r = await createInvoice(env, con, await invoiceInput(req));
+  const o = await invoiceInput(req);
+  if (o.ask) { const { hints } = await prepareInvoice(env, con, o); if (hints.length) return json({ ok: false, ask: hints }); } // erst nachfragen: Eine erstellte Rechnung lässt sich nicht mehr ändern
+  const r = await createInvoice(env, con, o);
   return json({ ok: true, id: r.id, number: r.number, warnings: r.warnings }, 201);
 }
 const pickIssuer = (i: IssuerCfg): Issuer => { const { numberPrefix: _p, ...rest } = i; void _p; return rest; };
@@ -458,7 +624,8 @@ export async function cancelInvoice(env: Env, con: Pick<ConRow, 'id' | 'name' | 
     gbp: snap.gbp && { ...snap.gbp, amount: -snap.gbp.amount },
     lines: snap.lines.map(l => ({ ...l, net: l.net == null ? undefined : -l.net, tax: l.tax == null ? undefined : -l.tax, unit: -l.unit, total: sign(l.total), qty: l.qty })), intro: '', outro: '', payInfo: '', cancels: { number: orig.number, date: snap.issueDate } };
   // Mengen bleiben positiv, Beträge negativ (Gutschrift)
-  const r = await insertInvoice(env, con, { registrationId: orig.registration_id ?? orig.advance_for ?? null, snap: credit, kind: 'cancellation', cancels: orig, prefix: issuer.numberPrefix, recipient: orig.recipient });
+  const regId = orig.registration_id ?? orig.advance_for ?? null;
+  const r = await insertInvoice(env, con, { registrationId: regId, also: regId ? await taxOnCancel(env, con.id, regId, orig.number) : [], snap: credit, kind: 'cancellation', cancels: orig, prefix: issuer.numberPrefix, recipient: orig.recipient });
   note(env, 'Rechnung ' + orig.number + ' storniert (' + r.number + ')');
   return r;
 }
